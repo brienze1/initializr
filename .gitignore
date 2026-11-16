@@ -12,6 +12,7 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+!templates/**/.env.example.tmpl
 
 # Build output & dependencies
 bin/
@@ -35,5 +36,9 @@ REFACTORING_REPORT.md
 
 # Spec Kit active-feature pointer — local to each worktree
 .specify/feature.json
+
+# Build output of make build / go build ./cmd/initializr
+/initializr
+
+# Coverage data from make tests
 .coverage/
-coverage.out

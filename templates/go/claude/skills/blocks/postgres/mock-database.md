@@ -12,6 +12,9 @@ Replaces MySQL/PostgreSQL with SQLite in-memory for BDD tests. Uses GORM so the 
 
 > **Note:** Comments in code examples throughout this skill are for teaching purposes only. In actual code, follow the comments skill — no inline comments inside function bodies (see `comments.md`).
 
+Use the pure-Go SQLite driver `github.com/glebarez/sqlite` (same GORM dialector API as `gorm.io/driver/sqlite`), so
+the suite builds without CGO or a C compiler.
+
 ```go
 package mock
 
@@ -20,7 +23,7 @@ import (
     "sync"
     "sync/atomic"
 
-    "gorm.io/driver/sqlite"
+    "github.com/glebarez/sqlite"
     "gorm.io/gorm"
 )
 

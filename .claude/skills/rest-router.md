@@ -22,13 +22,6 @@ The router and server infrastructure MUST live in `internal/infra/server/` organ
 internal/
 └── infra/
     └── server/
-        ├── adapter/                    ← Infra-level validator adapter interfaces
-        │   ├── authorization.go
-        │   ├── payload_validator.go
-        │   ├── path_validator.go
-        │   ├── query_validator.go
-        │   ├── form_validator.go
-        │   └── file_type_validator.go
         ├── context/                    ← Framework context wrapper (swap point)
         │   └── fiber.go               ← Replace with gin.go, echo.go, chi.go, etc.
         ├── middleware/                 ← Framework middleware adapter (swap point)
@@ -326,32 +319,30 @@ The infra layer converts them: `middleware.FiberMiddleware(middleware2.NewCorsMi
 
 ---
 
-### Rule 7: Validator Adapters Live in Infra Server
+### Rule 7: Validator Adapter Interfaces Live in the Integration Layer
 
-Validator adapter interfaces for the router live in `internal/infra/server/adapter/` because they are specific to the router's needs.
+The validators (authorization, payload, path, query, form, file type) are implemented in
+`internal/integration/entrypoint/middleware/`, so their adapter interfaces live in `internal/integration/adapter/` —
+the implementing layer owns the adapter (`adapters.md` Rule 2), and integration code never imports infrastructure
+(`architecture.md` dependency rule). The router in `infra/server/router/` depends on these integration adapters.
 
 ```go
-// File: internal/infra/server/adapter/payload_validator.go
+// File: internal/integration/adapter/payload_validator.go
 package adapter
 
-import intAdapter "myproject/internal/integration/adapter"
-
 type PayloadValidator interface {
-    Validate(errCode string, entity any) intAdapter.Middleware
+    Validate(errCode string, entity any) Middleware
 }
 ```
 
 ```go
-// File: internal/infra/server/adapter/query_validator.go
+// File: internal/integration/adapter/query_validator.go
 package adapter
 
-import (
-    "myproject/internal/integration/adapter"
-    "myproject/internal/integration/entrypoint/enums"
-)
+import "myproject/internal/integration/entrypoint/enums"
 
 type QueryValidator interface {
-    Validate(errCode string, varType enums.VarType, param string, defaultVal ...any) adapter.Middleware
+    Validate(errCode string, varType enums.VarType, param string, defaultVal ...any) Middleware
 }
 ```
 
@@ -416,85 +407,73 @@ const (
 
 ---
 
-### Infra Server Adapter Interfaces
+### Validator Adapter Interfaces
 
 ```go
-// File: internal/infra/server/adapter/authorization_validator.go
+// File: internal/integration/adapter/authorization_validator.go
 package adapter
-
-import "myproject/internal/integration/adapter"
 
 type AuthorizationValidator interface {
-    Validate(scope string) adapter.Middleware
+    Validate(scope string) Middleware
 }
 ```
 
 ```go
-// File: internal/infra/server/adapter/payload_validator.go
+// File: internal/integration/adapter/payload_validator.go
 package adapter
-
-import "myproject/internal/integration/adapter"
 
 type PayloadValidator interface {
-    Validate(errorCode string, entity any) adapter.Middleware
+    Validate(errorCode string, entity any) Middleware
 }
 ```
 
 ```go
-// File: internal/infra/server/adapter/query_validator.go
+// File: internal/integration/adapter/query_validator.go
 package adapter
 
-import (
-    "myproject/internal/integration/adapter"
-    "myproject/internal/integration/entrypoint/enums"
-)
+import "myproject/internal/integration/entrypoint/enums"
 
 type QueryValidator interface {
-    Validate(errorCode string, variable enums.VarType, name string, defaultVal ...any) adapter.Middleware
+    Validate(errorCode string, variable enums.VarType, name string, defaultVal ...any) Middleware
 }
 ```
 
 ```go
-// File: internal/infra/server/adapter/path_validator.go
+// File: internal/integration/adapter/path_validator.go
 package adapter
 
-import (
-    "myproject/internal/integration/adapter"
-    "myproject/internal/integration/entrypoint/enums"
-)
+import "myproject/internal/integration/entrypoint/enums"
 
 type PathValidator interface {
-    Validate(errorCode string, variable enums.VarType, name string, defaultValOpt ...any) adapter.Middleware
+    Validate(errorCode string, variable enums.VarType, name string, defaultValOpt ...any) Middleware
 }
 ```
 
 ```go
-// File: internal/infra/server/adapter/form_validator.go
+// File: internal/integration/adapter/form_validator.go
 package adapter
 
-import (
-    "myproject/internal/integration/adapter"
-    "myproject/internal/integration/entrypoint/enums"
-)
+import "myproject/internal/integration/entrypoint/enums"
 
 type FormValidator interface {
-    Validate(errorCode string, variable enums.VarType, name string, defaultValOpt ...any) adapter.Middleware
+    Validate(errorCode string, variable enums.VarType, name string, defaultValOpt ...any) Middleware
 }
 ```
 
 ```go
-// File: internal/infra/server/adapter/file_type_validator.go
+// File: internal/integration/adapter/file_type_validator.go
 package adapter
 
-import (
-    "myproject/internal/integration/adapter"
-    "myproject/internal/integration/entrypoint/enums"
-)
+import "myproject/internal/integration/entrypoint/enums"
 
 type FileTypeValidator interface {
-    Validate(errorCode string, file string, fileType ...enums.FileType) adapter.Middleware
+    Validate(errorCode string, file string, fileType ...enums.FileType) Middleware
 }
 ```
+
+The `usecase.ListJwk` contract returns the raw key set (`ListJwk(ctx context.Context) ([]byte, error)`) — use case
+signatures carry domain types and primitives only (`usecases.md` Rule 4), so parsing into `jwk.Set` happens here, in the
+integration layer.
 
 ---
 
@@ -509,7 +488,6 @@ import (
     "errors"
     "reflect"
 
-    infraAdapter "myproject/internal/infra/server/adapter"
     "myproject/internal/integration/adapter"
     "myproject/internal/integration/entrypoint/validator"
     "myproject/pkg/errs"
@@ -525,7 +503,7 @@ type payloadValidatorHandler struct {
     errorCode string
 }
 
-func PayloadValidator() infraAdapter.PayloadValidator {
+func PayloadValidator() adapter.PayloadValidator {
     return &payloadValidator{
         validator: validator.CustomValidator(),
     }
@@ -585,7 +563,6 @@ import (
     "strings"
     "time"
 
-    infraAdapter "myproject/internal/infra/server/adapter"
     "myproject/internal/integration/adapter"
     "myproject/internal/integration/entrypoint/enums"
     "myproject/internal/integration/entrypoint/enums/vartype"
@@ -602,7 +579,7 @@ type queryValidatorHandler struct {
     name         string
 }
 
-func QueryValidator() infraAdapter.QueryValidator {
+func QueryValidator() adapter.QueryValidator {
     return &queryValidator{}
 }
 
@@ -778,7 +755,6 @@ import (
     "strconv"
     "time"
 
-    infraAdapter "myproject/internal/infra/server/adapter"
     "myproject/internal/integration/adapter"
     "myproject/internal/integration/entrypoint/enums"
     "myproject/internal/integration/entrypoint/enums/vartype"
@@ -795,7 +771,7 @@ type pathValidatorHandler struct {
     errorCode    string
 }
 
-func PathValidator() infraAdapter.PathValidator {
+func PathValidator() adapter.PathValidator {
     return &pathValidator{}
 }
 
@@ -889,7 +865,6 @@ import (
     "strconv"
     "strings"
 
-    infraAdapter "myproject/internal/infra/server/adapter"
     "myproject/internal/integration/adapter"
     "myproject/internal/integration/entrypoint/enums"
     "myproject/internal/integration/entrypoint/enums/vartype"
@@ -904,7 +879,7 @@ type formValidatorHandler struct {
     errorCode    string
 }
 
-func FormValidator() infraAdapter.FormValidator {
+func FormValidator() adapter.FormValidator {
     return &formValidator{}
 }
 
@@ -989,7 +964,6 @@ import (
     "strings"
 
     "myproject/internal/application/usecase"
-    infraAdapter "myproject/internal/infra/server/adapter"
     "myproject/internal/integration/adapter"
     "myproject/pkg/errs"
     "github.com/lestrrat-go/jwx/v2/jwk"
@@ -1005,7 +979,7 @@ type authorizationValidatorHandler struct {
     scope          string
 }
 
-func Authorization(listJwkUseCase usecase.ListJwk) infraAdapter.AuthorizationValidator {
+func Authorization(listJwkUseCase usecase.ListJwk) adapter.AuthorizationValidator {
     return &authorizationValidator{
         listJwkUseCase: listJwkUseCase,
     }
@@ -1058,11 +1032,15 @@ func extractToken(authorizationHeader string) string {
 }
 
 func (a *authorizationValidatorHandler) getKeySet(ctx adapter.MiddlewareContext) (jwk.Set, error) {
-    jwkSet, err := a.listJwkUseCase.ListJwk(ctx.Context())
+    rawKeySet, err := a.listJwkUseCase.ListJwk(ctx.Context())
     if err != nil {
         return nil, err
     }
-    return jwkSet, nil
+    keySet, err := jwk.Parse(rawKeySet)
+    if err != nil {
+        return nil, errs.ServerError("invalid key set", "FO-04503", 503)
+    }
+    return keySet, nil
 }
 
 func (a *authorizationValidatorHandler) parseToken(base64Jwt string, keySet jwk.Set) (jwt.Token, error) {
@@ -1113,7 +1091,6 @@ package router
 import (
     "net/http"
 
-    adapter2 "myproject/internal/infra/server/adapter"
     "myproject/internal/infra/server/middleware"
     "myproject/internal/infra/properties"
     "myproject/internal/integration/adapter"
@@ -1124,10 +1101,10 @@ import (
 )
 
 type router struct {
-    authorizationMiddleware adapter2.AuthorizationValidator
-    payloadValidator        adapter2.PayloadValidator
-    pathValidator           adapter2.PathValidator
-    queryValidator          adapter2.QueryValidator
+    authorizationMiddleware adapter.AuthorizationValidator
+    payloadValidator        adapter.PayloadValidator
+    pathValidator           adapter.PathValidator
+    queryValidator          adapter.QueryValidator
     usersController         adapter.UsersController
     orderController         adapter.OrderController
     healthController        http.HandlerFunc
@@ -1136,11 +1113,11 @@ type router struct {
 
 func FiberRouter(
     healthController http.HandlerFunc,
-    authorizationMiddleware adapter2.AuthorizationValidator,
+    authorizationMiddleware adapter.AuthorizationValidator,
     middlewares map[int]adapter.Middleware,
-    payloadValidator adapter2.PayloadValidator,
-    pathValidator adapter2.PathValidator,
-    queryValidator adapter2.QueryValidator,
+    payloadValidator adapter.PayloadValidator,
+    pathValidator adapter.PathValidator,
+    queryValidator adapter.QueryValidator,
     usersController adapter.UsersController,
     orderController adapter.OrderController,
 ) *router {
@@ -1314,13 +1291,13 @@ func (r *router) registerHealthRoutes(app *fiber.App) {
 │  router/          → Fiber routes, validation chains       │
 │  context/fiber.go → Wraps fiber.Ctx → MiddlewareContext   │
 │  middleware/       → FiberMiddleware() adapter function    │
-│  adapter/          → Validator interfaces (infra-specific)│
 │                                                           │
 │  ⬇ depends on (via FiberMiddleware adapter)               │
 ├──────────────────────────────────────────────────────────┤
 │ Integration Layer (integration/entrypoint/)               │
 │                                                           │
-│  adapter/          → Middleware, MiddlewareContext ifaces  │
+│  adapter/          → Middleware, MiddlewareContext and    │
+│                      validator interfaces                 │
 │  middleware/        → Authorization, CORS, Trace, etc.    │
 │  validator/         → Custom validation rules             │
 │  controller/        → Business endpoint handlers          │
@@ -1416,7 +1393,7 @@ When creating or reviewing router infrastructure, verify every item:
 - [ ] Validation done via middleware chain helpers (`validateScope`, `validatePayload`, `validatePath`, `validateQuery`)
 - [ ] Validated data accessed via `c.Locals()` in handlers
 - [ ] Custom middlewares live in `integration/entrypoint/middleware/`
-- [ ] Validator adapter interfaces live in `infra/server/adapter/`
+- [ ] Validator adapter interfaces live in `integration/adapter/` (the implementing layer)
 - [ ] Error codes passed to validators for consistent error responses
 - [ ] Global middleware order: recover → CORS → trace → error handler → route-specific
 - [ ] Follows the comments skill — no inline comments, no unnecessary Go doc comments (see comments.md)

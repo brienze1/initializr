@@ -22,7 +22,11 @@ var miniRedis *miniredis.Miniredis
 
 func NewRedis() *redis.Client {
     if miniRedis == nil {
-        miniRedis = miniredis.RunT(&testing.T{})
+        server, err := miniredis.Run()
+        if err != nil {
+            panic("failed to start miniredis: " + err.Error())
+        }
+        miniRedis = server
     }
     return redis.NewClient(&redis.Options{Addr: miniRedis.Addr()})
 }
