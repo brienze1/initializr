@@ -1,0 +1,21 @@
+package dto
+
+import "[[.Module]]/internal/domain/entity"
+
+type ItemPayload struct {
+	Id          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	CreatedAt   string `json:"created_at"`
+	UpdatedAt   string `json:"updated_at"`
+}
+
+func NewItemPayload(item entity.Item) ItemPayload {
+	return ItemPayload{
+		Id:          item.Id,
+		Name:        item.Name,
+		Description: item.Description,
+		CreatedAt:   item.CreatedAt.UTC().Format(dateTimeFormat),
+		UpdatedAt:   item.UpdatedAt.UTC().Format(dateTimeFormat),
+	}
+}

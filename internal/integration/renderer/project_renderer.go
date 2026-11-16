@@ -16,11 +16,7 @@ import (
 	"github.com/brienze1/initializr/pkg/logger"
 )
 
-const (
-	templateSuffix = ".tmpl"
-	goSumFragment  = "go.sum.part"
-	goSumFile      = "go.sum"
-)
+const templateSuffix = ".tmpl"
 
 type projectRenderer struct {
 	templates fs.FS
@@ -56,11 +52,7 @@ func (p *projectRenderer) renderSource(source source, data renderContext, output
 			return errs.InternalServerError(err, "INIT-07500", "failed to read template "+file)
 		}
 		relative := strings.TrimPrefix(file, source.directory+"/")
-		if path.Base(relative) == goSumFragment {
-			output.goSum = append(output.goSum, string(content))
-			return nil
-		}
-		return p.addFile(path.Join(source.destination, relative), content, data, output)
+		return p.addFile(path.Join(source.destination, relative), content, data, source.overrides, output)
 	})
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -68,7 +60,7 @@ func (p *projectRenderer) renderSource(source source, data renderContext, output
 	return err
 }
 
-func (p *projectRenderer) addFile(destination string, content []byte, data renderContext, output *renderOutput) error {
+func (p *projectRenderer) addFile(destination string, content []byte, data renderContext, overrides bool, output *renderOutput) error {
 	if strings.HasSuffix(destination, templateSuffix) {
 		destination = strings.TrimSuffix(destination, templateSuffix)
 		rendered, err := renderTemplate(destination, content, data)
@@ -80,7 +72,7 @@ func (p *projectRenderer) addFile(destination string, content []byte, data rende
 		}
 		content = rendered
 	}
-	if _, exists := output.files[destination]; exists {
+	if _, exists := output.files[destination]; exists && !overrides {
 		return errs.InternalServerError(errors.New(destination), "INIT-08500", "two templates produce the same file "+destination)
 	}
 	output.files[destination] = content
@@ -105,13 +97,9 @@ func renderTemplate(name string, content []byte, data renderContext) ([]byte, er
 
 type renderOutput struct {
 	files map[string][]byte
-	goSum []string
 }
 
 func (r *renderOutput) generatedFiles() []entity.GeneratedFile {
-	if len(r.goSum) > 0 {
-		r.files[goSumFile] = mergeGoSum(r.goSum)
-	}
 	paths := make([]string, 0, len(r.files))
 	for file := range r.files {
 		paths = append(paths, file)
@@ -122,17 +110,4 @@ func (r *renderOutput) generatedFiles() []entity.GeneratedFile {
 		files = append(files, entity.GeneratedFile{Path: file, Content: r.files[file]})
 	}
 	return files
-}
-
-func mergeGoSum(fragments []string) []byte {
-	lines := []string{}
-	for _, fragment := range fragments {
-		for _, line := range strings.Split(fragment, "\n") {
-			if trimmed := strings.TrimSpace(line); trimmed != "" && !slices.Contains(lines, trimmed) {
-				lines = append(lines, trimmed)
-			}
-		}
-	}
-	slices.Sort(lines)
-	return []byte(strings.Join(lines, "\n") + "\n")
 }

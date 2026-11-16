@@ -1,0 +1,10 @@
+package adapter
+
+import "[[.Module]]/internal/application/usecase"
+
+type ItemPersistence interface {
+	usecase.CreateItem
+	usecase.FindItem
+	usecase.UpdateItem
+	usecase.DeleteItem
+}

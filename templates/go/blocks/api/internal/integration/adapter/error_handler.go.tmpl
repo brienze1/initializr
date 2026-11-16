@@ -1,0 +1,11 @@
+package adapter
+
+import (
+	"context"
+
+	"[[.Module]]/pkg/errs"
+)
+
+type ErrorHandler interface {
+	Handle(ctx context.Context, err error, input any) errs.BaseError
+}

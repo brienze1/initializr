@@ -1,0 +1,53 @@
+package webservice
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+
+	"[[.Module]]/internal/domain/entity"
+	"[[.Module]]/internal/infra/properties"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/webservice/dto"
+	"[[.Module]]/pkg/errs"
+	httpClient "[[.Module]]/pkg/http"
+	"[[.Module]]/pkg/logger"
+)
+
+const validateItemPath = "/v1/validate-item"
+
+type enrichmentWebservice struct {
+	client httpClient.Client
+}
+
+func NewEnrichmentWebservice(client httpClient.Client) adapter.EnrichmentWebservice {
+	return &enrichmentWebservice{client: client}
+}
+
+func (e *enrichmentWebservice) Validate(ctx context.Context, item entity.Item) error {
+	logger.Debug(ctx, "Started", item)
+
+	body, err := json.Marshal(dto.NewValidateItem(item))
+	if err != nil {
+		return errs.InternalServerError(err, "ENR-01500", "failed to encode validation request")
+	}
+	timeoutCtx, cancel := context.WithTimeout(ctx, properties.Properties().Outbound.Timeout)
+	defer cancel()
+	request, err := http.NewRequestWithContext(timeoutCtx, http.MethodPost, properties.Properties().Outbound.Url+validateItemPath, bytes.NewReader(body))
+	if err != nil {
+		return errs.InternalServerError(err, "ENR-02500", "failed to build validation request")
+	}
+	request.Header.Set("Content-Type", "application/json")
+	response, err := e.client.Do(timeoutCtx, request)
+	if err != nil {
+		return errs.ServerError("item validation service unavailable", "ENR-03502", http.StatusBadGateway)
+	}
+	defer response.Body.Close()
+	if response.StatusCode < 200 || response.StatusCode > 299 {
+		return errs.ServerError("item rejected by validation service", "ENR-04502", http.StatusBadGateway)
+	}
+
+	logger.Debug(ctx, "Finished", item)
+	return nil
+}

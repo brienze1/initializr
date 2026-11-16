@@ -16,9 +16,9 @@ Feature: Generated repositories contain exactly the selected blocks
     Examples:
       | block       | dir                                         | feature                    | env              |
       | postgres    | internal/integration/persistence/model      | items_persistence.feature  | DATABASE_URL     |
-      | redis       | internal/integration/cache                  | items_cache.feature        | REDIS_ADDR       |
+      | redis       | pkg/redis                                   | items_cache.feature        | REDIS_ADDR       |
       | sqs         | internal/integration/publisher              | items_events.feature       | ITEMS_QUEUE_URL  |
-      | http-client | internal/integration/webservice/enrichment  | items_enrichment.feature   | OUTBOUND_API_URL |
+      | http-client | internal/integration/webservice/dto         | items_enrichment.feature   | OUTBOUND_API_URL |
 
   @selection_absent
   Scenario Outline: Without <block> none of its code, scenarios or configuration exist
@@ -32,9 +32,9 @@ Feature: Generated repositories contain exactly the selected blocks
       | block       | dir                                         | feature                    | env              |
       | postgres    | internal/integration/persistence/model      | items_persistence.feature  | DATABASE_URL     |
       | postgres    | migrations                                  | items_persistence.feature  | DATABASE_URL     |
-      | redis       | internal/integration/cache                  | items_cache.feature        | REDIS_ADDR       |
+      | redis       | pkg/redis                                   | items_cache.feature        | REDIS_ADDR       |
       | sqs         | internal/integration/publisher              | items_events.feature       | ITEMS_QUEUE_URL  |
-      | http-client | internal/integration/webservice/enrichment  | items_enrichment.feature   | OUTBOUND_API_URL |
+      | http-client | internal/integration/webservice/dto         | items_enrichment.feature   | OUTBOUND_API_URL |
 
   @selection_dependencies
   Scenario Outline: The <block> dependency <module> is required only when <block> is selected

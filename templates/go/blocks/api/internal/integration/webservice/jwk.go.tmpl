@@ -1,0 +1,67 @@
+package webservice
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"sync"
+	"time"
+
+	"[[.Module]]/internal/infra/properties"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/pkg/errs"
+	httpClient "[[.Module]]/pkg/http"
+	"[[.Module]]/pkg/logger"
+	"[[.Module]]/pkg/timeutils"
+)
+
+type jwkWebservice struct {
+	fetchedAt time.Time
+	client    httpClient.Client
+	keys      []byte
+	mutex     sync.Mutex
+}
+
+func NewJwkWebservice(client httpClient.Client) adapter.JwkWebservice {
+	return &jwkWebservice{client: client}
+}
+
+func (j *jwkWebservice) ListJwk(ctx context.Context, refresh bool) ([]byte, error) {
+	logger.Debug(ctx, "Started", map[string]any{"refresh": refresh})
+
+	j.mutex.Lock()
+	defer j.mutex.Unlock()
+	if !refresh && j.keys != nil && timeutils.Now().Sub(j.fetchedAt) < properties.Properties().Auth.KeysTtl {
+		logger.Debug(ctx, "Finished", map[string]any{"cached": true})
+		return j.keys, nil
+	}
+
+	keys, err := j.fetch(ctx)
+	if err != nil {
+		return nil, err
+	}
+	j.keys, j.fetchedAt = keys, timeutils.Now()
+
+	logger.Debug(ctx, "Finished", map[string]any{"cached": false})
+	return keys, nil
+}
+
+func (j *jwkWebservice) fetch(ctx context.Context) ([]byte, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, properties.Properties().Auth.JwksUrl, nil)
+	if err != nil {
+		return nil, errs.ServerError("key set unavailable", "JWK-01503", http.StatusServiceUnavailable)
+	}
+	response, err := j.client.Do(ctx, request)
+	if err != nil {
+		return nil, errs.ServerError("key set unavailable", "JWK-02503", http.StatusServiceUnavailable)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return nil, errs.ServerError("key set unavailable", "JWK-03503", http.StatusServiceUnavailable)
+	}
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		return nil, errs.ServerError("key set unavailable", "JWK-04503", http.StatusServiceUnavailable)
+	}
+	return body, nil
+}

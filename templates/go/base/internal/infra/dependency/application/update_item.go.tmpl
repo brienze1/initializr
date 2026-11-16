@@ -1,0 +1,21 @@
+package application
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/application/adapter"
+	"[[.Module]]/internal/application/service"
+	"[[.Module]]/internal/infra/dependency/integration"
+)
+
+var updateItemServiceOnce sync.Once
+var updateItemServiceInstance adapter.UpdateItemService
+
+func GetUpdateItemService() adapter.UpdateItemService {
+	if updateItemServiceInstance == nil {
+		updateItemServiceOnce.Do(func() {
+			updateItemServiceInstance = service.NewUpdateItemService(integration.GetItemPersistence(), integration.GetItemPersistence()[[if has "sqs"]], integration.GetItemPublisher()[[end]])
+		})
+	}
+	return updateItemServiceInstance
+}

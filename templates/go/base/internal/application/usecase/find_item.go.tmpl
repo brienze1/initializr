@@ -1,0 +1,12 @@
+package usecase
+
+import (
+	"context"
+
+	"[[.Module]]/internal/domain/entity"
+)
+
+type FindItem interface {
+	FindById(ctx context.Context, id string) (entity.Item, error)
+	FindAll(ctx context.Context) (entity.Items, error)
+}

@@ -1,0 +1,57 @@
+package http
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"net/http"
+	"time"
+)
+
+type Client interface {
+	Do(ctx context.Context, req *http.Request) (*http.Response, error)
+}
+
+type loggerAdapter interface {
+	Debug(ctx context.Context, message string, metadata ...any)
+	Error(ctx context.Context, err error, message string, metadata ...any)
+}
+
+type customHttp struct {
+	client *http.Client
+	logger loggerAdapter
+}
+
+func HttpClient(timeout time.Duration, logger loggerAdapter) Client {
+	return &customHttp{client: &http.Client{Timeout: timeout}, logger: logger}
+}
+
+func (c *customHttp) Do(ctx context.Context, req *http.Request) (*http.Response, error) {
+	request := map[string]any{"method": req.Method, "url": req.URL.String(), "headers": maskHeaders(req.Header)}
+	response, err := c.client.Do(req.WithContext(ctx))
+	if err != nil {
+		c.logger.Error(ctx, err, "http request failed", request)
+		return nil, err
+	}
+	body, err := io.ReadAll(response.Body)
+	_ = response.Body.Close()
+	if err != nil {
+		c.logger.Error(ctx, err, "http response could not be read", request)
+		return nil, err
+	}
+	response.Body = io.NopCloser(bytes.NewBuffer(body))
+	c.logger.Debug(ctx, "http request finished", request, map[string]any{"status": response.StatusCode, "body": string(body)})
+	return response, nil
+}
+
+func maskHeaders(headers http.Header) map[string][]string {
+	masked := map[string][]string{}
+	for name, values := range headers {
+		if http.CanonicalHeaderKey(name) == "Authorization" {
+			masked[name] = []string{"******"}
+			continue
+		}
+		masked[name] = values
+	}
+	return masked
+}

@@ -1,0 +1,34 @@
+package steps
+
+import (
+	"fmt"
+
+	"github.com/cucumber/godog"
+)
+
+func registerThenApiSteps(ctx *godog.ScenarioContext, test *testUtils) {
+	ctx.Step(`^the "([^"]*)" request to "([^"]*)" should have been called (\d+) times$`, test.theRequestShouldHaveBeenCalledTimes)
+	ctx.Step(`^the (\d+) "([^"]*)" request for "([^"]*)" json body should have the variable "([^"]*)" with value "([^"]*)"$`, test.theRequestJsonBodyShouldHaveTheVariableWithValue)
+}
+
+func (t *testUtils) theRequestShouldHaveBeenCalledTimes(method, path string, times int) error {
+	if count := t.api.GetCallCount(method, path); count != times {
+		return fmt.Errorf("%s %s called %d times, expected %d", method, path, count, times)
+	}
+	return nil
+}
+
+func (t *testUtils) theRequestJsonBodyShouldHaveTheVariableWithValue(index int, method, path, field, expected string) error {
+	body, err := parseJSON(t.api.GetRequestBody(index, method, path))
+	if err != nil {
+		return err
+	}
+	value, err := jsonPath(body, field)
+	if err != nil {
+		return err
+	}
+	if actual := render(value); actual != t.expand(expected) {
+		return fmt.Errorf("request body field %q: expected %q, got %q", field, t.expand(expected), actual)
+	}
+	return nil
+}

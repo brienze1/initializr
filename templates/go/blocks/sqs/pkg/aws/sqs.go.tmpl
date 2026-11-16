@@ -1,0 +1,45 @@
+package aws
+
+import (
+	"context"
+	"encoding/json"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/sqs"
+)
+
+type SqsApi interface {
+	SendMessage(ctx context.Context, params *sqs.SendMessageInput, optFns ...func(*sqs.Options)) (*sqs.SendMessageOutput, error)
+}
+
+type SqsHelperAdapter interface {
+	SendMessage(ctx context.Context, queueUrl string, message any) error
+}
+
+type loggerAdapter interface {
+	Debug(ctx context.Context, message string, metadata ...any)
+	Error(ctx context.Context, err error, message string, metadata ...any)
+}
+
+type sqsHelper struct {
+	client SqsApi
+	logger loggerAdapter
+}
+
+func Sqs(client SqsApi, logger loggerAdapter) SqsHelperAdapter {
+	return &sqsHelper{client: client, logger: logger}
+}
+
+func (s *sqsHelper) SendMessage(ctx context.Context, queueUrl string, message any) error {
+	s.logger.Debug(ctx, "Started", map[string]any{"queueUrl": queueUrl})
+	body, err := json.Marshal(message)
+	if err != nil {
+		return err
+	}
+	if _, err := s.client.SendMessage(ctx, &sqs.SendMessageInput{QueueUrl: aws.String(queueUrl), MessageBody: aws.String(string(body))}); err != nil {
+		s.logger.Error(ctx, err, "sqs send failed", map[string]any{"queueUrl": queueUrl})
+		return err
+	}
+	s.logger.Debug(ctx, "Finished", map[string]any{"queueUrl": queueUrl})
+	return nil
+}

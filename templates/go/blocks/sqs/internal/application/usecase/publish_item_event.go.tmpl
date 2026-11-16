@@ -1,0 +1,12 @@
+package usecase
+
+import (
+	"context"
+
+	"[[.Module]]/internal/domain/entity"
+	"[[.Module]]/internal/domain/enums"
+)
+
+type PublishItemEvent interface {
+	Publish(ctx context.Context, eventType enums.ItemEventType, item entity.Item) error
+}

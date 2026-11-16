@@ -1,0 +1,26 @@
+package errs
+
+type customError struct {
+	cause        error
+	message      string
+	description  string
+	code         string
+	errorDetails []ErrorDetails
+	statusCode   int
+}
+
+func (c customError) Error() string {
+	if c.cause != nil {
+		return c.message + ": " + c.cause.Error()
+	}
+	return c.message
+}
+
+func (c customError) Description() string { return c.description }
+func (c customError) StatusCode() int     { return c.statusCode }
+func (c customError) Code() string        { return c.code }
+func (c customError) Unwrap() error       { return c.cause }
+
+func (c customError) ToDto(transactionId string) Error {
+	return Error{Error: ErrorData{Id: transactionId, Description: c.description, Code: c.code, ErrorDetails: c.errorDetails}}
+}

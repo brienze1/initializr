@@ -1,0 +1,22 @@
+package logger
+
+import "context"
+
+type Logger interface {
+	Debug(ctx context.Context, message string, metadata ...any)
+	Error(ctx context.Context, err error, message string, metadata ...any)
+}
+
+type loggerWrapper struct{}
+
+func LoggerWrapper() Logger {
+	return &loggerWrapper{}
+}
+
+func (l *loggerWrapper) Debug(ctx context.Context, message string, metadata ...any) {
+	Debug(ctx, message, metadata...)
+}
+
+func (l *loggerWrapper) Error(ctx context.Context, err error, message string, metadata ...any) {
+	Error(ctx, err, message, metadata...)
+}

@@ -1,0 +1,17 @@
+package errs
+
+type Error struct {
+	Error ErrorData `json:"error"`
+}
+
+type ErrorData struct {
+	Id           string         `json:"id,omitempty"`
+	Description  string         `json:"description,omitempty"`
+	Code         string         `json:"code,omitempty"`
+	ErrorDetails []ErrorDetails `json:"error_details,omitempty"`
+}
+
+type ErrorDetails struct {
+	Attribute string   `json:"attribute"`
+	Messages  []string `json:"messages"`
+}

@@ -1,0 +1,36 @@
+package database
+
+import (
+	"context"
+	"sync"
+
+	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/sqs"
+
+	"[[.Module]]/internal/infra/properties"
+	"[[.Module]]/pkg/aws"
+)
+
+var sqsOnce sync.Once
+var sqsInstance aws.SqsApi
+
+func GetSqs() aws.SqsApi {
+	if sqsInstance == nil {
+		sqsOnce.Do(func() {
+			awsConfig, err := config.LoadDefaultConfig(context.Background(), config.WithRegion(properties.Properties().Aws.Region))
+			if err != nil {
+				panic("failed to load aws config: " + err.Error())
+			}
+			endpoint := properties.Properties().Aws.EndpointUrl
+			sqsInstance = sqs.NewFromConfig(awsConfig, func(options *sqs.Options) {
+				options.BaseEndpoint = &endpoint
+			})
+		})
+	}
+	return sqsInstance
+}
+
+func SetSqs(client aws.SqsApi) {
+	sqsOnce.Do(func() {})
+	sqsInstance = client
+}

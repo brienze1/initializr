@@ -1,0 +1,31 @@
+package service
+
+import (
+	"context"
+
+	"[[.Module]]/internal/application/adapter"
+	"[[.Module]]/internal/application/usecase"
+	"[[.Module]]/internal/domain/entity"
+	"[[.Module]]/pkg/logger"
+)
+
+type listItems struct {
+	findItem usecase.FindItem
+}
+
+func NewListItemsService(findItem usecase.FindItem) adapter.ListItemsService {
+	return &listItems{findItem: findItem}
+}
+
+func (l *listItems) List(ctx context.Context) (entity.Items, error) {
+	logger.Info(ctx, "Started")
+
+	items, err := l.findItem.FindAll(ctx)
+	if err != nil {
+		return nil, err
+	}
+	sorted := items.NewestFirst()
+
+	logger.Info(ctx, "Finished", map[string]any{"count": len(sorted)})
+	return sorted, nil
+}

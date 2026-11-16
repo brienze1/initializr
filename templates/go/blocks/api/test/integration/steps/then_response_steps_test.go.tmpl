@@ -1,0 +1,52 @@
+package steps
+
+import (
+	"fmt"
+
+	"github.com/cucumber/godog"
+)
+
+func registerThenResponseSteps(ctx *godog.ScenarioContext, test *testUtils) {
+	ctx.Step(`^the status returned should be (\d+)$`, test.theStatusReturnedShouldBe)
+	ctx.Step(`^the response should contain the field "([^"]*)" equal to "([^"]*)"$`, test.theResponseShouldContainTheFieldEqualTo)
+	ctx.Step(`^the response field "([^"]*)" should exist$`, test.theResponseFieldShouldExist)
+	ctx.Step(`^the response should contain the field "([^"]*)" array length equal to (\d+)$`, test.theResponseShouldContainTheFieldArrayLengthEqualTo)
+}
+
+func (t *testUtils) theStatusReturnedShouldBe(status int) error {
+	if t.response == nil {
+		return fmt.Errorf("no request has been made")
+	}
+	if t.response.status != status {
+		return fmt.Errorf("expected status %d, got %d: %s", status, t.response.status, render(t.response.body))
+	}
+	return nil
+}
+
+func (t *testUtils) theResponseShouldContainTheFieldEqualTo(field, expected string) error {
+	value, err := jsonPath(t.response.body, field)
+	if err != nil {
+		return err
+	}
+	if actual := render(value); actual != t.expand(expected) {
+		return fmt.Errorf("field %q: expected %q, got %q", field, t.expand(expected), actual)
+	}
+	return nil
+}
+
+func (t *testUtils) theResponseFieldShouldExist(field string) error {
+	_, err := jsonPath(t.response.body, field)
+	return err
+}
+
+func (t *testUtils) theResponseShouldContainTheFieldArrayLengthEqualTo(field string, length int) error {
+	value, err := jsonPath(t.response.body, field)
+	if err != nil {
+		return err
+	}
+	items, isArray := value.([]any)
+	if !isArray || len(items) != length {
+		return fmt.Errorf("field %q: expected an array of %d items, got %s", field, length, render(value))
+	}
+	return nil
+}

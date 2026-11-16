@@ -1,0 +1,74 @@
+package redis
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	goredis "github.com/redis/go-redis/v9"
+)
+
+const defaultTtl = 5 * time.Minute
+
+type RedisHelper interface {
+	Put(ctx context.Context, key string, value any, ttl ...time.Duration) error
+	Get(ctx context.Context, key string, dest any) error
+	Delete(ctx context.Context, key string) error
+}
+
+type loggerAdapter interface {
+	Debug(ctx context.Context, message string, metadata ...any)
+	Error(ctx context.Context, err error, message string, metadata ...any)
+}
+
+type redisHelper struct {
+	client       goredis.UniversalClient
+	logger       loggerAdapter
+	globalPrefix string
+}
+
+func Redis(client goredis.UniversalClient, globalPrefix string, logger loggerAdapter) RedisHelper {
+	return &redisHelper{client: client, globalPrefix: globalPrefix, logger: logger}
+}
+
+func (r *redisHelper) Put(ctx context.Context, key string, value any, ttl ...time.Duration) error {
+	r.logger.Debug(ctx, "Started", map[string]any{"key": key})
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	expiration := defaultTtl
+	if len(ttl) > 0 {
+		expiration = ttl[0]
+	}
+	if err := r.client.Set(ctx, r.prefixed(key), encoded, expiration).Err(); err != nil {
+		r.logger.Error(ctx, err, "redis put failed", map[string]any{"key": key})
+		return err
+	}
+	r.logger.Debug(ctx, "Finished", map[string]any{"key": key})
+	return nil
+}
+
+func (r *redisHelper) Get(ctx context.Context, key string, dest any) error {
+	r.logger.Debug(ctx, "Started", map[string]any{"key": key})
+	value, err := r.client.Get(ctx, r.prefixed(key)).Bytes()
+	if err != nil {
+		return err
+	}
+	r.logger.Debug(ctx, "Finished", map[string]any{"key": key})
+	return json.Unmarshal(value, dest)
+}
+
+func (r *redisHelper) Delete(ctx context.Context, key string) error {
+	r.logger.Debug(ctx, "Started", map[string]any{"key": key})
+	if err := r.client.Del(ctx, r.prefixed(key)).Err(); err != nil {
+		r.logger.Error(ctx, err, "redis delete failed", map[string]any{"key": key})
+		return err
+	}
+	r.logger.Debug(ctx, "Finished", map[string]any{"key": key})
+	return nil
+}
+
+func (r *redisHelper) prefixed(key string) string {
+	return r.globalPrefix + ":" + key
+}

@@ -1,0 +1,21 @@
+package application
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/application/adapter"
+	"[[.Module]]/internal/application/service"
+	"[[.Module]]/internal/infra/dependency/integration"
+)
+
+var getItemServiceOnce sync.Once
+var getItemServiceInstance adapter.GetItemService
+
+func GetGetItemService() adapter.GetItemService {
+	if getItemServiceInstance == nil {
+		getItemServiceOnce.Do(func() {
+			getItemServiceInstance = service.NewGetItemService(integration.GetItemPersistence())
+		})
+	}
+	return getItemServiceInstance
+}

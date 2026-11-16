@@ -1,0 +1,7 @@
+package usecase
+
+import "context"
+
+type ListJwk interface {
+	ListJwk(ctx context.Context, refresh bool) ([]byte, error)
+}

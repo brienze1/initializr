@@ -1,0 +1,26 @@
+package steps
+
+import (
+	"fmt"
+
+	"github.com/cucumber/godog"
+)
+
+func registerThenCacheSteps(ctx *godog.ScenarioContext, test *testUtils) {
+	ctx.Step(`^the cache should contain the key "([^"]*)"$`, test.theCacheShouldContainTheKey)
+	ctx.Step(`^the cache should not contain the key "([^"]*)"$`, test.theCacheShouldNotContainTheKey)
+}
+
+func (t *testUtils) theCacheShouldContainTheKey(key string) error {
+	if !t.redis.Exists(t.expand(key)) {
+		return fmt.Errorf("cache key %q not found", t.expand(key))
+	}
+	return nil
+}
+
+func (t *testUtils) theCacheShouldNotContainTheKey(key string) error {
+	if t.redis.Exists(t.expand(key)) {
+		return fmt.Errorf("cache key %q should not exist", t.expand(key))
+	}
+	return nil
+}

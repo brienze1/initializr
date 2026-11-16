@@ -3,6 +3,7 @@ package renderer
 type source struct {
 	directory   string
 	destination string
+	overrides   bool
 }
 
 func sourcesFor(context renderContext, language string) []source {
@@ -23,5 +24,5 @@ func sourcesFor(context renderContext, language string) []source {
 			source{directory: root + "/claude/skills/blocks/" + integration, destination: ".claude/skills"},
 		)
 	}
-	return sources
+	return append(sources, source{directory: root + "/modules/" + context.lockKey(), destination: "", overrides: true})
 }

@@ -1,0 +1,30 @@
+package service
+
+import (
+	"context"
+
+	"[[.Module]]/internal/application/adapter"
+	"[[.Module]]/internal/application/usecase"
+	"[[.Module]]/internal/domain/entity"
+	"[[.Module]]/pkg/logger"
+)
+
+type getItem struct {
+	findItem usecase.FindItem
+}
+
+func NewGetItemService(findItem usecase.FindItem) adapter.GetItemService {
+	return &getItem{findItem: findItem}
+}
+
+func (g *getItem) Get(ctx context.Context, id string) (entity.Item, error) {
+	logger.Info(ctx, "Started", map[string]any{"id": id})
+
+	item, err := g.findItem.FindById(ctx, id)
+	if err != nil {
+		return entity.Item{}, err
+	}
+
+	logger.Info(ctx, "Finished", item)
+	return item, nil
+}

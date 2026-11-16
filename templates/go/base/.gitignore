@@ -1,0 +1,9 @@
+.DS_Store
+.idea/
+.vscode/
+.env
+coverage.out
+coverage.html
+/server
+REFACTORING_REPORT.md
+.specify/feature.json

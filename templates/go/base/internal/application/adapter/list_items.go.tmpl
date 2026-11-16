@@ -1,0 +1,11 @@
+package adapter
+
+import (
+	"context"
+
+	"[[.Module]]/internal/domain/entity"
+)
+
+type ListItemsService interface {
+	List(ctx context.Context) (entity.Items, error)
+}

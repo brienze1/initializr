@@ -1,0 +1,49 @@
+#language: en
+#utf-8
+
+@all @items_cache
+Feature: Item reads go through the cache
+
+  Background:
+    Given the header contains a token with the scopes "items:read items:write"
+[[ if has "http-client" -]]
+    And the "POST" request to "/v1/validate-item" returns status 200 with the following response
+      """
+      {"valid": true}
+      """
+[[ end -]]
+    And I call "POST" "/v1/items" with the following payload
+      """
+      {"name": "Cached"}
+      """
+    And I save the response field "id" as "item_id"
+
+  @cache_fill
+  Scenario: Reading an item fills the cache
+    Given the cache should not contain the key "[[.Name]]:item:{{item_id}}"
+    When I call "GET" "/v1/items/{{item_id}}"
+    Then the status returned should be 200
+    And the cache should contain the key "[[.Name]]:item:{{item_id}}"
+
+  @cache_invalidate
+  Scenario Outline: <method> evicts the cached item
+    Given I call "GET" "/v1/items/{{item_id}}"
+    And the cache should contain the key "[[.Name]]:item:{{item_id}}"
+    When I call "<method>" "/v1/items/{{item_id}}" with the following payload
+      """
+      {"name": "Changed"}
+      """
+    Then the status returned should be <status>
+    And the cache should not contain the key "[[.Name]]:item:{{item_id}}"
+
+    Examples:
+      | method | status |
+      | PUT    | 200    |
+      | DELETE | 204    |
+
+  @cache_down
+  Scenario: Reads are served from the store when the cache is down
+    Given the cache is unavailable
+    When I call "GET" "/v1/items/{{item_id}}"
+    Then the status returned should be 200
+    And the response should contain the field "name" equal to "Cached"

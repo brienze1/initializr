@@ -1,0 +1,42 @@
+package steps
+
+import (
+	"time"
+
+	"github.com/cucumber/godog"
+)
+
+func registerGivenApiSteps(ctx *godog.ScenarioContext, test *testUtils) {
+	ctx.Step(`^the "([^"]*)" request to "([^"]*)" returns status (\d+) with the following response$`, test.theRequestReturnsStatusWithTheFollowingResponse)
+	ctx.Step(`^the "([^"]*)" request to "([^"]*)" returns status (\d+) after "([^"]*)"$`, test.theRequestReturnsStatusAfter)
+	ctx.Step(`^the JWKS endpoint serves the keys "([^"]*)"$`, test.theJwksEndpointServesTheKeys)
+	ctx.Step(`^the JWKS endpoint returns status (\d+)$`, test.theJwksEndpointReturnsStatus)
+}
+
+func (t *testUtils) theRequestReturnsStatusWithTheFollowingResponse(method, path string, status int, body *godog.DocString) error {
+	t.api.SetDefaultResponse(method, path, status, []byte(t.expand(body.Content)), 0)
+	return nil
+}
+
+func (t *testUtils) theRequestReturnsStatusAfter(method, path string, status int, delay string) error {
+	parsed, err := time.ParseDuration(delay)
+	if err != nil {
+		return err
+	}
+	t.api.SetDefaultResponse(method, path, status, []byte("{}"), parsed)
+	return nil
+}
+
+func (t *testUtils) theJwksEndpointServesTheKeys(keys string) error {
+	keySet, err := t.jwks.KeySet(keys)
+	if err != nil {
+		return err
+	}
+	t.api.SetDefaultResponse("GET", jwksPath, 200, keySet, 0)
+	return nil
+}
+
+func (t *testUtils) theJwksEndpointReturnsStatus(status int) error {
+	t.api.SetDefaultResponse("GET", jwksPath, status, []byte("{}"), 0)
+	return nil
+}

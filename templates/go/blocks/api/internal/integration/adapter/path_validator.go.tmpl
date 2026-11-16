@@ -1,0 +1,7 @@
+package adapter
+
+import "[[.Module]]/internal/integration/entrypoint/enums"
+
+type PathValidator interface {
+	Validate(errorCode string, variable enums.VarType, name string) Middleware
+}

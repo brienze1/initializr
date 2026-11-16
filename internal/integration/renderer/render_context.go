@@ -2,6 +2,7 @@ package renderer
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/brienze1/initializr/internal/domain/entity"
 )
@@ -40,4 +41,8 @@ func (r renderContext) has(ids ...string) bool {
 		}
 	}
 	return false
+}
+
+func (r renderContext) lockKey() string {
+	return strings.Join(append([]string{r.Entrypoint}, r.Integrations...), "+")
 }

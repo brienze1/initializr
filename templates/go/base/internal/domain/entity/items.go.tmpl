@@ -1,0 +1,13 @@
+package entity
+
+import "sort"
+
+type Items []Item
+
+func (i Items) NewestFirst() Items {
+	sorted := append(Items{}, i...)
+	sort.SliceStable(sorted, func(left, right int) bool {
+		return sorted[left].IsNewerThan(sorted[right])
+	})
+	return sorted
+}

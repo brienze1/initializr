@@ -1,0 +1,23 @@
+package dto
+
+import "[[.Module]]/internal/domain/entity"
+
+const dateTimeFormat = "2006-01-02T15:04:05.000Z"
+
+type Item struct {
+	Id          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	CreatedAt   string `json:"created_at"`
+	UpdatedAt   string `json:"updated_at"`
+}
+
+func NewItem(item entity.Item) Item {
+	return Item{
+		Id:          item.Id,
+		Name:        item.Name,
+		Description: item.Description,
+		CreatedAt:   item.CreatedAt.UTC().Format(dateTimeFormat),
+		UpdatedAt:   item.UpdatedAt.UTC().Format(dateTimeFormat),
+	}
+}

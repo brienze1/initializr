@@ -19,9 +19,13 @@ var filesystemOnce sync.Once
 
 func NewFilesystem() *Filesystem {
 	filesystemOnce.Do(func() {
-		base, err := os.MkdirTemp("", "initializr-bdd-")
+		created, err := os.MkdirTemp("", "initializr-bdd-")
 		if err != nil {
 			panic("failed to create bdd temp base: " + err.Error())
+		}
+		base, err := filepath.EvalSymlinks(created)
+		if err != nil {
+			panic("failed to resolve bdd temp base: " + err.Error())
 		}
 		filesystemInstance = &Filesystem{base: base}
 	})

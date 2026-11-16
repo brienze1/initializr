@@ -1,0 +1,13 @@
+package main
+
+import (
+	"log"
+
+	application "[[.Module]]/internal/infra"
+)
+
+func main() {
+	if err := application.Start(); err != nil {
+		log.Fatal(err)
+	}
+}

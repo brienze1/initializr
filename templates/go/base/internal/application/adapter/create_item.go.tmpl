@@ -1,0 +1,11 @@
+package adapter
+
+import (
+	"context"
+
+	"[[.Module]]/internal/domain/entity"
+)
+
+type CreateItemService interface {
+	Create(ctx context.Context, item entity.Item) (entity.Item, error)
+}

@@ -1,0 +1,11 @@
+package usecase
+
+import (
+	"context"
+
+	"[[.Module]]/internal/domain/entity"
+)
+
+type CreateItem interface {
+	Create(ctx context.Context, item entity.Item) (entity.Item, error)
+}

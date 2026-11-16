@@ -1,0 +1,82 @@
+TEST_THRESHOLD_COVERAGE := 65.0
+TAG ?=
+GOBIN_DIR := $(shell go env GOBIN)
+ifeq ($(GOBIN_DIR),)
+GOBIN_DIR := $(shell go env GOPATH)/bin
+endif
+
+.PHONY: setup run validate sort-imports fix-struct-alignment vet check-dead-code dependency-check tests validate-coverage bdd unit[[if has "postgres" "redis" "sqs"]] compose-up compose-down[[end]][[if has "postgres"]] migrate-up migrate-down[[end]]
+
+setup:
+	go install golang.org/x/tools/cmd/goimports@v0.52.0
+	go install github.com/dkorunic/betteralign/cmd/betteralign@v0.16.1
+	go install golang.org/x/tools/cmd/deadcode@v0.52.0
+	go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
+	go mod download
+
+run:
+	go run ./cmd/server
+
+validate:
+	$(MAKE) sort-imports
+	$(MAKE) fix-struct-alignment
+	$(MAKE) vet
+	$(MAKE) check-dead-code
+	$(MAKE) dependency-check
+	$(MAKE) tests
+	$(MAKE) validate-coverage
+
+sort-imports:
+	$(GOBIN_DIR)/goimports -w -local $(shell go list -m) ./cmd ./internal ./pkg ./test
+
+fix-struct-alignment:
+	@while true; do \
+		$(GOBIN_DIR)/betteralign -apply ./...; \
+		exit_code=$$?; \
+		if [ $$exit_code -eq 0 ]; then break; \
+		elif [ $$exit_code -ne 3 ]; then exit $$exit_code; fi; \
+	done
+
+vet:
+	go vet ./...
+
+check-dead-code:
+	@output=$$($(GOBIN_DIR)/deadcode -test ./... 2>&1); \
+	if [ -n "$$output" ]; then echo "$$output"; echo "Dead code found"; exit 1; fi; \
+	echo "No dead code found."
+
+dependency-check:
+	$(GOBIN_DIR)/govulncheck ./...
+
+tests:
+	go test ./... -count=1 -coverpkg=./internal/... -coverprofile=coverage.out
+	go tool cover -func coverage.out | tail -1
+
+validate-coverage:
+	@coverage=$$(go tool cover -func=coverage.out | awk '/^total:/ {gsub("%", "", $$NF); print $$NF}'); \
+	if awk "BEGIN {exit !($$coverage < $(TEST_THRESHOLD_COVERAGE))}"; then \
+		echo "Test coverage ($$coverage%) is below the required threshold ($(TEST_THRESHOLD_COVERAGE)%)."; exit 1; \
+	fi; \
+	echo "Test coverage meets the required threshold ($$coverage% >= $(TEST_THRESHOLD_COVERAGE)%)."
+
+bdd:
+	go test ./test/integration/steps/ -count=1 -scenarios="$(TAG)"
+
+unit:
+	go test ./test/unit/... -count=1
+[[- if has "postgres" "redis" "sqs"]]
+
+compose-up:
+	docker compose up -d
+
+compose-down:
+	docker compose down
+[[- end]]
+[[- if has "postgres"]]
+
+migrate-up:
+	go run -tags postgres github.com/golang-migrate/migrate/v4/cmd/migrate@v4.20.1 -path migrations -database "$${DATABASE_URL:-postgres://app:app@localhost:5432/[[.Name]]?sslmode=disable}" up
+
+migrate-down:
+	go run -tags postgres github.com/golang-migrate/migrate/v4/cmd/migrate@v4.20.1 -path migrations -database "$${DATABASE_URL:-postgres://app:app@localhost:5432/[[.Name]]?sslmode=disable}" down 1
+[[- end]]

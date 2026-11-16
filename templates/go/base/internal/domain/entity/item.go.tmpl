@@ -1,0 +1,33 @@
+package entity
+
+import (
+	"time"
+
+	"[[.Module]]/pkg/timeutils"
+)
+
+type Item struct {
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	Id          string
+	Name        string
+	Description string
+}
+
+func NewItem(name, description string) Item {
+	now := timeutils.Now()
+	return Item{Name: name, Description: description, CreatedAt: now, UpdatedAt: now}
+}
+
+func (i *Item) ApplyChanges(name, description string) {
+	i.Name = name
+	i.Description = description
+	i.UpdatedAt = timeutils.Now()
+}
+
+func (i *Item) IsNewerThan(other Item) bool {
+	if i.CreatedAt.Equal(other.CreatedAt) {
+		return i.Id > other.Id
+	}
+	return i.CreatedAt.After(other.CreatedAt)
+}

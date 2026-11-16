@@ -1,0 +1,15 @@
+package adapter
+
+import (
+	"context"
+
+	"[[.Module]]/internal/integration/entrypoint/dto"
+)
+
+type ItemController interface {
+	Create(ctx context.Context, request dto.CreateItem) (*dto.Item, error)
+	Get(ctx context.Context, id string) (*dto.Item, error)
+	List(ctx context.Context) (*dto.Items, error)
+	Update(ctx context.Context, id string, request dto.UpdateItem) (*dto.Item, error)
+	Delete(ctx context.Context, id string) error
+}

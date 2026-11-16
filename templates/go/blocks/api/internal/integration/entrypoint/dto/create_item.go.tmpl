@@ -1,0 +1,12 @@
+package dto
+
+import "[[.Module]]/internal/domain/entity"
+
+type CreateItem struct {
+	Name        string `json:"name" validate:"required,min=1,max=100"`
+	Description string `json:"description" validate:"max=500"`
+}
+
+func (c *CreateItem) ToEntity() entity.Item {
+	return entity.NewItem(c.Name, c.Description)
+}

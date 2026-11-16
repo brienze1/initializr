@@ -1,0 +1,18 @@
+package adapter
+
+import "context"
+
+type MiddlewareContext interface {
+	Get(key string, defaultValue ...string) string
+	Locals(key any, value ...any) any
+	Next() error
+	Status(status int) MiddlewareContext
+	JSON(data any, cType ...string) error
+	Context() context.Context
+	SetContext(ctx context.Context)
+	Body() []byte
+	Method(override ...string) string
+	PathParam(s string) string
+	Set(header string, value string)
+	SendStatus(status int) error
+}

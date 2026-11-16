@@ -1,0 +1,38 @@
+package middleware
+
+import (
+	"encoding/json"
+	"reflect"
+
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/validator"
+	"[[.Module]]/pkg/errs"
+)
+
+type payloadValidator struct{}
+
+type payloadValidatorHandler struct {
+	validator validator.Validate
+	entity    reflect.Type
+	errorCode string
+}
+
+func PayloadValidator() adapter.PayloadValidator {
+	return &payloadValidator{}
+}
+
+func (p *payloadValidator) Validate(errorCode string, entity any) adapter.Middleware {
+	return &payloadValidatorHandler{validator: validator.CustomValidator(), entity: reflect.TypeOf(entity), errorCode: errorCode}
+}
+
+func (p *payloadValidatorHandler) Handle(ctx adapter.MiddlewareContext) error {
+	entity := reflect.New(p.entity).Interface()
+	if err := json.Unmarshal(ctx.Body(), entity); err != nil {
+		return errs.BadRequestError("Invalid request body", p.errorCode)
+	}
+	if err := p.validator.Struct(p.errorCode, entity); err != nil {
+		return err
+	}
+	ctx.Locals(p.entity.Name(), entity)
+	return ctx.Next()
+}

@@ -1,0 +1,113 @@
+package middleware
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/lestrrat-go/jwx/v2/jwk"
+	"github.com/lestrrat-go/jwx/v2/jws"
+	"github.com/lestrrat-go/jwx/v2/jwt"
+
+	"[[.Module]]/internal/application/usecase"
+	"[[.Module]]/internal/infra/properties"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/pkg/errs"
+	"[[.Module]]/pkg/timeutils"
+)
+
+const acceptableClockSkew = 30 * time.Second
+
+type authorizationValidator struct {
+	listJwk usecase.ListJwk
+}
+
+type authorizationValidatorHandler struct {
+	listJwk usecase.ListJwk
+	scope   string
+}
+
+func Authorization(listJwk usecase.ListJwk) adapter.AuthorizationValidator {
+	return &authorizationValidator{listJwk: listJwk}
+}
+
+func (a *authorizationValidator) Validate(scope string) adapter.Middleware {
+	return &authorizationValidatorHandler{listJwk: a.listJwk, scope: scope}
+}
+
+func (a *authorizationValidatorHandler) Handle(ctx adapter.MiddlewareContext) error {
+	rawToken, found := strings.CutPrefix(ctx.Get("Authorization"), "Bearer ")
+	if !found || rawToken == "" {
+		return errs.UnauthorizedError("missing bearer token", "AUT-01401")
+	}
+	keySet, err := a.keySetFor(ctx.Context(), rawToken)
+	if err != nil {
+		return err
+	}
+	token, err := jwt.Parse([]byte(rawToken), parseOptions(keySet)...)
+	if err != nil {
+		return errs.UnauthorizedError("invalid token", "AUT-02401")
+	}
+	if !hasScope(token, a.scope) {
+		return errs.ForbiddenError("missing scope "+a.scope, "AUT-03403")
+	}
+	return ctx.Next()
+}
+
+func (a *authorizationValidatorHandler) keySetFor(ctx context.Context, rawToken string) (jwk.Set, error) {
+	keySet, err := a.loadKeySet(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	keyId := tokenKeyId(rawToken)
+	if _, known := keySet.LookupKeyID(keyId); known || keyId == "" {
+		return keySet, nil
+	}
+	return a.loadKeySet(ctx, true)
+}
+
+func (a *authorizationValidatorHandler) loadKeySet(ctx context.Context, refresh bool) (jwk.Set, error) {
+	raw, err := a.listJwk.ListJwk(ctx, refresh)
+	if err != nil {
+		return nil, err
+	}
+	keySet, err := jwk.Parse(raw)
+	if err != nil {
+		return nil, errs.ServerError("invalid key set", "AUT-04503", 503)
+	}
+	return keySet, nil
+}
+
+func tokenKeyId(rawToken string) string {
+	message, err := jws.Parse([]byte(rawToken))
+	if err != nil || len(message.Signatures()) == 0 {
+		return ""
+	}
+	return message.Signatures()[0].ProtectedHeaders().KeyID()
+}
+
+func parseOptions(keySet jwk.Set) []jwt.ParseOption {
+	options := []jwt.ParseOption{
+		jwt.WithKeySet(keySet),
+		jwt.WithValidate(true),
+		jwt.WithAcceptableSkew(acceptableClockSkew),
+		jwt.WithClock(jwt.ClockFunc(timeutils.Now)),
+	}
+	if issuer := properties.Properties().Auth.Issuer; issuer != "" {
+		options = append(options, jwt.WithIssuer(issuer))
+	}
+	if audience := properties.Properties().Auth.Audience; audience != "" {
+		options = append(options, jwt.WithAudience(audience))
+	}
+	return options
+}
+
+func hasScope(token jwt.Token, scope string) bool {
+	claim, found := token.Get("scope")
+	if !found {
+		return false
+	}
+	scopes, isString := claim.(string)
+	return isString && slices.Contains(strings.Fields(scopes), scope)
+}

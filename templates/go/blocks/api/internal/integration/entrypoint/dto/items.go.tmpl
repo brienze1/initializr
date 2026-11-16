@@ -1,0 +1,15 @@
+package dto
+
+import "[[.Module]]/internal/domain/entity"
+
+type Items struct {
+	Items []Item `json:"items"`
+}
+
+func NewItems(items entity.Items) Items {
+	converted := make([]Item, 0, len(items))
+	for _, item := range items {
+		converted = append(converted, NewItem(item))
+	}
+	return Items{Items: converted}
+}

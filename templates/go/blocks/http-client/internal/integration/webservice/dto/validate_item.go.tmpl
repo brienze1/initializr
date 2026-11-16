@@ -1,0 +1,12 @@
+package dto
+
+import "[[.Module]]/internal/domain/entity"
+
+type ValidateItem struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
+
+func NewValidateItem(item entity.Item) ValidateItem {
+	return ValidateItem{Name: item.Name, Description: item.Description}
+}

@@ -1,0 +1,37 @@
+[[- if not (has "postgres") -]]
+package memory
+
+import (
+	"time"
+
+	"[[.Module]]/internal/domain/entity"
+)
+
+type itemRecord struct {
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+	Id          string    `json:"id"`
+	Name        string    `json:"name"`
+	Description string    `json:"description"`
+}
+
+func newItemRecord(item entity.Item) itemRecord {
+	return itemRecord{
+		Id:          item.Id,
+		Name:        item.Name,
+		Description: item.Description,
+		CreatedAt:   item.CreatedAt.UTC(),
+		UpdatedAt:   item.UpdatedAt.UTC(),
+	}
+}
+
+func (i *itemRecord) toEntity() entity.Item {
+	return entity.Item{
+		Id:          i.Id,
+		Name:        i.Name,
+		Description: i.Description,
+		CreatedAt:   i.CreatedAt,
+		UpdatedAt:   i.UpdatedAt,
+	}
+}
+[[- end]]

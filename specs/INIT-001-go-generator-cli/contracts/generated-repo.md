@@ -17,10 +17,10 @@ What `initializr new go` produces. `[block]` marks paths present only when that 
 │   ├── integration/entrypoint/dto/…
 │   ├── integration/persistence/…  [postgres]         (item persistence + model, migrations runner)
 │   ├── integration/persistence/memory/… (no postgres) (in-memory item store)
-│   ├── integration/cache/…        [redis]
+│   ├── (cache lives inside item persistence)  [redis]
 │   ├── integration/publisher/…    [sqs]
 │   ├── integration/webservice/jwk/…                  (JWKS fetch — part of `api`)
-│   ├── integration/webservice/enrichment/… [http-client]
+│   ├── integration/webservice/enrichment.go + dto/ [http-client]
 │   └── infra/                                        (server/router + authorization validator, properties, dependency/, application.go)
 ├── pkg/                                              (errs, logger, timeutils, utils; http [http-client or api]; redis [redis]; aws [sqs]; dbutils [postgres])
 ├── migrations/000001_create_items.{up,down}.sql  [postgres]
