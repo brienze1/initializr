@@ -1,6 +1,11 @@
 # initializr
 
-> Work in progress. A one-paragraph description of the project goes here.
+> Work in progress.
+
+An agentic project initializer: a Go CLI (installed with Homebrew) that humans or AI agents use to generate
+ready-to-code repositories — architecture skeleton, BDD suite with a working end-to-end example, `.claude/` skills
+and commands, `CLAUDE.md` and `README.md` — and optionally create the GitHub repo and push the first commit.
+First target: Go REST APIs. See `docs/research/001-foundations.md`.
 
 ## Spec-driven development
 
