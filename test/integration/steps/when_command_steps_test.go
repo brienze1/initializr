@@ -30,20 +30,20 @@ func (t *testUtils) runInitializr(args []string) error {
 	}
 	cmd := exec.Command(binaryPath, args...)
 	cmd.Dir = t.filesystem.Root()
-	return t.run(cmd)
+	return t.run(cmd, true)
 }
 
 func (t *testUtils) iRunIn(command, dir string) error {
 	cmd := exec.Command("sh", "-c", t.expand(command))
 	cmd.Dir = t.path(dir)
-	return t.run(cmd)
+	return t.run(cmd, false)
 }
 
-func (t *testUtils) run(cmd *exec.Cmd) error {
+func (t *testUtils) run(cmd *exec.Cmd, collectCoverage bool) error {
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
-	cmd.Env = t.environment()
+	cmd.Env = t.environment(collectCoverage)
 	err := cmd.Run()
 	exitCode := 0
 	if err != nil {
@@ -57,10 +57,13 @@ func (t *testUtils) run(cmd *exec.Cmd) error {
 	return nil
 }
 
-func (t *testUtils) environment() []string {
+func (t *testUtils) environment(collectCoverage bool) []string {
 	var environment []string
 	for _, entry := range os.Environ() {
 		name, _, _ := strings.Cut(entry, "=")
+		if name == "GOCOVERDIR" && !collectCoverage {
+			continue
+		}
 		if _, overridden := t.env[name]; !overridden {
 			environment = append(environment, entry)
 		}
