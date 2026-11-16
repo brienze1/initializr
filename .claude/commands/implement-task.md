@@ -1,8 +1,9 @@
 ---
-description: "Implement a task end-to-end (GitHub issue or free description): research → plan → branch → red BDD → green impl → refactor-diff loop → push → PR → merge once CI passes"
+description: "Implement a task end-to-end (GitHub issue or free description): research → plan → branch → red BDD → green impl → refactor-diff loop → push → validate → PR → merge"
 ---
 
-You are implementing a task end-to-end. Execute the phases below **strictly in order**. Do not skip a phase and do not reorder. The run ends with a pull request that is merged once GitHub Actions pass (Phase 9).
+You are implementing a task end-to-end. Execute the phases below **strictly in order**. Do not skip a phase and do not reorder. The run ends with a pull request that is opened and merged once every validation is green (Phase 9). This
+command opens and merges PRs — that is intended for this repository.
 
 This is a **single repo**: the service code (`cmd/`, `internal/`, `pkg/`), its BDD suite (`test/integration/`) and its Spec Kit specs (`specs/`) all live here. Everything — spec, tests, implementation — ships on **one branch**.
 
@@ -162,23 +163,30 @@ The BDD suite in `test/integration/` is part of this task and changing it is man
 
 ---
 
-## Phase 9 — Pull request, then merge once CI passes (always)
+## Phase 9 — Validate, open the pull request, merge (always)
 
-The user wants every task to end merged into `main`. Always do this — do not stop and ask.
+The user wants every task to end merged into `main`. Always do this — do not stop and ask. Merging is allowed only
+once the changes are proven trustworthy by **all** of the gates below.
 
-1. Open the PR from the task branch into `main`:
+1. **Local gate (mandatory, on the final pushed commit):**
+   ```bash
+   make validate     # static checks, BDD (incl. the 6-combination @gate), coverage
+   make gate-full    # the other 10 block combinations
+   ```
+   Both must be green. If either is red, fix it on the task branch (red → green as in Phases 4–5), push, and run
+   both again. Quote the final results in the PR body.
+2. Open the PR from the task branch into `main`:
    ```bash
    gh pr create --repo brienze1/initializr --base main --head <branch> --title "<INIT-ID> <issue title>" --body-file <file>
    ```
-   Body: `Closes #<issue>` (issue mode), a short summary, the spec folder, and test status, including anything
-   not done (e.g. a by-eye check still pending). End with the PR attribution lines from the system prompt.
-2. Wait for GitHub Actions: `gh pr checks <n> --repo brienze1/initializr --watch` (run it in the background; you are
-   notified when it ends).
-3. **All checks green** → merge with a merge commit, as earlier tasks were merged:
-   `gh pr merge <n> --repo brienze1/initializr --merge`. Keep the branch.
-4. **Any check red** → read the failing job's log (`gh run view <run-id> --log-failed`), fix the cause on the
-   task branch (red → green as in Phases 4–5, `make validate` green), push, and watch again. Repeat until green.
-   Never merge with a failing or pending check, never use `--admin`, never skip or disable a check.
+   Body: `Closes #<issue>` (issue mode), a short summary, the spec folder, the `make validate` / `make gate-full`
+   results, and anything not done. End with the PR attribution lines from the system prompt.
+3. **CI gate (when the repository has checks):** `gh pr checks <n> --repo brienze1/initializr --watch` (in the
+   background). If the repository has no checks configured, the local gate in step 1 is the gate. Any red check →
+   read the log (`gh run view <run-id> --log-failed`), fix on the branch, push, repeat steps 1 and 3.
+4. **Merge** with a merge commit once steps 1 and 3 are green: `gh pr merge <n> --repo brienze1/initializr --merge`.
+   Keep the branch. Never merge with a failing or pending check or a red local gate, never use `--admin`, never skip
+   or disable a check or a scenario.
 5. After the merge: confirm the PR state is `MERGED`, that the issue closed (issue mode), and remove its
    `in progress` label. Report the PR link and merge commit.
 
@@ -195,5 +203,5 @@ The user wants every task to end merged into `main`. Always do this — do not s
 - Red before green — always prove the test fails first.
 - Loop `/refactor-diff` until CLEAN, then stop.
 - `REFACTORING_REPORT.md` is git-ignored, never committed.
-- Push, open a PR into `main`, and merge it once every GitHub Actions check passes — always; never merge red.
+- Push, run `make validate` + `make gate-full`, open a PR into `main`, and merge it once those and any CI checks are green — always; never merge red.
 - Honour the repo's Clean Architecture skills and BDD-first discipline throughout.
