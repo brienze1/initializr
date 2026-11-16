@@ -1,0 +1,119 @@
+package steps
+
+import (
+	"context"
+	"flag"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+
+	"github.com/cucumber/godog"
+
+	"github.com/brienze1/initializr/test/integration/mock"
+)
+
+var tags string
+
+var binaryPath string
+
+var binaryErr error
+
+func init() {
+	flag.StringVar(&tags, "scenarios", "", "tags to run")
+}
+
+type testUtils struct {
+	repo       string
+	filesystem *mock.Filesystem
+	env        map[string]string
+	result     *commandResult
+	saved      map[string]string
+	comparison []string
+}
+
+type commandResult struct {
+	exitCode int
+	stdout   string
+	stderr   string
+}
+
+func TestFeatures(t *testing.T) {
+	flag.Parse()
+	repo, err := filepath.Abs("../../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	filesystem := mock.NewFilesystem()
+	defer filesystem.Cleanup()
+	binaryPath, binaryErr = buildBinary(repo)
+
+	suite := godog.TestSuite{
+		ScenarioInitializer: func(s *godog.ScenarioContext) {
+			InitializeScenario(s, repo, filesystem)
+		},
+		Options: &godog.Options{
+			Format:   "pretty",
+			Paths:    []string{"../features"},
+			Tags:     tags,
+			Strict:   true,
+			TestingT: t,
+		},
+	}
+
+	if suite.Run() != 0 {
+		t.Fatal("non-zero status returned, failed to run feature tests")
+	}
+}
+
+func buildBinary(repo string) (string, error) {
+	output := filepath.Join(os.TempDir(), "initializr-bdd-bin", "initializr")
+	args := []string{"build", "-o", output}
+	if coverPkgs := os.Getenv("INITIALIZR_COVER_PKGS"); coverPkgs != "" {
+		args = append(args, "-cover", "-coverpkg="+coverPkgs)
+	}
+	args = append(args, "./cmd/initializr")
+	cmd := exec.Command("go", args...)
+	cmd.Dir = repo
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return "", &buildError{output: string(out), err: err}
+	}
+	return output, nil
+}
+
+type buildError struct {
+	output string
+	err    error
+}
+
+func (b *buildError) Error() string {
+	return "initializr binary could not be built: " + b.err.Error() + "\n" + b.output
+}
+
+func InitializeScenario(ctx *godog.ScenarioContext, repo string, filesystem *mock.Filesystem) {
+	test := &testUtils{
+		repo:       repo,
+		filesystem: filesystem,
+	}
+
+	ctx.Before(func(ctx context.Context, sc *godog.Scenario) (context.Context, error) {
+		return ctx, test.before()
+	})
+
+	registerGivenFilesystemSteps(ctx, test)
+	registerGivenEnvSteps(ctx, test)
+	registerWhenCommandSteps(ctx, test)
+	registerThenOutputSteps(ctx, test)
+	registerThenJSONSteps(ctx, test)
+	registerThenFileSteps(ctx, test)
+	registerThenCompareSteps(ctx, test)
+}
+
+func (t *testUtils) before() error {
+	t.env = make(map[string]string)
+	t.saved = make(map[string]string)
+	t.result = nil
+	t.comparison = nil
+	return t.filesystem.Reset()
+}

@@ -1,0 +1,41 @@
+package steps
+
+import (
+	"os"
+
+	"github.com/cucumber/godog"
+)
+
+func registerGivenFilesystemSteps(ctx *godog.ScenarioContext, test *testUtils) {
+	ctx.Step(`^an empty directory "([^"]*)"$`, test.anEmptyDirectory)
+	ctx.Step(`^the file "([^"]*)" exists with content$`, test.theFileExistsWithContent)
+	ctx.Step(`^the directory "([^"]*)" is read-only$`, test.theDirectoryIsReadOnly)
+	ctx.Step(`^I copy "([^"]*)" to "([^"]*)"$`, test.iCopyTo)
+	ctx.Step(`^I append "([^"]*)" to the file "([^"]*)"$`, test.iAppendToTheFile)
+}
+
+func (t *testUtils) anEmptyDirectory(dir string) error {
+	return os.MkdirAll(t.path(dir), 0o755)
+}
+
+func (t *testUtils) theFileExistsWithContent(path string, content *godog.DocString) error {
+	return t.filesystem.WriteFile(t.path(path), []byte(content.Content))
+}
+
+func (t *testUtils) theDirectoryIsReadOnly(dir string) error {
+	return t.filesystem.MakeReadOnly(t.path(dir))
+}
+
+func (t *testUtils) iCopyTo(source, destination string) error {
+	return os.CopyFS(t.path(destination), os.DirFS(t.path(source)))
+}
+
+func (t *testUtils) iAppendToTheFile(text, path string) error {
+	file, err := os.OpenFile(t.path(path), os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	_, err = file.WriteString(text)
+	return err
+}

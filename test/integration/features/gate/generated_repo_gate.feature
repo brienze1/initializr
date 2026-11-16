@@ -1,0 +1,47 @@
+#language: en
+#utf-8
+
+@all @generated_repo_gate
+Feature: Generated repositories are green on arrival
+
+  Scenario Outline: A repository generated with <with> builds, validates and passes its own tests
+    When I run initializr with args "new go --name orders --module github.com/acme/orders <with> --dir repo -o json"
+    Then the exit code should be 0
+    When I run "make setup" in "repo"
+    Then the exit code should be 0
+    When I run "make validate" in "repo"
+    Then the exit code should be 0
+    When I run "make bdd" in "repo"
+    Then the exit code should be 0
+    When I run "make unit" in "repo"
+    Then the exit code should be 0
+    Given I save the content of the file "repo/go.mod" as "go_mod"
+    And I save the content of the file "repo/go.sum" as "go_sum"
+    When I run "go mod tidy" in "repo"
+    Then the exit code should be 0
+    And the file "repo/go.mod" should have the saved content "go_mod"
+    And the file "repo/go.sum" should have the saved content "go_sum"
+
+    @gate
+    Examples:
+      | with                                  |
+      | --entrypoint api                      |
+      | --with postgres                       |
+      | --with redis                          |
+      | --with sqs                            |
+      | --with http-client                    |
+      | --with postgres,redis,sqs,http-client |
+
+    @gate_full
+    Examples:
+      | with                              |
+      | --with postgres,redis             |
+      | --with postgres,sqs               |
+      | --with postgres,http-client       |
+      | --with redis,sqs                  |
+      | --with redis,http-client          |
+      | --with sqs,http-client            |
+      | --with postgres,redis,sqs         |
+      | --with postgres,redis,http-client |
+      | --with postgres,sqs,http-client   |
+      | --with redis,sqs,http-client      |
