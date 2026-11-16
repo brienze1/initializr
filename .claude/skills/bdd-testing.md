@@ -71,12 +71,16 @@ This ensures the full application code path is tested — from controller throug
 
 ### Rule 2: Inject Mocks via Factory Setters (ONE TIME in InitializeScenario)
 
-Use the dependency injection factory setters (see Dependency Injection skill) to inject mocks ONCE before any scenario runs. This happens in `InitializeScenario`, NOT in the `before()` hook:
+**Godog calls `InitializeScenario` once per scenario**, not once per suite. Create the mocks and call the factory
+setters inside a `sync.Once` (`newTestUtils()`), and have `InitializeScenario` reuse that single instance — otherwise
+every scenario would create new mocks (new ports, new servers) and re-run the setters.
+
+Use the dependency injection factory setters (see Dependency Injection skill) to inject mocks ONCE, before any scenario runs — inside that `sync.Once`, NOT in the `before()` hook:
 
 > **Note:** Comments in code examples throughout this skill are for teaching purposes only. In actual code, follow the comments skill — no inline comments inside function bodies (see `comments.md`).
 
 ```go
-// InitializeScenario — called ONCE per test suite
+// newTestUtils — runs its body ONCE (sync.Once), InitializeScenario calls it for every scenario
 database.SetMainDb(test.mainDb.DbConn)
 database.SetRedis(test.redis)
 storage.SetCloudStorage(test.cloudStorage)

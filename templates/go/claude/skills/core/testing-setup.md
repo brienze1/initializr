@@ -56,7 +56,12 @@ func GetUserPersistence() adapter.UserPersistence {
 
 ## Mock Injection Sequence in InitializeScenario
 
-The `InitializeScenario` function in `test/integration/steps/step_definitions_test.go` follows this exact sequence:
+**Godog calls `InitializeScenario` once per scenario**, not once per suite. Create the mocks and call the factory
+setters inside a `sync.Once` (`newTestUtils()`), and have `InitializeScenario` reuse that single instance — otherwise
+every scenario would create new mocks (new ports, new servers) and re-run the setters.
+
+The setup in `test/integration/steps/step_definitions_test.go` follows this exact sequence (steps 1–2 inside the
+`sync.Once`, step 3 in `InitializeScenario` itself):
 
 ### 1. Create mock instances
 
@@ -92,7 +97,7 @@ storage.SetCloudStorageInstance(test.cloudStorage)
 broker.SetBrokerBuilder(test.broker.Builder)
 ```
 
-This happens **ONCE per test suite run** and is NEVER repeated. The `Set{Name}()` functions mark the `sync.Once` as done and set the mock as the instance. These mock instances live forever — between scenarios, only their internal state is cleared (not the instance itself). The setters are NOT called again in the `before()` hook.
+This happens **ONCE per test suite run** (guarded by `sync.Once`) and is NEVER repeated. The `Set{Name}()` functions mark the `sync.Once` as done and set the mock as the instance. These mock instances live forever — between scenarios, only their internal state is cleared (not the instance itself). The setters are NOT called again in the `before()` hook.
 
 ### 3. Register Before/After hooks
 
@@ -151,10 +156,11 @@ The sequence matters:
 
 ```
 ┌─────────────────────────────────────────────────────────┐
-│ InitializeScenario (runs ONCE per test suite)            │
+│ newTestUtils (sync.Once — body runs ONCE per suite)      │
 │   1. Create mock instances (NewRedis, NewDb, etc.)       │
 │   2. Inject mocks via factory setters (ONE-TIME)         │
-│   3. Register before/after hooks and step definitions    │
+│ InitializeScenario (godog calls it for EVERY scenario)   │
+│   3. Reuse newTestUtils(); register hooks and steps      │
 └─────────────────────────────────────────────────────────┘
                           │
                           ▼

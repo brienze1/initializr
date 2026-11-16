@@ -121,6 +121,14 @@ type paymentWebservice struct {
 
 ---
 
+### Rule 4b: The One Allowed Infra Import
+
+`internal/infra/properties` is the single infrastructure package that inner code may import — it is read inline from
+integration code (webservices, publishers, middlewares) because properties are configuration, not a dependency. No
+other `internal/infra/...` package may be imported outside `infra/` and `cmd/` (see `architecture.md`).
+
+---
+
 ### Rule 5: Package and Function Naming
 
 The package is `properties` and the function to access it is `Properties()`. Usage reads as `properties.Properties()`.

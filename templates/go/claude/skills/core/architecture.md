@@ -151,12 +151,8 @@ project-root/
 │       │   │   └── user_routes.go
 │       │   ├── context/
 │       │   │   └── fiber.go
-│       │   ├── middleware/
-│       │   │   └── fiber_middleware.go
-│       │   └── adapter/
-│       │       ├── payload_validator.go
-│       │       ├── query_validator.go
-│       │       └── path_validator.go
+│       │   └── middleware/
+│       │       └── fiber_middleware.go
 │       └── adapter/                         ← Infra adapters (only when lib has no interface)
 │           └── cloud_storage.go                → Skill: adapters
 │
@@ -216,7 +212,9 @@ Application:
 
 Integration:
   ├── Can import: domain, application (use cases, adapters), Go stdlib, pkg/, external libs
-  └── Cannot import: infra
+  ├── Cannot import: infra
+  └── One exception: internal/infra/properties, read inline (properties.Properties()...) for URLs,
+      timeouts and other configuration — see properties.md Rule 4 and webservices.md Rule 2
 
 Infrastructure:
   ├── Can import: everything (outermost layer)

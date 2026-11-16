@@ -91,7 +91,19 @@ type response struct {
     err    error
 }
 
-func InitializeScenario(ctx *godog.ScenarioContext) {
+var testInit sync.Once
+
+var test *testUtils
+
+// Godog calls InitializeScenario for EVERY scenario — build mocks and inject them only once
+func newTestUtils() *testUtils {
+    testInit.Do(func() {
+        test = buildTestUtils()
+    })
+    return test
+}
+
+func buildTestUtils() *testUtils {
     test := &testUtils{
         uri:          "http://localhost:" + properties.Properties().Application.ServerPort,
         client:       &http.Client{},
@@ -111,6 +123,11 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
     database.SetRedis(test.redis)
     storage.SetCloudStorage(test.cloudStorage)
     timeutils.SetCurrentTimeProvider(test.time.Now)
+    return test
+}
+
+func InitializeScenario(ctx *godog.ScenarioContext) {
+    test := newTestUtils()
 
     ctx.Before(func(ctx context.Context, sc *godog.Scenario) (context.Context, error) {
         test.before()  // Resets mock STATE only — never re-injects mocks

@@ -201,7 +201,11 @@ if err != nil {
 }
 ```
 
-Services CAN create new errors when domain logic demands it (e.g., a validation result from an entity), but never from a pre-existing error returned by another function.
+Services MUST NOT create coded errors (`errs.BadRequestError(...)` and friends) — not even for a rejected business
+rule (`error-handler.md` anti-pattern 4: codes are created at the integration-layer origin). When an entity rule rejects
+an input, let the integration component that detects it raise the coded error: e.g. an integration validator that
+implements a `usecase.Validate…` interface calls the entity rule and returns `errs.BadRequestError(...)`, and the
+service just passes that error through.
 
 ---
 

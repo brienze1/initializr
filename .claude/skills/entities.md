@@ -132,6 +132,11 @@ Business behavior that lives on entities:
 
 Entities MUST NOT call repositories, external services, or anything that requires I/O. Side-effect-free methods only.
 
+**Pure value objects are allowed.** A small struct that only groups values (an error detail, an option, a key/value
+pair) and has no business rule attached may have no methods. Never invent methods nobody calls just to look "rich" —
+unused code fails `make check-dead-code`. The anemic-model ban is about rules that exist but live in the wrong place
+(a service comparing entity fields), not about value objects with no rules.
+
 ```go
 // BAD — entity calling a repository (belongs in application layer)
 func (o *Order) Save(repo OrderRepository) error {
