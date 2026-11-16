@@ -3,6 +3,8 @@ TAG ?= ~@gate_full
 BDD_TIMEOUT ?= 120m
 COVER_DIR := $(CURDIR)/.coverage
 COVER_PKGS := ./internal/...,./pkg/...
+BINARY_COVER_PKGS := ./cmd/...,$(COVER_PKGS)
+REPORT_PKGS := github.com/brienze1/initializr/internal/...,github.com/brienze1/initializr/pkg/...
 GOBIN_DIR := $(shell go env GOBIN)
 ifeq ($(GOBIN_DIR),)
 GOBIN_DIR := $(shell go env GOPATH)/bin
@@ -58,8 +60,8 @@ dependency-check:
 tests:
 	go run ./scripts/coverdir -reset $(COVER_DIR)
 	go test ./test/unit/... -count=1 -cover -coverpkg=$(COVER_PKGS) -args -test.gocoverdir=$(COVER_DIR)
-	GOCOVERDIR=$(COVER_DIR) INITIALIZR_COVER_PKGS=$(COVER_PKGS) go test ./test/integration/steps/ -count=1 -timeout $(BDD_TIMEOUT) -scenarios="$(TAG)"
-	go tool covdata textfmt -i=$(COVER_DIR) -o coverage.out
+	GOCOVERDIR=$(COVER_DIR) INITIALIZR_COVER_PKGS=$(BINARY_COVER_PKGS) go test ./test/integration/steps/ -count=1 -timeout $(BDD_TIMEOUT) -scenarios="$(TAG)"
+	go tool covdata textfmt -i=$(COVER_DIR) -pkg=$(REPORT_PKGS) -o coverage.out
 	go tool cover -func coverage.out | tail -1
 
 validate-coverage:

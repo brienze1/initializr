@@ -31,7 +31,9 @@ func (t *targetPersistence) Inspect(ctx context.Context, request entity.Generati
 	}
 	info, err := os.Stat(absolute)
 	if errors.Is(err, fs.ErrNotExist) {
-		return entity.TargetState{Path: absolute}, nil
+		state := entity.TargetState{Path: absolute}
+		logger.Debug(ctx, "Finished", state)
+		return state, nil
 	}
 	if err != nil {
 		return entity.TargetState{}, errs.StorageError(err, "failed to inspect target path", "INIT-05507", targetDetail("cannot be inspected"))

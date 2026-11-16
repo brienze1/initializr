@@ -215,8 +215,8 @@ Load each block's skills when entering it.
 
 - [x] T082 [P] Update `CLAUDE.md`: remove _(planned)_ markers, layout matches the real tree, add `make bdd-fast` / `@gate` notes and the `templates/` block rule
 - [x] T083 [P] Update `README.md` with install (`go install …/cmd/initializr@latest`), `catalog`, `new go` examples, exit codes link to `specs/INIT-001-go-generator-cli/contracts/cli.md`
-- [ ] T084 Run `/refactor-diff` until CLEAN
-- [ ] T085 Run `make validate` (includes `@gate`, `@maintenance`) and `make gate-full` (all 16 combinations) → green; run quickstart.md sections 2–6 by hand and confirm the outputs shown there
+- [x] T084 Run `/refactor-diff` until CLEAN
+- [x] T085 Run `make validate` (includes `@gate`, `@maintenance`) and `make gate-full` (all 16 combinations) → green; run quickstart.md sections 2–6 by hand and confirm the outputs shown there
 - [x] T086 (measured 0.51 s, all four integrations) Verify SC-002: `time initializr new go … --with postgres,redis,sqs,http-client` < 2 s on the dev machine; record the timing in the PR description
 
 ---
