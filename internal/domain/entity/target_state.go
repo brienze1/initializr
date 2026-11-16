@@ -1,0 +1,22 @@
+package entity
+
+import "slices"
+
+type TargetState struct {
+	Path        string
+	Exists      bool
+	IsDirectory bool
+	Entries     []string
+}
+
+func (t TargetState) IsFile() bool {
+	return t.Exists && !t.IsDirectory
+}
+
+func (t TargetState) IsEmpty() bool {
+	return !t.Exists || len(t.Entries) == 0
+}
+
+func (t TargetState) Contains(path string) bool {
+	return slices.Contains(t.Entries, path)
+}

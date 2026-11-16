@@ -96,7 +96,7 @@ Feature: Invalid generation requests fail with structured errors
     When I run initializr with args "new go --name orders --module github.com/acme/orders --with grpc --dir out"
     Then the exit code should be 2
     And the stdout should be empty
-    And the stderr should match "^error \[INIT-[0-9]{6}\] .+ \(field: with\)\n?$"
+    And the stderr should match "^error \[INIT-[0-9]{5}\] .+ \(field: with\)\n?$"
 
   @errors_normalised_blocks
   Scenario: Duplicate and differently cased blocks collapse into one

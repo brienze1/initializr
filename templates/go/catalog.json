@@ -1,0 +1,16 @@
+{
+  "id": "go",
+  "name": "Go",
+  "blocks": [
+    {"id": "api", "kind": "entrypoint", "status": "available", "description": "REST API (Fiber) with JWT authentication, a health check and an item CRUD example", "options": [], "skills": ["controllers.md", "error-handler.md", "rest-router.md", "dtos.md", "webservices.md", "mock-api.md", "pkg-http.md"]},
+    {"id": "postgres", "kind": "integration", "status": "available", "description": "Postgres persistence with GORM and versioned SQL migrations (in-memory SQLite in BDD)", "options": [], "skills": ["persistence.md", "models.md", "mock-database.md", "pkg-dbutils.md"]},
+    {"id": "redis", "kind": "integration", "status": "available", "description": "Redis read-through cache for items (miniredis in BDD)", "options": [], "skills": ["pkg-redis.md", "mock-redis.md"]},
+    {"id": "sqs", "kind": "integration", "status": "available", "description": "SQS event publishing for item changes (in-memory SQS in BDD)", "options": [], "skills": ["publishers.md", "mock-sqs.md", "pkg-aws.md"]},
+    {"id": "http-client", "kind": "integration", "status": "available", "description": "Outbound HTTP call that validates items before they are stored (httptest server in BDD)", "options": [], "skills": []},
+    {"id": "kafka-consumer", "kind": "entrypoint", "status": "planned", "description": "Kafka consumer entrypoint", "options": [], "skills": []},
+    {"id": "sqs-consumer", "kind": "entrypoint", "status": "planned", "description": "SQS consumer entrypoint", "options": [], "skills": []},
+    {"id": "grpc", "kind": "entrypoint", "status": "planned", "description": "gRPC server entrypoint", "options": [], "skills": []},
+    {"id": "cli", "kind": "entrypoint", "status": "planned", "description": "Command-line application entrypoint", "options": [], "skills": []},
+    {"id": "lambda", "kind": "entrypoint", "status": "planned", "description": "AWS Lambda entrypoint", "options": [], "skills": []}
+  ]
+}

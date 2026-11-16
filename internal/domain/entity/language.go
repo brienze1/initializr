@@ -1,0 +1,18 @@
+package entity
+
+import "strings"
+
+type Language struct {
+	Id     string
+	Name   string
+	Blocks []Block
+}
+
+func (l Language) FindBlock(id string) (Block, bool) {
+	for _, block := range l.Blocks {
+		if strings.EqualFold(block.Id, id) {
+			return block, true
+		}
+	}
+	return Block{}, false
+}

@@ -106,7 +106,7 @@ Feature: Generated repositories ship a ready-to-use AI workspace
 
   @workspace_prefix_fallback
   Scenario: Non-GitHub modules omit --repo and short names fall back to TASK
-    When I run initializr with args "new go --name x1 --module example.com/x1 --dir out -o json"
+    When I run initializr with args "new go --name a12 --module example.com/a12 --dir out -o json"
     Then the exit code should be 0
     And the file "out/.claude/commands/spec-task.md" should contain "TASK-"
     And the file "out/.claude/commands/spec-task.md" should not contain "--repo"

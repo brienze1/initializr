@@ -30,7 +30,7 @@ one JSON object on stdout; errors are one JSON object on stderr. In `text` mode 
   "schemaVersion": "1",
   "command": "new",
   "error": {
-    "code": "INIT-020001",
+    "code": "INIT-01400",
     "class": "invalid_input",
     "message": "block \"grpc\" is planned and not available yet",
     "field": "with",
@@ -45,7 +45,7 @@ Running `initializr` with no command is `invalid_input` (exit 2) and prints the 
 `--help` / `-h` print help on stdout and exit 0.
 
 `details` lists every field error when more than one input is invalid (FR-006); `field`/`message` mirror the first.
-Error code numbering follows `pkg-errs.md` / `error-handler.md` (`INIT-XXYYYY`); the concrete table is defined in
+Error code numbering follows `pkg-errs.md` / `error-handler.md` (`INIT-{NN}{HTTP status}`, e.g. `INIT-01400`; statuses map to classes: 400 `invalid_input`, 409 `target_conflict`, 507 `filesystem`, anything else `internal`); the concrete table is defined in
 code under `internal/` per those skills and asserted by BDD by code.
 
 ## `initializr catalog`

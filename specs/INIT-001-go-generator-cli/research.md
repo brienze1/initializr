@@ -12,6 +12,10 @@ Background research (distribution, agent CLI design, MCP, prior art) lives in
   - Any file in either tree ending in `.tmpl` is rendered with `text/template` and the suffix dropped. Used for
     files whose content varies by selection: item service, DI factories, properties, `go.mod`, `Makefile`,
     `docker-compose.yml`, feature files, `CLAUDE.md`, `README.md`, commands.
+  - Go source files in templates are always stored as `*.go.tmpl`: a plain `.go` file under `templates/` would be
+    compiled as part of initializr's own module (breaking `go build ./...`, vet and deadcode), a nested `go.mod`
+    would exclude it but `go:embed` cannot embed another module's files, and every generated Go file needs the
+    module path injected anyway (`[[.Module]]`). Non-Go files stay plain unless their content varies.
   - A `.tmpl` whose rendered output is empty (only whitespace) is not written — this is how a base file is
     excluded for a selection (e.g. the in-memory store when `postgres` is selected, the compose file when no
     service needs it).
