@@ -1,0 +1,37 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE / editors
+.idea/
+.vscode/
+*.swp
+*~
+
+# Env & secrets
+.env
+.env.*
+!.env.example
+
+# Build output & dependencies
+bin/
+dist/
+build/
+node_modules/
+*.out
+coverage.out
+coverage.html
+
+# Logs & temp
+*.log
+tmp/
+
+# Claude Code local state
+.claude/settings.local.json
+.claude/worktrees/
+
+# Refactor artifacts — never commit
+REFACTORING_REPORT.md
+
+# Spec Kit active-feature pointer — local to each worktree
+.specify/feature.json
