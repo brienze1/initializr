@@ -1,0 +1,114 @@
+package controller
+
+import (
+	"context"
+
+	appAdapter "[[.Module]]/internal/application/adapter"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/dto"
+	"[[.Module]]/pkg/logger"
+)
+
+type item struct {
+	errorHandler adapter.ErrorHandler
+	createItem   appAdapter.CreateItemService
+	getItem      appAdapter.GetItemService
+	listItems    appAdapter.ListItemsService
+	updateItem   appAdapter.UpdateItemService
+	deleteItem   appAdapter.DeleteItemService
+}
+
+func NewItem(
+	errorHandler adapter.ErrorHandler,
+	createItem appAdapter.CreateItemService,
+	getItem appAdapter.GetItemService,
+	listItems appAdapter.ListItemsService,
+	updateItem appAdapter.UpdateItemService,
+	deleteItem appAdapter.DeleteItemService,
+) adapter.ItemController {
+	return &item{
+		errorHandler: errorHandler,
+		createItem:   createItem,
+		getItem:      getItem,
+		listItems:    listItems,
+		updateItem:   updateItem,
+		deleteItem:   deleteItem,
+	}
+}
+
+func (i *item) Create(ctx context.Context, request dto.CreateItem) (response *dto.Item, err error) {
+	logger.Info(ctx, "Started", request)
+	defer i.recoverAndHandle(ctx, request, &err)
+
+	created, err := i.createItem.Create(ctx, request.ToEntity())
+	if err != nil {
+		return nil, err
+	}
+	result := dto.NewItem(created)
+
+	logger.Info(ctx, "Finished", result)
+	return &result, nil
+}
+
+func (i *item) Get(ctx context.Context, id string) (response *dto.Item, err error) {
+	logger.Info(ctx, "Started", map[string]any{"id": id})
+	defer i.recoverAndHandle(ctx, id, &err)
+
+	found, err := i.getItem.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	result := dto.NewItem(found)
+
+	logger.Info(ctx, "Finished", result)
+	return &result, nil
+}
+
+func (i *item) List(ctx context.Context) (response *dto.Items, err error) {
+	logger.Info(ctx, "Started")
+	defer i.recoverAndHandle(ctx, nil, &err)
+
+	items, err := i.listItems.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result := dto.NewItems(items)
+
+	logger.Info(ctx, "Finished", map[string]any{"count": len(result.Items)})
+	return &result, nil
+}
+
+func (i *item) Update(ctx context.Context, id string, request dto.UpdateItem) (response *dto.Item, err error) {
+	logger.Info(ctx, "Started", map[string]any{"id": id}, request)
+	defer i.recoverAndHandle(ctx, request, &err)
+
+	updated, err := i.updateItem.Update(ctx, id, request.Name, request.Description)
+	if err != nil {
+		return nil, err
+	}
+	result := dto.NewItem(updated)
+
+	logger.Info(ctx, "Finished", result)
+	return &result, nil
+}
+
+func (i *item) Delete(ctx context.Context, id string) (err error) {
+	logger.Info(ctx, "Started", map[string]any{"id": id})
+	defer i.recoverAndHandle(ctx, id, &err)
+
+	if err = i.deleteItem.Delete(ctx, id); err != nil {
+		return err
+	}
+
+	logger.Info(ctx, "Finished", map[string]any{"id": id})
+	return nil
+}
+
+func (i *item) recoverAndHandle(ctx context.Context, input any, err *error) {
+	if recovered := recover(); recovered != nil {
+		*err = handlePanic(ctx, input, recovered)
+	}
+	if *err != nil {
+		*err = i.errorHandler.Handle(ctx, *err, input)
+	}
+}

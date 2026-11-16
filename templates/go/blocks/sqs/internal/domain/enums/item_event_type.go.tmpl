@@ -1,0 +1,13 @@
+package enums
+
+import "strings"
+
+type ItemEventType string
+
+func (i ItemEventType) Equals(s string) bool {
+	return strings.EqualFold(string(i), s)
+}
+
+func (i ItemEventType) String() string {
+	return string(i)
+}

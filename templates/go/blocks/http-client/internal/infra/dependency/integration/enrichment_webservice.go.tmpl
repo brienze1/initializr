@@ -1,0 +1,21 @@
+package integration
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/infra/dependency/http"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/webservice"
+)
+
+var enrichmentWebserviceOnce sync.Once
+var enrichmentWebserviceInstance adapter.EnrichmentWebservice
+
+func GetEnrichmentWebservice() adapter.EnrichmentWebservice {
+	if enrichmentWebserviceInstance == nil {
+		enrichmentWebserviceOnce.Do(func() {
+			enrichmentWebserviceInstance = webservice.NewEnrichmentWebservice(http.GetHttpClient())
+		})
+	}
+	return enrichmentWebserviceInstance
+}

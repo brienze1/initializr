@@ -1,0 +1,52 @@
+package mock
+
+import (
+	"fmt"
+	"sync"
+
+	"github.com/glebarez/sqlite"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+)
+
+type Db struct {
+	DbConn *gorm.DB
+	models map[string]any
+}
+
+var dbInstances = make(map[string]*Db)
+
+var dbMu sync.Mutex
+
+func NewDb(name string, models map[string]any) *Db {
+	dbMu.Lock()
+	defer dbMu.Unlock()
+	if db, exists := dbInstances[name]; exists {
+		return db
+	}
+	conn, err := gorm.Open(sqlite.Open(fmt.Sprintf("file:%s?mode=memory&cache=shared", name)), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err != nil {
+		panic("failed to connect to test database: " + err.Error())
+	}
+	for _, model := range models {
+		if err := conn.AutoMigrate(model); err != nil {
+			panic("failed to migrate model: " + err.Error())
+		}
+	}
+	db := &Db{DbConn: conn, models: models}
+	dbInstances[name] = db
+	return db
+}
+
+func (d *Db) ClearDB() error {
+	for tableName, model := range d.models {
+		if err := d.DbConn.Session(&gorm.Session{AllowGlobalUpdate: true}).Delete(model).Error; err != nil {
+			return fmt.Errorf("failed to clear table %s: %w", tableName, err)
+		}
+	}
+	return nil
+}
+
+func (d *Db) GetModel(tableName string) any {
+	return d.models[tableName]
+}

@@ -1,0 +1,67 @@
+package service
+
+import (
+	"context"
+
+	"[[.Module]]/internal/application/adapter"
+	"[[.Module]]/internal/application/usecase"
+	"[[.Module]]/internal/domain/entity"
+[[- if has "sqs"]]
+	"[[.Module]]/internal/domain/enums/itemeventtype"
+[[- end]]
+	"[[.Module]]/pkg/logger"
+)
+
+type createItem struct {
+[[- if has "http-client"]]
+	validateItem     usecase.ValidateItem
+[[- end]]
+	createItem       usecase.CreateItem
+[[- if has "sqs"]]
+	publishItemEvent usecase.PublishItemEvent
+[[- end]]
+}
+
+func NewCreateItemService(
+[[- if has "http-client"]]
+	validateItem usecase.ValidateItem,
+[[- end]]
+	createItemUseCase usecase.CreateItem,
+[[- if has "sqs"]]
+	publishItemEvent usecase.PublishItemEvent,
+[[- end]]
+) adapter.CreateItemService {
+	return &createItem{
+[[- if has "http-client"]]
+		validateItem:     validateItem,
+[[- end]]
+		createItem:       createItemUseCase,
+[[- if has "sqs"]]
+		publishItemEvent: publishItemEvent,
+[[- end]]
+	}
+}
+
+func (c *createItem) Create(ctx context.Context, item entity.Item) (entity.Item, error) {
+	logger.Info(ctx, "Started", item)
+[[- if has "http-client"]]
+
+	if err := c.validateItem.Validate(ctx, item); err != nil {
+		return entity.Item{}, err
+	}
+[[- end]]
+
+	created, err := c.createItem.Create(ctx, item)
+	if err != nil {
+		return entity.Item{}, err
+	}
+[[- if has "sqs"]]
+
+	if err := c.publishItemEvent.Publish(ctx, itemeventtype.Created, created); err != nil {
+		return entity.Item{}, err
+	}
+[[- end]]
+
+	logger.Info(ctx, "Finished", created)
+	return created, nil
+}

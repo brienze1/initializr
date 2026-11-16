@@ -1,0 +1,21 @@
+package application
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/application/adapter"
+	"[[.Module]]/internal/application/service"
+	"[[.Module]]/internal/infra/dependency/integration"
+)
+
+var createItemServiceOnce sync.Once
+var createItemServiceInstance adapter.CreateItemService
+
+func GetCreateItemService() adapter.CreateItemService {
+	if createItemServiceInstance == nil {
+		createItemServiceOnce.Do(func() {
+			createItemServiceInstance = service.NewCreateItemService([[if has "http-client"]]integration.GetEnrichmentWebservice(), [[end]]integration.GetItemPersistence()[[if has "sqs"]], integration.GetItemPublisher()[[end]])
+		})
+	}
+	return createItemServiceInstance
+}

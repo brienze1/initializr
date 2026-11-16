@@ -1,0 +1,21 @@
+package application
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/application/adapter"
+	"[[.Module]]/internal/application/service"
+	"[[.Module]]/internal/infra/dependency/integration"
+)
+
+var deleteItemServiceOnce sync.Once
+var deleteItemServiceInstance adapter.DeleteItemService
+
+func GetDeleteItemService() adapter.DeleteItemService {
+	if deleteItemServiceInstance == nil {
+		deleteItemServiceOnce.Do(func() {
+			deleteItemServiceInstance = service.NewDeleteItemService(integration.GetItemPersistence(), integration.GetItemPersistence()[[if has "sqs"]], integration.GetItemPublisher()[[end]])
+		})
+	}
+	return deleteItemServiceInstance
+}

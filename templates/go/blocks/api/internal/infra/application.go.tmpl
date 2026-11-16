@@ -1,0 +1,16 @@
+package application
+
+import (
+	"context"
+
+	"[[.Module]]/internal/infra/dependency/server"
+	"[[.Module]]/internal/infra/properties"
+	"[[.Module]]/pkg/logger"
+)
+
+func Start() error {
+	ctx := context.Background()
+	port := properties.Properties().Application.Port
+	logger.Info(ctx, "Starting application", map[string]any{"port": port})
+	return server.GetApp().Listen(":" + port)
+}

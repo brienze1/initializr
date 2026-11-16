@@ -42,8 +42,12 @@
 
 Answer each gate (✅ / ❌ with justification in Complexity Tracking):
 
-[Gates determined based on constitution file — one checkbox per principle in
-`.specify/memory/constitution.md`. Run `/speckit-constitution` first, then replace this block.]
+- [ ] **I. Agent-first CLI** — no prompts; JSON output + structured errors + distinct exit codes; dry run for writes; generation needs no container runtime or network; entrypoints are thin adapters.
+- [ ] **II. Green on arrival** — every supported block combination touched by this feature is covered by the generate → build → test gate.
+- [ ] **III. Architecture skills** — every new Go file (here and in templates) has a layer/folder per `architecture.md`; work is planned block by block.
+- [ ] **IV. BDD-first** — feature files listed for every requirement; only outermost boundaries faked; unit tests only for domain/`pkg/`.
+- [ ] **V. Only what was selected** — nothing for unselected blocks reaches a generated repo; per-language skill sets; Go skill drift check intact.
+- [ ] **VI. No secrets** — no credential can reach generated files, logs, fixtures or commits.
 
 ## Project Structure
 

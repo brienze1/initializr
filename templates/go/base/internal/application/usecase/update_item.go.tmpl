@@ -1,0 +1,11 @@
+package usecase
+
+import (
+	"context"
+
+	"[[.Module]]/internal/domain/entity"
+)
+
+type UpdateItem interface {
+	Update(ctx context.Context, item entity.Item) error
+}

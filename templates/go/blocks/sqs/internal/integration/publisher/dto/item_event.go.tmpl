@@ -1,0 +1,23 @@
+package dto
+
+import (
+	"[[.Module]]/internal/domain/entity"
+	"[[.Module]]/internal/domain/enums"
+	"[[.Module]]/pkg/timeutils"
+)
+
+const dateTimeFormat = "2006-01-02T15:04:05.000Z"
+
+type ItemEvent struct {
+	Type       string      `json:"type"`
+	OccurredAt string      `json:"occurred_at"`
+	Item       ItemPayload `json:"item"`
+}
+
+func NewItemEvent(eventType enums.ItemEventType, item entity.Item) ItemEvent {
+	return ItemEvent{
+		Type:       eventType.String(),
+		OccurredAt: timeutils.Now().Format(dateTimeFormat),
+		Item:       NewItemPayload(item),
+	}
+}

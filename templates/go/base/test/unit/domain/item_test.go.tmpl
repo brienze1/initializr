@@ -1,0 +1,51 @@
+package domain_test
+
+import (
+	"testing"
+	"time"
+
+	"[[.Module]]/internal/domain/entity"
+	"[[.Module]]/pkg/timeutils"
+)
+
+func TestNewItemSetsTimestamps(t *testing.T) {
+	now := time.Date(2024, 1, 1, 10, 0, 0, 0, time.UTC)
+	timeutils.SetCurrentTimeProvider(func() time.Time { return now })
+	defer timeutils.SetCurrentTimeProvider(time.Now)
+
+	item := entity.NewItem("Coffee", "Dark roast")
+
+	if !item.CreatedAt.Equal(now) || !item.UpdatedAt.Equal(now) {
+		t.Fatalf("timestamps = %v / %v, want %v", item.CreatedAt, item.UpdatedAt, now)
+	}
+}
+
+func TestApplyChangesUpdatesFieldsAndTimestamp(t *testing.T) {
+	created := time.Date(2024, 1, 1, 10, 0, 0, 0, time.UTC)
+	timeutils.SetCurrentTimeProvider(func() time.Time { return created })
+	item := entity.NewItem("Old", "")
+	updated := created.Add(time.Hour)
+	timeutils.SetCurrentTimeProvider(func() time.Time { return updated })
+	defer timeutils.SetCurrentTimeProvider(time.Now)
+
+	item.ApplyChanges("New", "Changed")
+
+	if item.Name != "New" || item.Description != "Changed" || !item.UpdatedAt.Equal(updated) || !item.CreatedAt.Equal(created) {
+		t.Fatalf("unexpected item after changes: %+v", item)
+	}
+}
+
+func TestItemsNewestFirst(t *testing.T) {
+	base := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+	items := entity.Items{
+		{Id: "a", CreatedAt: base},
+		{Id: "c", CreatedAt: base.Add(2 * time.Minute)},
+		{Id: "b", CreatedAt: base.Add(time.Minute)},
+	}
+
+	sorted := items.NewestFirst()
+
+	if sorted[0].Id != "c" || sorted[1].Id != "b" || sorted[2].Id != "a" {
+		t.Fatalf("order = %s %s %s, want c b a", sorted[0].Id, sorted[1].Id, sorted[2].Id)
+	}
+}

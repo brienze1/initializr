@@ -1,0 +1,21 @@
+package entrypoint
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/infra/dependency/integration"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/middleware"
+)
+
+var authorizationValidatorOnce sync.Once
+var authorizationValidatorInstance adapter.AuthorizationValidator
+
+func GetAuthorizationValidator() adapter.AuthorizationValidator {
+	if authorizationValidatorInstance == nil {
+		authorizationValidatorOnce.Do(func() {
+			authorizationValidatorInstance = middleware.Authorization(integration.GetJwkWebservice())
+		})
+	}
+	return authorizationValidatorInstance
+}

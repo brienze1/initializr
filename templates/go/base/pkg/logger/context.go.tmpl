@@ -1,0 +1,17 @@
+package logger
+
+import "context"
+
+type correlationIdKey struct{}
+
+func WithCorrelationId(ctx context.Context, correlationId string) context.Context {
+	return context.WithValue(ctx, correlationIdKey{}, correlationId)
+}
+
+func GetCorrelationId(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	correlationId, _ := ctx.Value(correlationIdKey{}).(string)
+	return correlationId
+}

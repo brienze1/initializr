@@ -1,0 +1,40 @@
+package errs
+
+import (
+	"errors"
+	"net/http"
+)
+
+func BadRequestError(description, code string, details ...ErrorDetails) BaseError {
+	return customError{statusCode: http.StatusBadRequest, message: "bad request", description: description, code: code, errorDetails: details}
+}
+
+func UnauthorizedError(description, code string) BaseError {
+	return customError{statusCode: http.StatusUnauthorized, message: "unauthorized", description: description, code: code}
+}
+
+func ForbiddenError(description, code string) BaseError {
+	return customError{statusCode: http.StatusForbidden, message: "forbidden", description: description, code: code}
+}
+
+func NotFoundError(description, code string) BaseError {
+	return customError{statusCode: http.StatusNotFound, message: "not found", description: description, code: code}
+}
+
+func ServerError(description, code string, status int) BaseError {
+	return customError{statusCode: status, message: "server error", description: description, code: code}
+}
+
+func InternalServerError(err error, code, description string) BaseError {
+	return customError{cause: err, statusCode: http.StatusInternalServerError, message: "internal server error", description: description, code: code,
+		errorDetails: []ErrorDetails{{Attribute: "UNKNOWN_ERROR", Messages: []string{err.Error()}}}}
+}
+
+func PanicError(message string) BaseError {
+	return customError{statusCode: http.StatusInternalServerError, message: message, description: "unexpected failure", code: "PNC-00500"}
+}
+
+func IsNotFoundError(err error) bool {
+	var baseErr BaseError
+	return errors.As(err, &baseErr) && baseErr.StatusCode() == http.StatusNotFound
+}

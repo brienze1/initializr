@@ -1,0 +1,231 @@
+package steps
+
+import (
+	"context"
+	"flag"
+	"net"
+	"net/http"
+	"os"
+	"strconv"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/cucumber/godog"
+
+	application "[[.Module]]/internal/infra"
+	"[[.Module]]/internal/infra/dependency/database"
+[[- if has "postgres"]]
+	"[[.Module]]/internal/integration/persistence/model"
+[[- end]]
+[[- if not (has "postgres")]]
+	"[[.Module]]/pkg/memorystore"
+[[- end]]
+	"[[.Module]]/pkg/timeutils"
+	"[[.Module]]/test/integration/mock"
+)
+
+var tags string
+
+var serverInit sync.Once
+
+func init() {
+	flag.StringVar(&tags, "scenarios", "", "tags to run")
+}
+
+type response struct {
+	body   any
+	status int
+}
+
+type testUtils struct {
+	time     *mock.Time
+	api      *mock.ApiMock
+	jwks     *mock.Jwks
+[[- if has "postgres"]]
+	mainDb   *mock.Db
+[[- else]]
+	store    memorystore.Store
+[[- end]]
+[[- if has "redis"]]
+	redis    *mock.Redis
+[[- end]]
+[[- if has "sqs"]]
+	sqs      *mock.SqsClient
+[[- end]]
+	client   *http.Client
+	response *response
+	headers  map[string]string
+	saved    map[string]string
+	uri      string
+	port     string
+}
+
+func TestFeatures(t *testing.T) {
+	flag.Parse()
+	suite := godog.TestSuite{
+		ScenarioInitializer: InitializeScenario,
+		Options: &godog.Options{
+			Format:   "pretty",
+			Paths:    []string{"../features"},
+			Tags:     tags,
+			Strict:   true,
+			TestingT: t,
+		},
+	}
+	if suite.Run() != 0 {
+		t.Fatal("non-zero status returned, failed to run feature tests")
+	}
+}
+
+var testInit sync.Once
+
+var test *testUtils
+
+func newTestUtils() *testUtils {
+	testInit.Do(func() {
+		port := freePort()
+		test = &testUtils{
+			time:   mock.NewTime(),
+			api:    mock.NewApiServer(),
+			jwks:   mock.NewJwks(),
+[[- if has "postgres"]]
+			mainDb: mock.NewDb("main", map[string]any{"items": &model.Item{}}),
+[[- else]]
+			store:  memorystore.New(),
+[[- end]]
+[[- if has "redis"]]
+			redis:  mock.NewRedis(),
+[[- end]]
+[[- if has "sqs"]]
+			sqs:    mock.NewSqsClient(),
+[[- end]]
+			client: &http.Client{Timeout: 10 * time.Second},
+			port:   port,
+			uri:    "http://localhost:" + port,
+		}
+		timeutils.SetCurrentTimeProvider(test.time.Now)
+[[- if has "postgres"]]
+		database.SetMainDb(test.mainDb.DbConn)
+[[- else]]
+		database.SetMemoryStore(test.store)
+[[- end]]
+[[- if has "redis"]]
+		database.SetRedis(test.redis.Client)
+[[- end]]
+[[- if has "sqs"]]
+		database.SetSqs(test.sqs)
+[[- end]]
+	})
+	return test
+}
+
+func InitializeScenario(ctx *godog.ScenarioContext) {
+	test := newTestUtils()
+
+	ctx.Before(func(ctx context.Context, sc *godog.Scenario) (context.Context, error) {
+		return ctx, test.before()
+	})
+
+	registerGivenEnvSteps(ctx, test)
+	registerGivenApiSteps(ctx, test)
+	registerGivenTokenSteps(ctx, test)
+[[- if has "postgres"]]
+	registerGivenDbSteps(ctx, test)
+[[- end]]
+[[- if has "redis"]]
+	registerGivenCacheFailureSteps(ctx, test)
+[[- end]]
+[[- if has "sqs"]]
+	registerGivenQueueFailureSteps(ctx, test)
+[[- end]]
+	registerWhenHttpSteps(ctx, test)
+	registerThenResponseSteps(ctx, test)
+	registerThenApiSteps(ctx, test)
+[[- if has "postgres"]]
+	registerThenDbSteps(ctx, test)
+[[- end]]
+[[- if has "redis"]]
+	registerThenCacheSteps(ctx, test)
+[[- end]]
+[[- if has "sqs"]]
+	registerThenQueueSteps(ctx, test)
+[[- end]]
+}
+
+func (t *testUtils) before() error {
+	t.headers = make(map[string]string)
+	t.saved = make(map[string]string)
+	t.response = nil
+	t.time.SetCurrentTime(time.Now())
+	t.api.Start()
+[[- if has "sqs"]]
+	t.sqs.Reset()
+[[- end]]
+[[- if has "redis"]]
+	if err := t.redis.Reset(); err != nil {
+		return err
+	}
+[[- end]]
+[[- if has "postgres"]]
+	if err := t.mainDb.ClearDB(); err != nil {
+		return err
+	}
+[[- else]]
+	t.store.Reset()
+[[- end]]
+	if err := t.resetEnv(); err != nil {
+		return err
+	}
+	if err := t.theJwksEndpointServesTheKeys("rsa"); err != nil {
+		return err
+	}
+	return t.startApp()
+}
+
+func (t *testUtils) resetEnv() error {
+	for name, value := range map[string]string{
+		"PORT":                 t.port,
+		"LOG_LEVEL":            "OFF",
+		"JWKS_URL":             t.api.URL() + jwksPath,
+		"JWT_ISSUER":           "",
+		"JWT_AUDIENCE":         "",
+[[- if has "http-client"]]
+		"OUTBOUND_API_URL":     t.api.URL(),
+		"OUTBOUND_API_TIMEOUT": "1s",
+[[- end]]
+[[- if has "sqs"]]
+		"ITEMS_QUEUE_URL":      itemsQueueUrl,
+[[- end]]
+	} {
+		if err := os.Setenv(name, value); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (t *testUtils) startApp() error {
+	serverInit.Do(func() {
+		go func() {
+			_ = application.Start()
+		}()
+	})
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if connection, err := net.Dial("tcp", "localhost:"+t.port); err == nil {
+			return connection.Close()
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	return nil
+}
+
+func freePort() string {
+	listener, err := net.Listen("tcp", "localhost:0")
+	if err != nil {
+		panic("failed to find a free port: " + err.Error())
+	}
+	defer listener.Close()
+	return strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)
+}

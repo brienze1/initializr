@@ -1,0 +1,81 @@
+package mock
+
+import (
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"sync"
+	"time"
+)
+
+type apiResponse struct {
+	contentType string
+	body        []byte
+	statusCode  int
+	delay       time.Duration
+}
+
+type ApiMock struct {
+	server          *httptest.Server
+	defaultResponse map[string]apiResponse
+	bodies          map[string][]byte
+	callCount       map[string]int
+	mu              sync.RWMutex
+}
+
+func NewApiServer() *ApiMock {
+	m := &ApiMock{}
+	m.server = httptest.NewServer(http.HandlerFunc(m.handler))
+	m.Start()
+	return m
+}
+
+func (m *ApiMock) URL() string {
+	return m.server.URL
+}
+
+func (m *ApiMock) Start() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.defaultResponse = make(map[string]apiResponse)
+	m.bodies = make(map[string][]byte)
+	m.callCount = make(map[string]int)
+}
+
+func (m *ApiMock) SetDefaultResponse(method, path string, status int, body []byte, delay time.Duration) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.defaultResponse[method+":"+path] = apiResponse{statusCode: status, body: body, delay: delay}
+}
+
+func (m *ApiMock) GetRequestBody(index int, method, path string) []byte {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.bodies[fmt.Sprintf("%s:%s:%d", method, path, index)]
+}
+
+func (m *ApiMock) GetCallCount(method, path string) int {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.callCount[method+":"+path]
+}
+
+func (m *ApiMock) handler(w http.ResponseWriter, r *http.Request) {
+	body, _ := io.ReadAll(r.Body)
+	m.mu.Lock()
+	countKey := r.Method + ":" + r.URL.Path
+	m.callCount[countKey]++
+	index := m.callCount[countKey]
+	m.bodies[fmt.Sprintf("%s:%d", countKey, index)] = body
+	response, found := m.defaultResponse[countKey]
+	m.mu.Unlock()
+	if !found {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	time.Sleep(response.delay)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.statusCode)
+	_, _ = w.Write(response.body)
+}

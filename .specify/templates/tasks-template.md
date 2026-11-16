@@ -9,7 +9,7 @@ description: "Task list template for feature implementation"
 
 **Prerequisites**: plan.md (required), spec.md (required for user stories), research.md, data-model.md, contracts/
 
-**Tests**: MANDATORY (constitution V, BDD-first). Every user story starts with Godog feature files in `test/integration/features/` that must be proven red before implementation; frontend stories also get Vitest tests.
+**Tests**: MANDATORY (constitution IV, BDD-first). Every user story starts with Godog feature files in `test/integration/features/` that must be proven red before implementation.
 
 **Organization**: Tasks are grouped by user story to enable independent implementation and testing of each story.
 

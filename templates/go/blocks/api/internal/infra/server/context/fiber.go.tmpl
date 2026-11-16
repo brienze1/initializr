@@ -1,0 +1,36 @@
+package context
+
+import (
+	"context"
+
+	"github.com/gofiber/fiber/v2"
+
+	"[[.Module]]/internal/integration/adapter"
+)
+
+type fiberCtx struct {
+	ctx *fiber.Ctx
+}
+
+func Fiber(ctx *fiber.Ctx) adapter.MiddlewareContext {
+	return &fiberCtx{ctx: ctx}
+}
+
+func (f *fiberCtx) Get(key string, defaultValue ...string) string {
+	return f.ctx.Get(key, defaultValue...)
+}
+func (f *fiberCtx) Locals(key any, value ...any) any     { return f.ctx.Locals(key, value...) }
+func (f *fiberCtx) Next() error                          { return f.ctx.Next() }
+func (f *fiberCtx) JSON(data any, cType ...string) error { return f.ctx.JSON(data, cType...) }
+func (f *fiberCtx) Context() context.Context             { return f.ctx.UserContext() }
+func (f *fiberCtx) SetContext(ctx context.Context)       { f.ctx.SetUserContext(ctx) }
+func (f *fiberCtx) Body() []byte                         { return f.ctx.Body() }
+func (f *fiberCtx) Method(override ...string) string     { return f.ctx.Method(override...) }
+func (f *fiberCtx) PathParam(s string) string            { return f.ctx.Params(s) }
+func (f *fiberCtx) Set(header string, value string)      { f.ctx.Set(header, value) }
+func (f *fiberCtx) SendStatus(status int) error          { return f.ctx.SendStatus(status) }
+
+func (f *fiberCtx) Status(status int) adapter.MiddlewareContext {
+	f.ctx = f.ctx.Status(status)
+	return f
+}

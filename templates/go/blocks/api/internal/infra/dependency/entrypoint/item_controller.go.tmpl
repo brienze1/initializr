@@ -1,0 +1,21 @@
+package entrypoint
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/infra/dependency/application"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/controller"
+)
+
+var itemControllerOnce sync.Once
+var itemControllerInstance adapter.ItemController
+
+func GetItemController() adapter.ItemController {
+	if itemControllerInstance == nil {
+		itemControllerOnce.Do(func() {
+			itemControllerInstance = controller.NewItem(GetErrorHandler(), application.GetCreateItemService(), application.GetGetItemService(), application.GetListItemsService(), application.GetUpdateItemService(), application.GetDeleteItemService())
+		})
+	}
+	return itemControllerInstance
+}

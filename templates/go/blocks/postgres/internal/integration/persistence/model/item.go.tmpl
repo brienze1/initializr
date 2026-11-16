@@ -1,0 +1,39 @@
+package model
+
+import (
+	"time"
+
+	"[[.Module]]/internal/domain/entity"
+)
+
+type Item struct {
+	CreatedAt   time.Time `json:"created_at" gorm:"column:created_at"`
+	UpdatedAt   time.Time `json:"updated_at" gorm:"column:updated_at"`
+	Id          string    `json:"id" gorm:"primaryKey;column:id"`
+	Name        string    `json:"name" gorm:"column:name"`
+	Description string    `json:"description" gorm:"column:description"`
+}
+
+func (Item) TableName() string {
+	return "items"
+}
+
+func NewItem(item entity.Item) Item {
+	return Item{
+		Id:          item.Id,
+		Name:        item.Name,
+		Description: item.Description,
+		CreatedAt:   item.CreatedAt.UTC(),
+		UpdatedAt:   item.UpdatedAt.UTC(),
+	}
+}
+
+func (i *Item) ToEntity() entity.Item {
+	return entity.Item{
+		Id:          i.Id,
+		Name:        i.Name,
+		Description: i.Description,
+		CreatedAt:   i.CreatedAt.UTC(),
+		UpdatedAt:   i.UpdatedAt.UTC(),
+	}
+}

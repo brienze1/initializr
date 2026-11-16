@@ -1,0 +1,34 @@
+package server
+
+import (
+	"sync"
+
+	"github.com/gofiber/fiber/v2"
+
+	"[[.Module]]/internal/infra/dependency/entrypoint"
+	"[[.Module]]/internal/infra/server/router"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/middleware"
+)
+
+var appOnce sync.Once
+var appInstance *fiber.App
+
+func GetApp() *fiber.App {
+	if appInstance == nil {
+		appOnce.Do(func() {
+			appInstance = router.FiberRouter(
+				entrypoint.GetHealthController(),
+				entrypoint.GetItemController(),
+				entrypoint.GetAuthorizationValidator(),
+				entrypoint.GetPayloadValidator(),
+				entrypoint.GetPathValidator(),
+				[]adapter.Middleware{
+					middleware.NewTraceMiddleware(),
+					middleware.NewErrorHandlerMiddleware(entrypoint.GetErrorHandler()),
+				},
+			).Route()
+		})
+	}
+	return appInstance
+}

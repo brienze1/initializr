@@ -1,0 +1,54 @@
+package mock
+
+import (
+	"context"
+	"errors"
+	"sync"
+
+	"github.com/aws/aws-sdk-go-v2/service/sqs"
+	"github.com/google/uuid"
+)
+
+type SqsMessage struct {
+	Body string
+}
+
+type SqsClient struct {
+	messages map[string][]SqsMessage
+	failure  string
+	mu       sync.RWMutex
+}
+
+func NewSqsClient() *SqsClient {
+	return &SqsClient{messages: make(map[string][]SqsMessage)}
+}
+
+func (s *SqsClient) SendMessage(_ context.Context, params *sqs.SendMessageInput, _ ...func(*sqs.Options)) (*sqs.SendMessageOutput, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.failure != "" {
+		return nil, errors.New(s.failure)
+	}
+	s.messages[*params.QueueUrl] = append(s.messages[*params.QueueUrl], SqsMessage{Body: *params.MessageBody})
+	messageId := uuid.NewString()
+	return &sqs.SendMessageOutput{MessageId: &messageId}, nil
+}
+
+func (s *SqsClient) GetMessages(queueUrl string) []SqsMessage {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return append([]SqsMessage{}, s.messages[queueUrl]...)
+}
+
+func (s *SqsClient) Fail(message string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.failure = message
+}
+
+func (s *SqsClient) Reset() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.messages = make(map[string][]SqsMessage)
+	s.failure = ""
+}

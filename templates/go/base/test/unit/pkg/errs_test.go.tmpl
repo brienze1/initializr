@@ -1,0 +1,42 @@
+package pkg_test
+
+import (
+	"errors"
+	"net/http"
+	"testing"
+
+	"[[.Module]]/pkg/errs"
+)
+
+func TestErrorFactories(t *testing.T) {
+	cases := []struct {
+		err    errs.BaseError
+		name   string
+		status int
+	}{
+		{name: "bad request", err: errs.BadRequestError("invalid", "TST-01400"), status: http.StatusBadRequest},
+		{name: "unauthorized", err: errs.UnauthorizedError("no token", "TST-02401"), status: http.StatusUnauthorized},
+		{name: "forbidden", err: errs.ForbiddenError("no scope", "TST-03403"), status: http.StatusForbidden},
+		{name: "not found", err: errs.NotFoundError("missing", "TST-04404"), status: http.StatusNotFound},
+		{name: "internal", err: errs.InternalServerError(errors.New("boom"), "TST-05500", "failed"), status: http.StatusInternalServerError},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if c.err.StatusCode() != c.status {
+				t.Fatalf("status = %d, want %d", c.err.StatusCode(), c.status)
+			}
+			if c.err.ToDto("trace").Error.Code != c.err.Code() {
+				t.Fatalf("dto code = %q, want %q", c.err.ToDto("trace").Error.Code, c.err.Code())
+			}
+		})
+	}
+}
+
+func TestIsNotFoundError(t *testing.T) {
+	if !errs.IsNotFoundError(errs.NotFoundError("missing", "TST-06404")) {
+		t.Fatal("not found error must be detected")
+	}
+	if errs.IsNotFoundError(errors.New("plain")) {
+		t.Fatal("plain errors are not not-found errors")
+	}
+}

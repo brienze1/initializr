@@ -1,0 +1,23 @@
+package middleware
+
+import (
+	"net/http"
+
+	"[[.Module]]/internal/integration/adapter"
+)
+
+type corsMiddleware struct{}
+
+func NewCorsMiddleware() adapter.Middleware {
+	return &corsMiddleware{}
+}
+
+func (c *corsMiddleware) Handle(ctx adapter.MiddlewareContext) error {
+	ctx.Set("Access-Control-Allow-Origin", "*")
+	ctx.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Correlation-Id")
+	ctx.Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+	if ctx.Method() == http.MethodOptions {
+		return ctx.SendStatus(http.StatusNoContent)
+	}
+	return ctx.Next()
+}

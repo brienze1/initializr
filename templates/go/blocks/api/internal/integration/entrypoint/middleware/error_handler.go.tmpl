@@ -1,0 +1,23 @@
+package middleware
+
+import (
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/pkg/logger"
+)
+
+type errorHandlerMiddleware struct {
+	errorHandler adapter.ErrorHandler
+}
+
+func NewErrorHandlerMiddleware(errorHandler adapter.ErrorHandler) adapter.Middleware {
+	return &errorHandlerMiddleware{errorHandler: errorHandler}
+}
+
+func (e *errorHandlerMiddleware) Handle(ctx adapter.MiddlewareContext) error {
+	err := ctx.Next()
+	if err == nil {
+		return nil
+	}
+	customErr := e.errorHandler.Handle(ctx.Context(), err, nil)
+	return ctx.Status(customErr.StatusCode()).JSON(customErr.ToDto(logger.GetCorrelationId(ctx.Context())))
+}

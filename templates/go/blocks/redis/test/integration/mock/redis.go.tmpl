@@ -1,0 +1,39 @@
+package mock
+
+import (
+	"context"
+
+	"github.com/alicebob/miniredis/v2"
+	"github.com/redis/go-redis/v9"
+)
+
+type Redis struct {
+	server *miniredis.Miniredis
+	Client *redis.Client
+}
+
+var redisInstance *Redis
+
+func NewRedis() *Redis {
+	if redisInstance == nil {
+		server, err := miniredis.Run()
+		if err != nil {
+			panic("failed to start miniredis: " + err.Error())
+		}
+		redisInstance = &Redis{server: server, Client: redis.NewClient(&redis.Options{Addr: server.Addr()})}
+	}
+	return redisInstance
+}
+
+func (r *Redis) Reset() error {
+	r.server.SetError("")
+	return r.Client.FlushAll(context.Background()).Err()
+}
+
+func (r *Redis) Fail(message string) {
+	r.server.SetError(message)
+}
+
+func (r *Redis) Exists(key string) bool {
+	return r.server.Exists(key)
+}

@@ -1,0 +1,14 @@
+package middleware
+
+import (
+	"github.com/gofiber/fiber/v2"
+
+	"[[.Module]]/internal/infra/server/context"
+	"[[.Module]]/internal/integration/adapter"
+)
+
+func FiberMiddleware(middleware adapter.Middleware) fiber.Handler {
+	return func(fiberCtx *fiber.Ctx) error {
+		return middleware.Handle(context.Fiber(fiberCtx))
+	}
+}

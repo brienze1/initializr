@@ -1,0 +1,7 @@
+package adapter
+
+import "context"
+
+type DeleteItemService interface {
+	Delete(ctx context.Context, id string) error
+}

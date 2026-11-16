@@ -1,0 +1,26 @@
+[[- if not (has "postgres") -]]
+package database
+
+import (
+	"sync"
+
+	"[[.Module]]/pkg/memorystore"
+)
+
+var memoryStoreOnce sync.Once
+var memoryStoreInstance memorystore.Store
+
+func GetMemoryStore() memorystore.Store {
+	if memoryStoreInstance == nil {
+		memoryStoreOnce.Do(func() {
+			memoryStoreInstance = memorystore.New()
+		})
+	}
+	return memoryStoreInstance
+}
+
+func SetMemoryStore(store memorystore.Store) {
+	memoryStoreOnce.Do(func() {})
+	memoryStoreInstance = store
+}
+[[- end]]

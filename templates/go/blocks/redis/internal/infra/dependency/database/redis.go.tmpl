@@ -1,0 +1,26 @@
+package database
+
+import (
+	"sync"
+
+	"github.com/redis/go-redis/v9"
+
+	"[[.Module]]/internal/infra/properties"
+)
+
+var redisOnce sync.Once
+var redisInstance redis.UniversalClient
+
+func GetRedis() redis.UniversalClient {
+	if redisInstance == nil {
+		redisOnce.Do(func() {
+			redisInstance = redis.NewClient(&redis.Options{Addr: properties.Properties().Redis.Addr})
+		})
+	}
+	return redisInstance
+}
+
+func SetRedis(client redis.UniversalClient) {
+	redisOnce.Do(func() {})
+	redisInstance = client
+}

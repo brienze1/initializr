@@ -1,0 +1,45 @@
+package steps
+
+import (
+	"fmt"
+
+	"github.com/cucumber/godog"
+)
+
+func registerThenQueueSteps(ctx *godog.ScenarioContext, test *testUtils) {
+	ctx.Step(`^the sqs queue "([^"]*)" should have (\d+) messages published$`, test.theSqsQueueShouldHaveMessagesPublished)
+	ctx.Step(`^the sqs queue "([^"]*)" should have the (\d+) message published with "([^"]*)" field equal to "([^"]*)"$`, test.theSqsQueueShouldHaveTheMessagePublishedWithFieldEqualTo)
+}
+
+func (t *testUtils) theSqsQueueShouldHaveMessagesPublished(queue string, count int) error {
+	if actual := len(t.sqs.GetMessages(t.queueUrl(queue))); actual != count {
+		return fmt.Errorf("queue %q has %d messages, expected %d", queue, actual, count)
+	}
+	return nil
+}
+
+func (t *testUtils) theSqsQueueShouldHaveTheMessagePublishedWithFieldEqualTo(queue string, index int, field, expected string) error {
+	messages := t.sqs.GetMessages(t.queueUrl(queue))
+	if index < 1 || index > len(messages) {
+		return fmt.Errorf("queue %q has %d messages, no message %d", queue, len(messages), index)
+	}
+	body, err := parseJSON([]byte(messages[index-1].Body))
+	if err != nil {
+		return err
+	}
+	value, err := jsonPath(body, field)
+	if err != nil {
+		return err
+	}
+	if actual := render(value); actual != t.expand(expected) {
+		return fmt.Errorf("message %d field %q: expected %q, got %q", index, field, t.expand(expected), actual)
+	}
+	return nil
+}
+
+func (t *testUtils) queueUrl(queue string) string {
+	if queue == "items" {
+		return itemsQueueUrl
+	}
+	return queue
+}

@@ -1,0 +1,115 @@
+package properties
+
+import (
+	"os"
+	"time"
+)
+
+type properties struct {
+	Application *application
+	Auth        *auth
+[[- if has "postgres"]]
+	Database    *database
+[[- end]]
+[[- if has "redis"]]
+	Redis       *redis
+[[- end]]
+[[- if has "sqs"]]
+	Aws         *aws
+[[- end]]
+[[- if has "http-client"]]
+	Outbound    *outbound
+[[- end]]
+}
+
+type application struct {
+	Port        string
+	ServiceName string
+}
+
+type auth struct {
+	JwksUrl  string
+	Issuer   string
+	Audience string
+	KeysTtl  time.Duration
+}
+[[- if has "postgres"]]
+
+type database struct {
+	Url string
+}
+[[- end]]
+[[- if has "redis"]]
+
+type redis struct {
+	Addr string
+}
+[[- end]]
+[[- if has "sqs"]]
+
+type aws struct {
+	Region        string
+	EndpointUrl   string
+	ItemsQueueUrl string
+}
+[[- end]]
+[[- if has "http-client"]]
+
+type outbound struct {
+	Url     string
+	Timeout time.Duration
+}
+[[- end]]
+
+func Properties() *properties {
+	return &properties{
+		Application: &application{
+			Port:        getEnv("PORT", "8080"),
+			ServiceName: getEnv("SERVICE_NAME", "[[.Name]]"),
+		},
+		Auth: &auth{
+			JwksUrl:  getEnv("JWKS_URL", "http://localhost:9000/.well-known/jwks.json"),
+			Issuer:   os.Getenv("JWT_ISSUER"),
+			Audience: os.Getenv("JWT_AUDIENCE"),
+			KeysTtl:  parseDuration(os.Getenv("JWKS_CACHE_TTL"), 10*time.Minute),
+		},
+[[- if has "postgres"]]
+		Database: &database{
+			Url: getEnv("DATABASE_URL", "postgres://app:app@localhost:5432/[[.Name]]?sslmode=disable"),
+		},
+[[- end]]
+[[- if has "redis"]]
+		Redis: &redis{
+			Addr: getEnv("REDIS_ADDR", "localhost:6379"),
+		},
+[[- end]]
+[[- if has "sqs"]]
+		Aws: &aws{
+			Region:        getEnv("AWS_REGION", "us-east-1"),
+			EndpointUrl:   getEnv("AWS_ENDPOINT_URL", "http://localhost:9324"),
+			ItemsQueueUrl: getEnv("ITEMS_QUEUE_URL", "http://localhost:9324/000000000000/items"),
+		},
+[[- end]]
+[[- if has "http-client"]]
+		Outbound: &outbound{
+			Url:     getEnv("OUTBOUND_API_URL", "http://localhost:9001"),
+			Timeout: parseDuration(os.Getenv("OUTBOUND_API_TIMEOUT"), 2*time.Second),
+		},
+[[- end]]
+	}
+}
+
+func getEnv(name, fallback string) string {
+	if value := os.Getenv(name); value != "" {
+		return value
+	}
+	return fallback
+}
+
+func parseDuration(value string, fallback time.Duration) time.Duration {
+	parsed, err := time.ParseDuration(value)
+	if err != nil {
+		return fallback
+	}
+	return parsed
+}

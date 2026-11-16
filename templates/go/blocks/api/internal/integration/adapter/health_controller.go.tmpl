@@ -1,0 +1,11 @@
+package adapter
+
+import (
+	"context"
+
+	"[[.Module]]/internal/integration/entrypoint/dto"
+)
+
+type HealthController interface {
+	Check(ctx context.Context) dto.Health
+}

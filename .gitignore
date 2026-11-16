@@ -35,3 +35,5 @@ REFACTORING_REPORT.md
 
 # Spec Kit active-feature pointer — local to each worktree
 .specify/feature.json
+.coverage/
+coverage.out

@@ -1,0 +1,116 @@
+#language: en
+#utf-8
+
+@all @items_crud
+Feature: Item CRUD
+
+  Background:
+    Given the header contains a token with the scopes "items:read items:write"
+[[ if has "http-client" -]]
+    And the "POST" request to "/v1/validate-item" returns status 200 with the following response
+      """
+      {"valid": true}
+      """
+[[ end -]]
+
+  @items_create
+  Scenario: Creates an item
+    When I call "POST" "/v1/items" with the following payload
+      """
+      {"name": "Coffee", "description": "Dark roast"}
+      """
+    Then the status returned should be 201
+    And the response field "id" should exist
+    And the response should contain the field "name" equal to "Coffee"
+    And the response should contain the field "description" equal to "Dark roast"
+    And the response field "created_at" should exist
+
+  @items_get
+  Scenario: Reads an item by id
+    Given I call "POST" "/v1/items" with the following payload
+      """
+      {"name": "Tea", "description": "Green"}
+      """
+    And I save the response field "id" as "item_id"
+    When I call "GET" "/v1/items/{{item_id}}"
+    Then the status returned should be 200
+    And the response should contain the field "id" equal to "{{item_id}}"
+    And the response should contain the field "name" equal to "Tea"
+
+  @items_list
+  Scenario: Lists items newest first
+    Given I call "POST" "/v1/items" with the following payload
+      """
+      {"name": "First"}
+      """
+    And the clock is advanced by "1m"
+    And I call "POST" "/v1/items" with the following payload
+      """
+      {"name": "Second"}
+      """
+    When I call "GET" "/v1/items"
+    Then the status returned should be 200
+    And the response should contain the field "items" array length equal to 2
+    And the response should contain the field "items.0.name" equal to "Second"
+    And the response should contain the field "items.1.name" equal to "First"
+
+  @items_update
+  Scenario: Updates an item
+    Given I call "POST" "/v1/items" with the following payload
+      """
+      {"name": "Old"}
+      """
+    And I save the response field "id" as "item_id"
+    When I call "PUT" "/v1/items/{{item_id}}" with the following payload
+      """
+      {"name": "New", "description": "Changed"}
+      """
+    Then the status returned should be 200
+    And the response should contain the field "name" equal to "New"
+    And the response should contain the field "description" equal to "Changed"
+    When I call "GET" "/v1/items/{{item_id}}"
+    Then the response should contain the field "name" equal to "New"
+
+  @items_delete
+  Scenario: Deletes an item
+    Given I call "POST" "/v1/items" with the following payload
+      """
+      {"name": "Gone"}
+      """
+    And I save the response field "id" as "item_id"
+    When I call "DELETE" "/v1/items/{{item_id}}"
+    Then the status returned should be 204
+    When I call "GET" "/v1/items/{{item_id}}"
+    Then the status returned should be 404
+
+  @items_not_found
+  Scenario Outline: <method> on a missing item returns 404
+    When I call "<method>" "/v1/items/00000000-0000-0000-0000-000000000000" with the following payload
+      """
+      {"name": "Anything"}
+      """
+    Then the status returned should be 404
+
+    Examples:
+      | method |
+      | GET    |
+      | PUT    |
+      | DELETE |
+
+  @items_validation
+  Scenario Outline: An invalid <case> is rejected with 400
+    When I call "<method>" "<path>" with the following payload
+      """
+      <payload>
+      """
+    Then the status returned should be 400
+    And the response should contain the field "error.code" equal to "<code>"
+
+    Examples:
+      | case               | method | path                                           | payload                    | code      |
+      | missing name       | POST   | /v1/items                                      | {"description": "x"}       | ITM-01400 |
+      | malformed body     | POST   | /v1/items                                      | not json                   | ITM-01400 |
+      | non-uuid id on get | GET    | /v1/items/123                                  | {}                         | ITM-02400 |
+      | non-uuid id on put | PUT    | /v1/items/123                                  | {"name": "x"}              | ITM-03400 |
+      | missing name on put| PUT    | /v1/items/00000000-0000-0000-0000-000000000000 | {"description": "x"}       | ITM-04400 |
+      | non-uuid on delete | DELETE | /v1/items/123                                  | {}                         | ITM-05400 |

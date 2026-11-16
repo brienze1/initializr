@@ -1,0 +1,5 @@
+package adapter
+
+type PayloadValidator interface {
+	Validate(errorCode string, entity any) Middleware
+}

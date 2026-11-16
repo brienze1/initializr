@@ -1,0 +1,23 @@
+package http
+
+import (
+	"sync"
+	"time"
+
+	httpClient "[[.Module]]/pkg/http"
+	"[[.Module]]/pkg/logger"
+)
+
+const clientTimeout = 10 * time.Second
+
+var httpClientOnce sync.Once
+var httpClientInstance httpClient.Client
+
+func GetHttpClient() httpClient.Client {
+	if httpClientInstance == nil {
+		httpClientOnce.Do(func() {
+			httpClientInstance = httpClient.HttpClient(clientTimeout, logger.LoggerWrapper())
+		})
+	}
+	return httpClientInstance
+}

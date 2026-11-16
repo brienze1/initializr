@@ -1,0 +1,14 @@
+package steps
+
+import (
+	"github.com/cucumber/godog"
+)
+
+func registerGivenQueueFailureSteps(ctx *godog.ScenarioContext, test *testUtils) {
+	ctx.Step(`^the queue is unavailable$`, test.theQueueIsUnavailable)
+}
+
+func (t *testUtils) theQueueIsUnavailable() error {
+	t.sqs.Fail("queue unavailable")
+	return nil
+}

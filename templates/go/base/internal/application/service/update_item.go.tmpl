@@ -1,0 +1,60 @@
+package service
+
+import (
+	"context"
+
+	"[[.Module]]/internal/application/adapter"
+	"[[.Module]]/internal/application/usecase"
+	"[[.Module]]/internal/domain/entity"
+[[- if has "sqs"]]
+	"[[.Module]]/internal/domain/enums/itemeventtype"
+[[- end]]
+	"[[.Module]]/pkg/logger"
+)
+
+type updateItem struct {
+	findItem         usecase.FindItem
+	updateItem       usecase.UpdateItem
+[[- if has "sqs"]]
+	publishItemEvent usecase.PublishItemEvent
+[[- end]]
+}
+
+func NewUpdateItemService(
+	findItem usecase.FindItem,
+	updateItemUseCase usecase.UpdateItem,
+[[- if has "sqs"]]
+	publishItemEvent usecase.PublishItemEvent,
+[[- end]]
+) adapter.UpdateItemService {
+	return &updateItem{
+		findItem:         findItem,
+		updateItem:       updateItemUseCase,
+[[- if has "sqs"]]
+		publishItemEvent: publishItemEvent,
+[[- end]]
+	}
+}
+
+func (u *updateItem) Update(ctx context.Context, id, name, description string) (entity.Item, error) {
+	logger.Info(ctx, "Started", map[string]any{"id": id, "name": name, "description": description})
+
+	item, err := u.findItem.FindById(ctx, id)
+	if err != nil {
+		return entity.Item{}, err
+	}
+	item.ApplyChanges(name, description)
+
+	if err := u.updateItem.Update(ctx, item); err != nil {
+		return entity.Item{}, err
+	}
+[[- if has "sqs"]]
+
+	if err := u.publishItemEvent.Publish(ctx, itemeventtype.Updated, item); err != nil {
+		return entity.Item{}, err
+	}
+[[- end]]
+
+	logger.Info(ctx, "Finished", item)
+	return item, nil
+}

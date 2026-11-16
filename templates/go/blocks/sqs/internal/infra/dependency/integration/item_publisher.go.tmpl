@@ -1,0 +1,23 @@
+package integration
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/infra/dependency/database"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/publisher"
+	"[[.Module]]/pkg/aws"
+	"[[.Module]]/pkg/logger"
+)
+
+var itemPublisherOnce sync.Once
+var itemPublisherInstance adapter.ItemPublisher
+
+func GetItemPublisher() adapter.ItemPublisher {
+	if itemPublisherInstance == nil {
+		itemPublisherOnce.Do(func() {
+			itemPublisherInstance = publisher.NewItemPublisher(aws.Sqs(database.GetSqs(), logger.LoggerWrapper()))
+		})
+	}
+	return itemPublisherInstance
+}

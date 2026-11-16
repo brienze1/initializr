@@ -1,0 +1,20 @@
+package entrypoint
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/middleware"
+)
+
+var pathValidatorOnce sync.Once
+var pathValidatorInstance adapter.PathValidator
+
+func GetPathValidator() adapter.PathValidator {
+	if pathValidatorInstance == nil {
+		pathValidatorOnce.Do(func() {
+			pathValidatorInstance = middleware.PathValidator()
+		})
+	}
+	return pathValidatorInstance
+}

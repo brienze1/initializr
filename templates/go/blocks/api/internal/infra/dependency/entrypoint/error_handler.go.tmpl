@@ -1,0 +1,20 @@
+package entrypoint
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/controller"
+)
+
+var errorHandlerOnce sync.Once
+var errorHandlerInstance adapter.ErrorHandler
+
+func GetErrorHandler() adapter.ErrorHandler {
+	if errorHandlerInstance == nil {
+		errorHandlerOnce.Do(func() {
+			errorHandlerInstance = controller.NewErrorHandler()
+		})
+	}
+	return errorHandlerInstance
+}

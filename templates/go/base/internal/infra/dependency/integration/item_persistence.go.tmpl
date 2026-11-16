@@ -1,0 +1,37 @@
+package integration
+
+import (
+	"sync"
+
+
+	"[[.Module]]/internal/infra/dependency/database"
+[[- if has "redis"]]
+	"[[.Module]]/internal/infra/properties"
+[[- end]]
+	"[[.Module]]/internal/integration/adapter"
+[[- if has "postgres"]]
+	"[[.Module]]/internal/integration/persistence"
+[[- else]]
+	"[[.Module]]/internal/integration/persistence/memory"
+[[- end]]
+[[- if has "redis"]]
+	"[[.Module]]/pkg/logger"
+	"[[.Module]]/pkg/redis"
+[[- end]]
+)
+
+var itemPersistenceOnce sync.Once
+var itemPersistenceInstance adapter.ItemPersistence
+
+func GetItemPersistence() adapter.ItemPersistence {
+	if itemPersistenceInstance == nil {
+		itemPersistenceOnce.Do(func() {
+[[- if has "postgres"]]
+			itemPersistenceInstance = persistence.NewItemPersistence(database.GetMainDb()[[if has "redis"]], redis.Redis(database.GetRedis(), properties.Properties().Application.ServiceName, logger.LoggerWrapper())[[end]])
+[[- else]]
+			itemPersistenceInstance = memory.NewItemPersistence(database.GetMemoryStore()[[if has "redis"]], redis.Redis(database.GetRedis(), properties.Properties().Application.ServiceName, logger.LoggerWrapper())[[end]])
+[[- end]]
+		})
+	}
+	return itemPersistenceInstance
+}

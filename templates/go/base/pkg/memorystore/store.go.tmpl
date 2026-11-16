@@ -1,0 +1,67 @@
+[[- if not (has "postgres") -]]
+package memorystore
+
+import (
+	"sort"
+	"sync"
+)
+
+type Store interface {
+	Get(key string) ([]byte, bool)
+	Put(key string, value []byte)
+	Delete(key string) bool
+	All() [][]byte
+	Reset()
+}
+
+type store struct {
+	records map[string][]byte
+	mutex   sync.RWMutex
+}
+
+func New() Store {
+	return &store{records: map[string][]byte{}}
+}
+
+func (s *store) Get(key string) ([]byte, bool) {
+	s.mutex.RLock()
+	defer s.mutex.RUnlock()
+	value, found := s.records[key]
+	return value, found
+}
+
+func (s *store) Put(key string, value []byte) {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	s.records[key] = value
+}
+
+func (s *store) Delete(key string) bool {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	_, found := s.records[key]
+	delete(s.records, key)
+	return found
+}
+
+func (s *store) All() [][]byte {
+	s.mutex.RLock()
+	defer s.mutex.RUnlock()
+	keys := make([]string, 0, len(s.records))
+	for key := range s.records {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	values := make([][]byte, 0, len(keys))
+	for _, key := range keys {
+		values = append(values, s.records[key])
+	}
+	return values
+}
+
+func (s *store) Reset() {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	s.records = map[string][]byte{}
+}
+[[- end]]

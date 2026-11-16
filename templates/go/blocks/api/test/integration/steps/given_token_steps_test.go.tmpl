@@ -1,0 +1,24 @@
+package steps
+
+import (
+	"github.com/cucumber/godog"
+)
+
+func registerGivenTokenSteps(ctx *godog.ScenarioContext, test *testUtils) {
+	ctx.Step(`^the header contains a token signed with the "([^"]*)" key and the claims$`, test.theHeaderContainsATokenSignedWithTheKeyAndTheClaims)
+	ctx.Step(`^the header contains a token with the scopes "([^"]*)"$`, test.theHeaderContainsATokenWithTheScopes)
+}
+
+func (t *testUtils) theHeaderContainsATokenSignedWithTheKeyAndTheClaims(key string, claims *godog.DocString) error {
+	token, err := t.jwks.Sign(key, []byte(t.expand(claims.Content)))
+	if err != nil {
+		return err
+	}
+	t.headers["Authorization"] = "Bearer " + token
+	return nil
+}
+
+func (t *testUtils) theHeaderContainsATokenWithTheScopes(scopes string) error {
+	claims := `{"sub": "bdd-user", "iat": {{now}}, "exp": {{now+3600}}, "scope": "` + scopes + `"}`
+	return t.theHeaderContainsATokenSignedWithTheKeyAndTheClaims("rsa", &godog.DocString{Content: claims})
+}

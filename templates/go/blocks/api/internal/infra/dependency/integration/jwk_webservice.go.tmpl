@@ -1,0 +1,21 @@
+package integration
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/infra/dependency/http"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/webservice"
+)
+
+var jwkWebserviceOnce sync.Once
+var jwkWebserviceInstance adapter.JwkWebservice
+
+func GetJwkWebservice() adapter.JwkWebservice {
+	if jwkWebserviceInstance == nil {
+		jwkWebserviceOnce.Do(func() {
+			jwkWebserviceInstance = webservice.NewJwkWebservice(http.GetHttpClient())
+		})
+	}
+	return jwkWebserviceInstance
+}

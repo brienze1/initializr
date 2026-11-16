@@ -1,0 +1,103 @@
+package mock
+
+import (
+	"crypto/rand"
+	"crypto/rsa"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"sync"
+
+	"github.com/lestrrat-go/jwx/v2/jwa"
+	"github.com/lestrrat-go/jwx/v2/jwk"
+	"github.com/lestrrat-go/jwx/v2/jws"
+	"github.com/lestrrat-go/jwx/v2/jwt"
+)
+
+const hmacSecret = "bdd-only-hmac-secret-not-a-real-secret"
+
+type Jwks struct {
+	keys map[string]jwk.Key
+	mu   sync.RWMutex
+}
+
+var jwksInstance *Jwks
+
+var jwksOnce sync.Once
+
+func NewJwks() *Jwks {
+	jwksOnce.Do(func() {
+		jwksInstance = &Jwks{keys: map[string]jwk.Key{}}
+		for _, name := range []string{"rsa", "rotated", "forged"} {
+			jwksInstance.keys[name] = newRsaKey(name)
+		}
+	})
+	return jwksInstance
+}
+
+func (j *Jwks) KeySet(names string) ([]byte, error) {
+	j.mu.RLock()
+	defer j.mu.RUnlock()
+	set := jwk.NewSet()
+	for _, name := range strings.Split(names, ",") {
+		key, found := j.keys[strings.TrimSpace(name)]
+		if !found {
+			return nil, fmt.Errorf("unknown key %q", name)
+		}
+		public, err := key.PublicKey()
+		if err != nil {
+			return nil, err
+		}
+		if err := set.AddKey(public); err != nil {
+			return nil, err
+		}
+	}
+	return json.Marshal(set)
+}
+
+func (j *Jwks) Sign(keyName string, claims []byte) (string, error) {
+	token := jwt.New()
+	var raw map[string]any
+	if err := json.Unmarshal(claims, &raw); err != nil {
+		return "", err
+	}
+	for name, value := range raw {
+		if err := token.Set(name, value); err != nil {
+			return "", err
+		}
+	}
+	switch keyName {
+	case "hs256":
+		signed, err := jwt.Sign(token, jwt.WithKey(jwa.HS256, []byte(hmacSecret)))
+		return string(signed), err
+	case "none":
+		payload, err := json.Marshal(token)
+		if err != nil {
+			return "", err
+		}
+		signed, err := jws.Sign(payload, jws.WithInsecureNoSignature())
+		return string(signed), err
+	}
+	j.mu.RLock()
+	key, found := j.keys[keyName]
+	j.mu.RUnlock()
+	if !found {
+		return "", fmt.Errorf("unknown key %q", keyName)
+	}
+	signed, err := jwt.Sign(token, jwt.WithKey(jwa.RS256, key))
+	return string(signed), err
+}
+
+func newRsaKey(name string) jwk.Key {
+	private, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		panic("failed to generate rsa key: " + err.Error())
+	}
+	key, err := jwk.FromRaw(private)
+	if err != nil {
+		panic("failed to wrap rsa key: " + err.Error())
+	}
+	_ = key.Set(jwk.KeyIDKey, name)
+	_ = key.Set(jwk.AlgorithmKey, jwa.RS256)
+	return key
+}

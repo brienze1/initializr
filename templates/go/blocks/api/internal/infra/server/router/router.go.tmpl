@@ -1,0 +1,71 @@
+package router
+
+import (
+	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v2/middleware/recover"
+
+	"[[.Module]]/internal/infra/server/middleware"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/enums"
+	integrationMiddleware "[[.Module]]/internal/integration/entrypoint/middleware"
+)
+
+type router struct {
+	authorizationValidator adapter.AuthorizationValidator
+	payloadValidator       adapter.PayloadValidator
+	pathValidator          adapter.PathValidator
+	healthController       adapter.HealthController
+	itemController         adapter.ItemController
+	middlewares            []fiber.Handler
+}
+
+func FiberRouter(
+	healthController adapter.HealthController,
+	itemController adapter.ItemController,
+	authorizationValidator adapter.AuthorizationValidator,
+	payloadValidator adapter.PayloadValidator,
+	pathValidator adapter.PathValidator,
+	middlewares []adapter.Middleware,
+) *router {
+	fiberMiddlewares := make([]fiber.Handler, 0, len(middlewares))
+	for _, groupMiddleware := range middlewares {
+		fiberMiddlewares = append(fiberMiddlewares, middleware.FiberMiddleware(groupMiddleware))
+	}
+	return &router{
+		healthController:       healthController,
+		itemController:         itemController,
+		authorizationValidator: authorizationValidator,
+		payloadValidator:       payloadValidator,
+		pathValidator:          pathValidator,
+		middlewares:            fiberMiddlewares,
+	}
+}
+
+func (r *router) Route() *fiber.App {
+	app := fiber.New(fiber.Config{DisableStartupMessage: true})
+	app.Use(recover.New())
+	app.Use(middleware.FiberMiddleware(integrationMiddleware.NewCorsMiddleware()))
+
+	r.registerHealthRoutes(app)
+
+	v1 := app.Group("/v1")
+	for _, groupMiddleware := range r.middlewares {
+		v1.Use(groupMiddleware)
+	}
+
+	r.registerItemRoutes(v1)
+
+	return app
+}
+
+func (r *router) validateScope(scope string) fiber.Handler {
+	return middleware.FiberMiddleware(r.authorizationValidator.Validate(scope))
+}
+
+func (r *router) validatePayload(errorCode string, entity any) fiber.Handler {
+	return middleware.FiberMiddleware(r.payloadValidator.Validate(errorCode, entity))
+}
+
+func (r *router) validatePath(errorCode string, varType enums.VarType, param string) fiber.Handler {
+	return middleware.FiberMiddleware(r.pathValidator.Validate(errorCode, varType, param))
+}

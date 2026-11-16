@@ -1,0 +1,77 @@
+package steps
+
+import (
+	"encoding/json"
+	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const jwksPath = "/.well-known/jwks.json"
+[[- if has "sqs"]]
+
+const itemsQueueUrl = "https://sqs.local/000000000000/items"
+[[- end]]
+
+var placeholderPattern = regexp.MustCompile(`\{\{([a-z_]+)([+-]\d+)?\}\}`)
+
+func (t *testUtils) expand(value string) string {
+	return placeholderPattern.ReplaceAllStringFunc(value, func(match string) string {
+		parts := placeholderPattern.FindStringSubmatch(match)
+		if parts[1] == "now" {
+			offset, _ := strconv.Atoi(parts[2])
+			return strconv.FormatInt(t.time.Now().Add(time.Duration(offset)*time.Second).Unix(), 10)
+		}
+		if saved, found := t.saved[parts[1]]; found {
+			return saved
+		}
+		return match
+	})
+}
+
+func jsonPath(document any, path string) (any, error) {
+	current := document
+	for _, segment := range strings.Split(path, ".") {
+		switch node := current.(type) {
+		case map[string]any:
+			next, found := node[segment]
+			if !found {
+				return nil, fmt.Errorf("field %q not found in %q", segment, path)
+			}
+			current = next
+		case []any:
+			index, err := strconv.Atoi(segment)
+			if err != nil || index < 0 || index >= len(node) {
+				return nil, fmt.Errorf("index %q out of range in %q", segment, path)
+			}
+			current = node[index]
+		default:
+			return nil, fmt.Errorf("cannot descend into %q in %q", segment, path)
+		}
+	}
+	return current, nil
+}
+
+func render(value any) string {
+	if text, isText := value.(string); isText {
+		return text
+	}
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		return fmt.Sprint(value)
+	}
+	return string(encoded)
+}
+
+func parseJSON(content []byte) (any, error) {
+	var parsed any
+	if len(content) == 0 {
+		return nil, nil
+	}
+	if err := json.Unmarshal(content, &parsed); err != nil {
+		return nil, fmt.Errorf("invalid JSON %q: %w", string(content), err)
+	}
+	return parsed, nil
+}

@@ -1,0 +1,29 @@
+package timeutils
+
+import (
+	"sync"
+	"time"
+)
+
+type CurrentTimeProvider func() time.Time
+
+type timeConfig struct {
+	currentTimeProvider CurrentTimeProvider
+}
+
+var instance *timeConfig
+
+var once sync.Once
+
+func GetTimeConfig() *timeConfig {
+	if instance == nil {
+		once.Do(func() {
+			instance = &timeConfig{currentTimeProvider: time.Now}
+		})
+	}
+	return instance
+}
+
+func SetCurrentTimeProvider(provider CurrentTimeProvider) {
+	GetTimeConfig().currentTimeProvider = provider
+}

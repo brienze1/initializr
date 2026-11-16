@@ -1,0 +1,24 @@
+package controller
+
+import (
+	"context"
+
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/dto"
+	"[[.Module]]/pkg/logger"
+)
+
+type health struct{}
+
+func NewHealth() adapter.HealthController {
+	return &health{}
+}
+
+func (h *health) Check(ctx context.Context) dto.Health {
+	logger.Debug(ctx, "Started")
+
+	response := dto.NewHealth()
+
+	logger.Debug(ctx, "Finished", response)
+	return response
+}

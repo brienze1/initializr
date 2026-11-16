@@ -1,0 +1,9 @@
+package errs
+
+type BaseError interface {
+	Code() string
+	Error() string
+	Description() string
+	StatusCode() int
+	ToDto(transactionId string) Error
+}

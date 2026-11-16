@@ -1,0 +1,20 @@
+package entrypoint
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/controller"
+)
+
+var healthControllerOnce sync.Once
+var healthControllerInstance adapter.HealthController
+
+func GetHealthController() adapter.HealthController {
+	if healthControllerInstance == nil {
+		healthControllerOnce.Do(func() {
+			healthControllerInstance = controller.NewHealth()
+		})
+	}
+	return healthControllerInstance
+}
