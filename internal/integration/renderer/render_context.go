@@ -11,6 +11,7 @@ type renderContext struct {
 	Name         string
 	Module       string
 	Prefix       string
+	PrefixLower  string
 	RepoSlug     string
 	RepoFlag     string
 	Entrypoint   string
@@ -27,6 +28,7 @@ func newRenderContext(request entity.GenerationRequest) renderContext {
 		Name:         request.Name.Value,
 		Module:       request.Module.Value,
 		Prefix:       request.Name.IssuePrefix(),
+		PrefixLower:  strings.ToLower(request.Name.IssuePrefix()),
 		RepoSlug:     slug,
 		RepoFlag:     repoFlag,
 		Entrypoint:   request.Entrypoint,

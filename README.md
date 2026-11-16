@@ -39,6 +39,37 @@ Feature folders are prefixed with the task id when one exists (`INIT-008-project
 taken from the issue title, the arguments or the branch name (`init-008`). Without a task id
 they fall back to a sequential number (`001-project-generator`).
 
-## Getting started
+## Install
 
-_TBD — setup, build and run instructions._
+```bash
+go install github.com/brienze1/initializr/cmd/initializr@latest
+```
+
+(Homebrew distribution comes in a later release.)
+
+## Usage
+
+```bash
+initializr catalog                       # what can be generated
+initializr catalog -o json               # the same, for agents
+initializr new go --name orders --module github.com/acme/orders \
+  --with postgres,redis,sqs,http-client  # generate ./orders
+initializr new go --name orders --module github.com/acme/orders --dry-run -o json
+initializr version
+```
+
+Every command accepts `-o json`, never prompts, and fails with a structured error and a distinct exit code
+(2 invalid input, 3 target conflict, 4 filesystem, 1 internal). The full contract is in
+`specs/INIT-001-go-generator-cli/contracts/cli.md`.
+
+The generated repository builds and passes its own `make validate` and BDD suite immediately — run `make setup`
+first to install the tools.
+
+## Developing initializr
+
+```bash
+make setup       # tools
+make bdd-fast    # all scenarios except the generated-repo gates
+make validate    # full gate, includes generating 6 repos and validating each
+make gate-full   # the other 10 block combinations
+```

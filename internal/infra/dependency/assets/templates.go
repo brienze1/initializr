@@ -18,8 +18,3 @@ func GetTemplates() fs.FS {
 	}
 	return templatesInstance
 }
-
-func SetTemplates(templates fs.FS) {
-	templatesOnce.Do(func() {})
-	templatesInstance = templates
-}

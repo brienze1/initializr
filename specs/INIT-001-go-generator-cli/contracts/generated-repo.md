@@ -22,7 +22,7 @@ What `initializr new go` produces. `[block]` marks paths present only when that 
 │   ├── integration/webservice/jwk/…                  (JWKS fetch — part of `api`)
 │   ├── integration/webservice/enrichment.go + dto/ [http-client]
 │   └── infra/                                        (server/router + authorization validator, properties, dependency/, application.go)
-├── pkg/                                              (errs, logger, timeutils, utils; http [http-client or api]; redis [redis]; aws [sqs]; dbutils [postgres])
+├── pkg/                                              (errs, logger, timeutils, http; memorystore [no postgres]; redis [redis]; aws [sqs])
 ├── migrations/000001_create_items.{up,down}.sql  [postgres]
 ├── test/
 │   ├── integration/

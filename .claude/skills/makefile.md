@@ -59,7 +59,8 @@ make check-dead-code
 
 ### 5. `make dependency-check`
 
-Uses `nancy` for vulnerability scanning of dependencies. Requires `NANCY_USERNAME` and `NANCY_TOKEN` environment variables.
+Uses `govulncheck` for vulnerability scanning of dependencies and of the Go standard library in use. No credentials
+are needed. Keep the `toolchain` line in `go.mod` on a patched Go release so standard-library findings stay fixed.
 
 ```bash
 make dependency-check
@@ -182,11 +183,10 @@ validate:
 	make tests
 	@echo "Validating test coverage..."
 	make validate-coverage
-	@echo "Running mutation tests..."
+
+validate-mutation:
 	make mutation-test
-	@echo "Validating mutation coverage..."
 	make validate-mutation-coverage
-	@echo "Validating test efficacy..."
 	make validate-test-efficacy
 
 vet:
@@ -236,29 +236,12 @@ check-dead-code:
 		echo "No dead code found."; \
 	fi
 
-dependency-check: autofix-dependency-check
-	@echo "Installing Nancy..."
-	go install github.com/sonatype-nexus-community/nancy@latest
-	go mod tidy
-	@echo "Nancy installed successfully!"
+dependency-check:
+	@echo "Installing govulncheck..."
+	go install golang.org/x/vuln/cmd/govulncheck@latest
 	@echo "Running dependency check..."
-	@if [ -z "$$NANCY_USERNAME" ] || [ -z "$$NANCY_TOKEN" ]; then \
-		echo "Error: NANCY_USERNAME and NANCY_TOKEN environment variables must be set"; \
-		exit 1; \
-	fi
-	@bash -o pipefail -c 'go list -json -deps ./... | nancy sleuth --username "$$NANCY_USERNAME" --token "$$NANCY_TOKEN" --exclude-vulnerability-file .nancy-ignore | tee nancy-report.log'
+	govulncheck ./...
 	@echo "Dependency check completed!"
-
-autofix-dependency-check:
-	@echo "Running dependency check fixes..."
-	findings_file="nancy-report.log"; \
-	grep -Eo 'pkg:golang/[a-zA-Z0-9._/-]+@[v0-9]+\.[0-9]+\.[0-9]+' $$findings_file | while read -r line; do \
-		module=$$(echo $$line | sed 's/pkg:golang\///' | awk -F'@' '{print $$1}'); \
-		echo "Updating $$module to the latest version..."; \
-		go get -u "$$module"; \
-	done; \
-	go mod tidy
-	@echo "Dependency check fix completed!"
 
 tests:
 	@echo "Running tests..."

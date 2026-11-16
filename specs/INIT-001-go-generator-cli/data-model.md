@@ -45,7 +45,7 @@ A generation goes `requested → validated → planned → (dry-run: reported) |
 
 Table `items` (`id uuid pk`, `name varchar(100) not null`, `description varchar(500)`, `created_at timestamptz not
 null`, `updated_at timestamptz not null`). Migration `migrations/000001_create_items.up.sql` / `.down.sql`.
-Without `postgres`: an in-memory store (map + mutex) behind the same application adapter.
+Without `postgres`: an in-memory store (`pkg/memorystore`, injected through `database.GetMemoryStore()` so the BDD suite can reset it) behind the same application adapter.
 
 ### Cache (`redis` block)
 
@@ -54,7 +54,7 @@ are logged and ignored (the store is the source of truth).
 
 ### Events (`sqs` block)
 
-Message body `{"type":"item.created|item.updated|item.deleted","item":{…item DTO…},"occurredAt":"RFC3339"}` to
+Message body `{"type":"item.created|item.updated|item.deleted","item":{…item payload…},"occurred_at":"2006-01-02T15:04:05.000Z"}` to
 `ITEMS_QUEUE_URL`. Publish failure after the store succeeded → 500 with an error code; the change stays stored.
 
 ### Outbound call (`http-client` block)

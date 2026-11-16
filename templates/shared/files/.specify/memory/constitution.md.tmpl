@@ -1,0 +1,47 @@
+# [[.Name]] Constitution
+
+## Core Principles
+
+### I. Architecture Skills Are Law
+
+- All Go code follows the custom 4-layer Clean Architecture (domain, application, integration, infrastructure)
+  defined by the skills in `.claude/skills/`. Dependencies point inward only.
+- When code and a skill disagree, the code is wrong. "Existing pattern", "too many files" or "later" never exempt a
+  violation.
+- Skills are loaded per block, as described in `CLAUDE.md`, never all at once.
+
+### II. Green Pipeline
+
+- `make validate` (imports, alignment, vet, dead code, vulnerability check, tests, coverage) is green on every pushed
+  branch. Nothing is pushed red.
+
+### III. No Secrets in the Repository
+
+- Tokens, passwords and credentials never land in code, configuration, fixtures, logs or commits. Configuration holds
+  names and local-development defaults only (`.env.example`).
+
+### IV. BDD-First
+
+- Scenarios are written first and proven red before implementation, then made green, then the whole suite stays
+  green.
+- Only the outermost boundary is faked (databases, caches, queues, external HTTP APIs, the clock); persistence,
+  services, use cases and controllers are never mocked.
+- Step definitions are a generic, reusable catalog.
+- Unit tests exist only for domain logic and `pkg/` helpers (`unit-testing.md`).
+
+## Development Workflow
+
+- Tasks are GitHub issues with a `[[.Prefix]]-NNN` id; one branch per task; flow
+  `/research-task → /spec-task → /create-tests → /implement-task`.
+- `/refactor-diff` runs until clean before a pull request. Pull requests are opened by `/implement-task` and merged by
+  a human.
+
+## Governance
+
+- This constitution supersedes other practices. Amendments are made by pull request that updates this file and the
+  dependent templates in `.specify/templates/` in the same change.
+- Versioning: MAJOR for removing or redefining a principle, MINOR for adding or materially expanding one, PATCH for
+  wording.
+- Every plan's Constitution Check answers each principle.
+
+**Version**: 1.0.0

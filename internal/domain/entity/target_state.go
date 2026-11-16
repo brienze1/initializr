@@ -4,9 +4,9 @@ import "slices"
 
 type TargetState struct {
 	Path        string
+	Entries     []string
 	Exists      bool
 	IsDirectory bool
-	Entries     []string
 }
 
 func (t TargetState) IsFile() bool {

@@ -104,15 +104,17 @@ Background research (distribution, agent CLI design, MCP, prior art) lives in
 
 ## R8. go.mod / go.sum per selection
 
-- **Decision**: `go.mod.tmpl` lists core requires plus each selected block's requires (pinned versions). `go.sum`
-  is assembled from fragments: `templates/go/base/go.sum.part` + `templates/go/blocks/<block>/go.sum.part`,
-  concatenated, de-duplicated and sorted. Fragments are produced by a maintainer target (`make templates-gosum`)
-  that generates each single-block repo and runs `go mod tidy`. The gate asserts `go mod tidy` leaves `go.mod`
-  and `go.sum` unchanged in every generated repo.
-- **Rationale**: exact dependency set per selection (constitution V) with reproducible builds; no network needed to
-  *generate*; the generated repo downloads modules on first build (allowed by FR-031).
-- **Alternatives**: superset `go.sum` (rejected: hashes for unselected deps), run `go mod tidy` at generation
-  (rejected: needs network and Go at generation time).
+- **Decision**: *one lockfile pair per combination.* `templates/go/base/go.mod.tmpl` lists only the direct requires
+  (pinned, conditional per block). `templates/go/modules/<key>/` (key = `api` + sorted integrations joined by `+`,
+  e.g. `api+http-client+postgres`) holds the exact `go mod tidy` output (`go.mod.tmpl` with `[[.Module]]` and
+  `go.sum`) for that combination; the renderer's last source overrides the base `go.mod`. `make templates-gomod`
+  (`scripts/templates-gomod.sh`) regenerates all 16 by generating each repo and running `go mod tidy`.
+- **Rationale**: merging per-block `go.sum` fragments is not equivalent to `go mod tidy` (indirect requirements and
+  MVS versions differ per combination); recording tidy's own output is exact by construction, keeps generation offline
+  and makes the gate's "`go mod tidy` is a no-op" check hold.
+- **Trade-off**: lockfiles grow as 2^n with the number of integrations (16 today). When the catalog grows past a
+  handful more integrations, switch to direct requires + `go mod tidy` in `make setup`.
+- Generated `go.mod` carries `toolchain go1.27.4` (auto-downloaded) so `govulncheck` sees a patched standard library.
 
 ## R9. Generate → build → test gate (FR-030)
 

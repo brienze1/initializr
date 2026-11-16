@@ -79,10 +79,8 @@ Feature: Generated repositories contain exactly the selected blocks
 
     Examples:
       | block    | skill               |
-      | postgres | persistence.md      |
       | postgres | models.md           |
       | postgres | mock-database.md    |
-      | postgres | pkg-dbutils.md      |
       | redis    | pkg-redis.md        |
       | redis    | mock-redis.md       |
       | sqs      | publishers.md       |

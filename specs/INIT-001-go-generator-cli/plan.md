@@ -18,7 +18,7 @@ Correctness of every combination is enforced by a generate → build → test BD
 
 ## Technical Context
 
-**Language/Version**: Go 1.25 (`go.mod` of initializr and of generated repos: `go 1.25`; local toolchain 1.27 builds both)
+**Language/Version**: Go — `go 1.26.0` (raised by dependencies) with `toolchain go1.27.4` in initializr and in generated repos
 
 **Primary Dependencies**: initializr — `spf13/cobra`, `golang.org/x/mod`, `cucumber/godog` (tests). Generated repos —
 Fiber v2, go-playground/validator v10, lestrrat-go/jwx v2, GORM + postgres driver + SQLite (tests), golang-migrate
@@ -53,7 +53,7 @@ v4, go-redis v9 + miniredis, aws-sdk-go-v2 (SQS), godog, google/uuid (research R
 - [x] **IV. BDD-first** — feature files listed per requirement (below); fakes only at the outermost boundary (temp
       filesystem root, stdout/stderr capture; in generated repos: DB, Redis, SQS, HTTP/JWKS); unit tests only
       domain + `pkg/` (new `unit-testing.md` skill, FR-032).
-- [x] **V. Only what was selected** — overlays per block, `.tmpl` conditionals, go.sum fragments (R8), block skill
+- [x] **V. Only what was selected** — overlays per block, `.tmpl` conditionals, per-combination lockfiles (R8), block skill
       sets (R3); `@selection` scenarios assert absence across the matrix; `@skill_drift` keeps this repo's Go skills
       identical to the shipped ones.
 - [x] **VI. No secrets** — generated config holds names + local defaults; `.env.example` only; BDD JWT keys
@@ -121,7 +121,8 @@ templates/                                  ── Templates (each file uses the
     ├── catalog.json                        (block metadata: id, kind, status, description, skills)
     ├── base/        (contracts/generated-repo.md minus [block] paths; .tmpl for service, DI, properties,
     │                 go.mod, Makefile, CLAUDE.md, README.md, steps registry, crud feature, .env.example)
-    ├── blocks/{api,postgres,redis,sqs,http-client}/   (overlay files + go.sum.part)
+    ├── blocks/{api,postgres,redis,sqs,http-client}/   (overlay files)
+    ├── modules/<lock key>/                            (go.mod.tmpl + go.sum per combination, R8)
     └── claude/{skills/core, skills/blocks/<block>, commands/*.md.tmpl, CLAUDE.md.tmpl}
 
 test/integration/                           ── Tests
@@ -150,7 +151,7 @@ test/unit/                                  ── Tests (domain + pkg only)
 
 .claude/skills/unit-testing.md              ── new Go skill (FR-032), also in templates/go/claude/skills/core/
 Makefile  .gitignore                        ── Build (setup, sort-imports, validate, bdd, bdd-fast, unit,
-                                               sync-skills, templates-gosum, build)
+                                               sync-skills, templates-gomod, build)
 ```
 
 **Structure Decision**: single Go module at the repo root (`github.com/brienze1/initializr`), layered per
@@ -168,7 +169,7 @@ _(planned)_ markers once these paths exist.
 7. **Packages** — `pkg/errs`, `pkg/logger`.
 8. **Templates** — shared + Go core skills (source of truth moved here, `make sync-skills`), `unit-testing.md`,
    base tree, then one overlay at a time (`api` → `postgres` → `redis` → `sqs` → `http-client`), each followed by
-   its gate example going green; go.sum fragments via `make templates-gosum`.
+   its gate example going green; lockfiles via `make templates-gomod`.
 9. **Build** — Makefile targets; `make validate` (includes gate + drift) green.
 10. **Docs** — `CLAUDE.md` layout finalized, `README.md` usage section.
 

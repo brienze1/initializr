@@ -24,10 +24,10 @@ Load each block's skills when entering it.
 
 ## Phase 1: Setup
 
-- [ ] T001 Extend `go.mod` (created with godog by /create-tests) (`module github.com/brienze1/initializr`, `go 1.25`) with requires `github.com/spf13/cobra`, `golang.org/x/mod`, `github.com/cucumber/godog`, `github.com/google/uuid`
-- [ ] T002 Extend the `Makefile` (bdd, bdd-fast, gate-full exist from /create-tests) per `.claude/skills/makefile.md` with targets `setup`, `sort-imports`, `fix-struct-alignment`, `vet`, `check-dead-code`, `dependency-check`, `tests` (unit tests + BDD with `INITIALIZR_COVER_PKGS=./internal/...,./pkg/...` and `GOCOVERDIR`, merged with `go tool covdata` so subprocess runs count toward coverage), `validate-coverage`, `validate` (steps 1–7 of makefile.md, then `bdd` excluding `@gate_full` — so `@gate` and `@maintenance` are part of it), `bdd` (all scenarios), `bdd-fast` (`~@gate && ~@gate_full`), `gate-full` (`@gate_full`, all 16 combinations), `unit` (`go test ./test/unit/...`), `build` (`CGO_ENABLED=0`, ldflags version/commit/date), `sync-skills`, `templates-gosum`
-- [ ] T003 [P] Extend `.gitignore` with `/initializr`, `dist/`, `coverage*.out`, `test/integration/**/tmp/`
-- [ ] T004 [P] Create directory skeleton with `.gitkeep` where empty: `cmd/initializr/`, `internal/{domain,application,integration,infra}/`, `pkg/`, `templates/shared/`, `templates/go/{base,blocks,claude}/`, `test/integration/{features,steps,mock}/`, `test/unit/`
+- [x] T001 Extend `go.mod` (created with godog by /create-tests) (`module github.com/brienze1/initializr`, `go 1.25`) with requires `github.com/spf13/cobra`, `golang.org/x/mod`, `github.com/cucumber/godog`, `github.com/google/uuid`
+- [x] T002 Extend the `Makefile` (bdd, bdd-fast, gate-full exist from /create-tests) per `.claude/skills/makefile.md` with targets `setup`, `sort-imports`, `fix-struct-alignment`, `vet`, `check-dead-code`, `dependency-check`, `tests` (unit tests + BDD with `INITIALIZR_COVER_PKGS=./internal/...,./pkg/...` and `GOCOVERDIR`, merged with `go tool covdata` so subprocess runs count toward coverage), `validate-coverage`, `validate` (steps 1–7 of makefile.md, then `bdd` excluding `@gate_full` — so `@gate` and `@maintenance` are part of it), `bdd` (all scenarios), `bdd-fast` (`~@gate && ~@gate_full`), `gate-full` (`@gate_full`, all 16 combinations), `unit` (`go test ./test/unit/...`), `build` (`CGO_ENABLED=0`, ldflags version/commit/date), `sync-skills`, `templates-gomod`
+- [x] T003 [P] Extend `.gitignore` with `/initializr`, `dist/`, `coverage*.out`, `test/integration/**/tmp/`
+- [x] T004 [P] Create directory skeleton with `.gitkeep` where empty: `cmd/initializr/`, `internal/{domain,application,integration,infra}/`, `pkg/`, `templates/shared/`, `templates/go/{base,blocks,claude}/`, `test/integration/{features,steps,mock}/`, `test/unit/`
 
 ---
 
@@ -45,35 +45,35 @@ Load each block's skills when entering it.
 
 ### Domain block
 
-- [ ] T010 [P] Create enums `internal/domain/enums/block_kind.go` + `blockkind/value.go`, `block_status.go` + `blockstatus/value.go`, `error_class.go` + `errorclass/value.go` per `enums.md`
-- [ ] T011 [P] Create entities `internal/domain/entity/block_option.go`, `block.go`, `language.go`, `catalog.go`, `field_error.go` per data-model.md A
+- [x] T010 [P] Create enums `internal/domain/enums/block_kind.go` + `blockkind/value.go`, `block_status.go` + `blockstatus/value.go`, `error_class.go` + `errorclass/value.go` per `enums.md`
+- [x] T011 [P] Create entities `internal/domain/entity/block_option.go`, `block.go`, `language.go`, `catalog.go`, `field_error.go` per data-model.md A
 
 ### Packages block
 
-- [ ] T012 [P] Create `pkg/errs/` per `pkg-errs.md` (BaseError with code + class + field + details) and `test/unit/pkg/errs_test.go`
-- [ ] T013 [P] Create `pkg/logger/` per `pkg-logger.md`, writing only to stderr and only when `INITIALIZR_DEBUG=1`
+- [x] T012 [P] Create `pkg/errs/` per `pkg-errs.md` (BaseError with code + class + field + details) and `test/unit/pkg/errs_test.go`
+- [x] T013 [P] Create `pkg/logger/` per `pkg-logger.md`, writing only to stderr and only when `INITIALIZR_DEBUG=1`
 
 ### Application block
 
-- [ ] T014 Create `internal/application/adapter/catalog_reader.go` and use case `internal/application/usecase/list_catalog.go`
+- [x] T014 Create `internal/application/adapter/catalog_reader.go` and use case `internal/application/usecase/list_catalog.go`
 
 ### Integration·Out block
 
-- [ ] T015 Create `templates/go/catalog.json` with the 10 blocks of contracts/cli.md (id, kind, status, description, skills list per design decision R3)
-- [ ] T016 Create `assets.go` (package `initializr`, `//go:embed all:templates`, exported `Templates embed.FS`)
-- [ ] T017 Create `internal/integration/template/embedded_catalog_reader.go` reading every `templates/<lang>/catalog.json` from the injected `fs.FS`
+- [x] T015 Create `templates/go/catalog.json` with the 10 blocks of contracts/cli.md (id, kind, status, description, skills list per design decision R3)
+- [x] T016 Create `assets.go` (package `initializr`, `//go:embed all:templates`, exported `Templates embed.FS`)
+- [x] T017 Create `internal/integration/template/embedded_catalog_reader.go` reading every `templates/<lang>/catalog.json` from the injected `fs.FS`
 
 ### Integration·In block
 
-- [ ] T018 [P] Create DTOs `internal/integration/entrypoint/dto/{catalog_response_dto,block_dto,version_response_dto,error_response_dto,field_error_dto}.go` per contracts/cli.md
-- [ ] T019 Create `internal/integration/entrypoint/controller/error_handler.go` mapping error class → contract error envelope and `internal/integration/entrypoint/controller/catalog_controller.go`, `version_controller.go`
+- [x] T018 [P] Create DTOs `internal/integration/entrypoint/dto/{catalog_response_dto,block_dto,version_response_dto,error_response_dto,field_error_dto}.go` per contracts/cli.md
+- [x] T019 Create `internal/integration/entrypoint/controller/error_handler.go` mapping error class → contract error envelope and `internal/integration/entrypoint/controller/catalog_controller.go`, `version_controller.go`
 
 ### Infrastructure block
 
-- [ ] T020 Create `internal/infra/properties/properties.go` (version/commit/date from ldflags, default `dev`)
-- [ ] T021 Create `internal/infra/server/cli/presenter.go` (text vs JSON rendering, success → stdout, error → stderr) and `exit_code.go` (class → 0/1/2/3/4)
-- [ ] T022 Create `internal/infra/server/cli/root_command.go` (`-o/--output`, `SilenceUsage`, `SilenceErrors`, unknown flag/command → `invalid_input`), `catalog_command.go`, `version_command.go`
-- [ ] T023 Create DI factories under `internal/infra/dependency/` per `dependency-injection.md` (setter only for the template `fs.FS`; no test hooks) and `internal/infra/application.go`; `cmd/initializr/main.go` calls `application.Run(os.Args, os.Stdout, os.Stderr)` and exits with its code
+- [x] T020 Create `internal/infra/properties/properties.go` (version/commit/date from ldflags, default `dev`)
+- [x] T021 Create `internal/infra/server/cli/presenter.go` (text vs JSON rendering, success → stdout, error → stderr) and `exit_code.go` (class → 0/1/2/3/4)
+- [x] T022 Create `internal/infra/server/cli/root_command.go` (`-o/--output`, `SilenceUsage`, `SilenceErrors`, unknown flag/command → `invalid_input`), `catalog_command.go`, `version_command.go`
+- [x] T023 Create DI factories under `internal/infra/dependency/` per `dependency-injection.md` (setter only for the template `fs.FS`; no test hooks) and `internal/infra/application.go`; `cmd/initializr/main.go` calls `application.Run(os.Args, os.Stdout, os.Stderr)` and exits with its code
 
 **Checkpoint**: `initializr version -o json` and `initializr catalog -o json` run; harness runs.
 
@@ -96,46 +96,46 @@ Load each block's skills when entering it.
 
 ### Domain block
 
-- [ ] T029 [P] [US1] Create `internal/domain/entity/project_name.go` (regex rule, `IssuePrefix()` per R11) and `module_path.go` (`RepoSlug()` per R11) + `test/unit/domain/project_name_test.go`
-- [ ] T030 [P] [US1] Create `internal/domain/entity/generation_request.go` (`Normalize`, `Validate(catalog)` returning all field errors) + `test/unit/domain/generation_request_test.go`
-- [ ] T031 [P] [US1] Create `internal/domain/entity/generated_file.go`, `generation_plan.go`, `generation_result.go`
+- [x] T029 [P] [US1] Create `internal/domain/entity/project_name.go` (regex rule, `IssuePrefix()` per R11) and `module_path.go` (`RepoSlug()` per R11) + `test/unit/domain/project_name_test.go`
+- [x] T030 [P] [US1] Create `internal/domain/entity/generation_request.go` (`Normalize`, `Validate(catalog)` returning all field errors) + `test/unit/domain/generation_request_test.go`
+- [x] T031 [P] [US1] Create `internal/domain/entity/generated_file.go`, `generation_plan.go`, `generation_result.go`
 
 ### Application block
 
-- [ ] T032 [US1] Create adapters `internal/application/adapter/{template_renderer,target_inspector,file_writer,module_path_checker}.go`
-- [ ] T033 [US1] Create use cases `internal/application/usecase/{check_module_path,build_generation_plan,write_generation_plan}.go`
-- [ ] T034 [US1] Create `internal/application/service/generation_service.go`: normalize → validate (+ module check) → build plan → inspect target → write → result
+- [x] T032 [US1] Create adapters `internal/application/adapter/{template_renderer,target_inspector,file_writer,module_path_checker}.go`
+- [x] T033 [US1] Create use cases `internal/application/usecase/{check_module_path,build_generation_plan,write_generation_plan}.go`
+- [x] T034 [US1] Create `internal/application/service/generation_service.go`: normalize → validate (+ module check) → build plan → inspect target → write → result
 
 ### Integration·Out block
 
-- [ ] T035 [US1] Create `internal/integration/template/template_renderer.go`: walk `templates/go/base` + selected `templates/go/blocks/<id>`, render `.tmpl` with `[[ ]]` delimiters and the render context (name, module, prefix, slug, entrypoint, integrations, `Has "<block>"` func), copy shared tree, assemble go.sum from `go.sum.part` fragments (dedupe + sort), map skills from `templates/go/claude/skills/core` + `blocks/<id>` (folders are empty until T070 — an empty folder yields no files, not an error); duplicate relative path between base and an overlay → internal error
-- [ ] T036 [P] [US1] Create `internal/integration/filesystem/target_inspector.go` (exists / is file / is empty / writable) and `file_writer.go` (creates parents, records created files and dirs; modes `0644` files, `0755` dirs and `.specify/scripts/bash/*.sh`)
-- [ ] T037 [P] [US1] Create `internal/integration/module/module_path_checker.go` using `golang.org/x/mod/module.CheckPath`
+- [x] T035 [US1] Create `internal/integration/template/template_renderer.go`: walk `templates/go/base` + selected `templates/go/blocks/<id>`, render `.tmpl` with `[[ ]]` delimiters and the render context (name, module, prefix, slug, entrypoint, integrations, `Has "<block>"` func), copy shared tree, apply the combination lockfile from `templates/go/modules/<key>/` last (it overrides the base `go.mod`, R8), map skills from `templates/go/claude/skills/core` + `blocks/<id>` (folders are empty until T070 — an empty folder yields no files, not an error); duplicate relative path between base and an overlay → internal error
+- [x] T036 [P] [US1] Create `internal/integration/filesystem/target_inspector.go` (exists / is file / is empty / writable) and `file_writer.go` (creates parents, records created files and dirs; modes `0644` files, `0755` dirs and `.specify/scripts/bash/*.sh`)
+- [x] T037 [P] [US1] Create `internal/integration/module/module_path_checker.go` using `golang.org/x/mod/module.CheckPath`
 
 ### Integration·In block
 
-- [ ] T038 [P] [US1] Create `internal/integration/entrypoint/dto/generate_request_dto.go` (validator tags, `ToEntity`) and `generate_response_dto.go`
-- [ ] T039 [US1] Create `internal/integration/entrypoint/controller/generate_controller.go`
+- [x] T038 [P] [US1] Create `internal/integration/entrypoint/dto/generate_request_dto.go` (validator tags, `ToEntity`) and `generate_response_dto.go`
+- [x] T039 [US1] Create `internal/integration/entrypoint/controller/generate_controller.go`
 
 ### Infrastructure block
 
-- [ ] T040 [US1] Create `internal/infra/server/cli/new_command.go` (`new <language>`, flags of contracts/cli.md, `--with` comma-separated and repeatable) and wire its factories in `internal/infra/dependency/`
+- [x] T040 [US1] Create `internal/infra/server/cli/new_command.go` (`new <language>`, flags of contracts/cli.md, `--with` comma-separated and repeatable) and wire its factories in `internal/infra/dependency/`
 
 ### Templates block — Go core (paths inside templates follow the block of their inner path)
 
-- [ ] T041 [US1] Create `templates/go/base/` domain: `internal/domain/entity/item.go` (+ validation rules), unit test `test/unit/domain/item_test.go`
-- [ ] T042 [US1] Create `templates/go/base/` application: item use cases (create/get/list/update/delete), list-JWK use case, `internal/application/service/item_service.go.tmpl` calling only selected adapters in the order of design decision R10, adapter interfaces (store, jwk; cache/publisher/enricher interfaces live in their overlays)
-- [ ] T043 [US1] Create `templates/go/base/` integration·in: health + item controllers, error handler, item DTOs per contracts/generated-repo.md
-- [ ] T044 [US1] Create `templates/go/base/` integration·out: in-memory item store `internal/integration/persistence/memory/item_memory_store.go.tmpl` wrapped in a template condition on `postgres` being unselected, so it renders empty (and is dropped) when `postgres` is selected, JWK webservice under `internal/integration/webservice/jwk/`
-- [ ] T045 [US1] Create `templates/go/base/` infrastructure: Fiber router + authorization validator per `rest-router.md` implementing FR-012a exactly (RS256/ES256 only, 30 s skew, optional `JWT_ISSUER`/`JWT_AUDIENCE`, space-delimited `scope`, `items:read`/`items:write`, key cache 10 min with one refetch on unknown `kid`, 503 when no key set loads, Authorization header never logged, public liveness-only `/health`), `properties.go.tmpl`, DI factories `.tmpl`, `application.go`, `cmd/server/main.go`
-- [ ] T046 [US1] Create `templates/go/base/` packages: `pkg/errs`, `pkg/logger`, `pkg/timeutils`, `pkg/utils`, `pkg/http` + `test/unit/pkg/utils_test.go`
-- [ ] T047 [US1] Create `templates/go/base/` tests: godog runner, generic step catalog (HTTP request/response, JSON path, mock assertions), JWKS + API mock (`httptest`, RSA key generated per run, token-minting step with scopes), `features/health/health.feature`, `features/items/items_crud.feature.tmpl` (all CRUD + 404 + 400), `features/items/items_auth.feature` (401 missing / malformed / expired / not-yet-valid / `alg: none` / HS256-signed / wrong issuer or audience when configured; 403 wrong scope; unknown `kid` triggers one key refetch; key-set endpoint down → 503; health public); `items_crud.feature.tmpl` list is newest first
-- [ ] T048 [US1] Create `templates/go/base/` build files: `go.mod.tmpl` (`go 1.25`, core + per-block requires), `go.sum.part`, `Makefile.tmpl` (makefile.md pipeline + `setup`, `bdd`, `unit`, `run`, `compose-up/down` when any of postgres/redis/sqs, `migrate-up/down` when postgres), `.gitignore`, `.env.example.tmpl`, `docker-compose.yml.tmpl` rendering only when postgres/redis/sqs is selected (renderer drops a `.tmpl` whose output is empty)
-- [ ] T049 [US1] Create overlay `templates/go/blocks/postgres/`: GORM item persistence + model, migrations runner (golang-migrate `iofs`) invoked from the generated `internal/infra/application.go` startup through the DI factory `.tmpl`, `migrations/000001_create_items.{up,down}.sql`, `pkg/dbutils`, SQLite mock `test/integration/mock/database_mock.go`, `features/items/items_persistence.feature`, `go.sum.part`
-- [ ] T050 [US1] Create overlay `templates/go/blocks/redis/`: cache adapter + implementation (cache-aside, TTL 5m, invalidate on update/delete), `pkg/redis`, miniredis mock, `features/items/items_cache.feature` (hit, miss-then-fill, invalidate on update/delete, Redis down → request still served from the store), `go.sum.part`
-- [ ] T051 [US1] Create overlay `templates/go/blocks/sqs/`: publisher adapter + implementation, event type enum, `pkg/aws` (SQS only), SQS mock per `mock-sqs.md`, `features/items/items_events.feature` (created/updated/deleted payloads; publish failure → 500 with error code and the change still stored), `go.sum.part`
-- [ ] T052 [US1] Create overlay `templates/go/blocks/http-client/`: enricher adapter + webservice (`POST /v1/validate-item`, timeout, 502 mapping), `features/items/items_enrichment.feature` (success, non-2xx, timeout → nothing stored, no event), `go.sum.part`
-- [ ] T053 [US1] Run `make templates-gosum` to produce the `go.sum.part` fragments; run `make bdd TAG=@generate_success`, `@selection`, `@gate` → green
+- [x] T041 [US1] Create `templates/go/base/` domain: `internal/domain/entity/item.go` (+ validation rules), unit test `test/unit/domain/item_test.go`
+- [x] T042 [US1] Create `templates/go/base/` application: item use cases (create/get/list/update/delete), list-JWK use case, `internal/application/service/item_service.go.tmpl` calling only selected adapters in the order of design decision R10, adapter interfaces (store, jwk; cache/publisher/enricher interfaces live in their overlays)
+- [x] T043 [US1] Create `templates/go/base/` integration·in: health + item controllers, error handler, item DTOs per contracts/generated-repo.md
+- [x] T044 [US1] Create `templates/go/base/` integration·out: in-memory item store `internal/integration/persistence/memory/item_memory_store.go.tmpl` wrapped in a template condition on `postgres` being unselected, so it renders empty (and is dropped) when `postgres` is selected, JWK webservice under `internal/integration/webservice/jwk/`
+- [x] T045 [US1] Create `templates/go/base/` infrastructure: Fiber router + authorization validator per `rest-router.md` implementing FR-012a exactly (RS256/ES256 only, 30 s skew, optional `JWT_ISSUER`/`JWT_AUDIENCE`, space-delimited `scope`, `items:read`/`items:write`, key cache 10 min with one refetch on unknown `kid`, 503 when no key set loads, Authorization header never logged, public liveness-only `/health`), `properties.go.tmpl`, DI factories `.tmpl`, `application.go`, `cmd/server/main.go`
+- [x] T046 [US1] Create `templates/go/base/` packages: `pkg/errs`, `pkg/logger`, `pkg/timeutils`, `pkg/utils`, `pkg/http` + `test/unit/pkg/utils_test.go`
+- [x] T047 [US1] Create `templates/go/base/` tests: godog runner, generic step catalog (HTTP request/response, JSON path, mock assertions), JWKS + API mock (`httptest`, RSA key generated per run, token-minting step with scopes), `features/health/health.feature`, `features/items/items_crud.feature.tmpl` (all CRUD + 404 + 400), `features/items/items_auth.feature` (401 missing / malformed / expired / not-yet-valid / `alg: none` / HS256-signed / wrong issuer or audience when configured; 403 wrong scope; unknown `kid` triggers one key refetch; key-set endpoint down → 503; health public); `items_crud.feature.tmpl` list is newest first
+- [x] T048 [US1] Create `templates/go/base/` build files: `go.mod.tmpl` (direct requires per block, `toolchain go1.27.4`), `Makefile.tmpl` (makefile.md pipeline + `setup`, `bdd`, `unit`, `run`, `compose-up/down` when any of postgres/redis/sqs, `migrate-up/down` when postgres), `.gitignore`, `.env.example.tmpl`, `docker-compose.yml.tmpl` rendering only when postgres/redis/sqs is selected (renderer drops a `.tmpl` whose output is empty)
+- [x] T049 [US1] Create overlay `templates/go/blocks/postgres/`: GORM item persistence + model, migrations runner (golang-migrate `iofs`) invoked from the generated `internal/infra/application.go` startup through the DI factory `.tmpl`, `migrations/000001_create_items.{up,down}.sql`, pure-Go SQLite mock `test/integration/mock/db.go`, `features/items/items_persistence.feature`
+- [x] T050 [US1] Create overlay `templates/go/blocks/redis/`: cache inside item persistence per `persistence.md` Rule 8 (cache-aside, TTL 5m, invalidate on update/delete; conditionals in the persistence `.tmpl`s), `pkg/redis`, miniredis mock, `features/items/items_cache.feature` (hit, miss-then-fill, invalidate on update/delete, Redis down → request still served from the store)
+- [x] T051 [US1] Create overlay `templates/go/blocks/sqs/`: publisher adapter + implementation, event type enum, `pkg/aws` (SQS only), SQS mock per `mock-sqs.md`, `features/items/items_events.feature` (created/updated/deleted payloads; publish failure → 500 with error code and the change still stored)
+- [x] T052 [US1] Create overlay `templates/go/blocks/http-client/`: enricher adapter + webservice (`POST /v1/validate-item`, timeout, 502 mapping), `features/items/items_enrichment.feature` (success, non-2xx, timeout → nothing stored, no event)
+- [x] T053 [US1] Run `make templates-gomod` to produce the 16 lockfiles; run `make bdd TAG=@generate_success`, `@selection`, `@gate` → green
 
 **Checkpoint**: MVP — every gate example green.
 
@@ -159,12 +159,12 @@ Load each block's skills when entering it.
 
 ### Implementation (block order)
 
-- [ ] T061 [US2] Domain: `GenerationRequest.Validate` collects every field error into `details`; dry-run/force flags on the request (`internal/domain/entity/generation_request.go`)
-- [ ] T062 [US2] Application: dry-run branch (plan + inspect, no write, overwritten computed) and force semantics in `internal/application/service/generation_service.go`
-- [ ] T063 [US2] Integration·Out: rollback in `internal/integration/filesystem/file_writer.go` (remove created files, then created dirs deepest first; overwritten files listed in error details)
-- [ ] T064 [US2] Integration·In: `details` in `error_response_dto.go`; error codes table in `internal/integration/entrypoint/controller/error_handler.go` per `error-handler.md`
-- [ ] T065 [US2] Infrastructure: text-mode error line, text success lines + `Next steps:` block, JSON envelopes, no ANSI/colour, in `internal/infra/server/cli/presenter.go`; text catalog table
-- [ ] T066 [US2] Run `make bdd TAG=@agent` → green
+- [x] T061 [US2] Domain: `GenerationRequest.Validate` collects every field error into `details`; dry-run/force flags on the request (`internal/domain/entity/generation_request.go`)
+- [x] T062 [US2] Application: dry-run branch (plan + inspect, no write, overwritten computed) and force semantics in `internal/application/service/generation_service.go`
+- [x] T063 [US2] Integration·Out: rollback in `internal/integration/filesystem/file_writer.go` (remove created files, then created dirs deepest first; overwritten files listed in error details)
+- [x] T064 [US2] Integration·In: `details` in `error_response_dto.go`; error codes table in `internal/integration/entrypoint/controller/error_handler.go` per `error-handler.md`
+- [x] T065 [US2] Infrastructure: text-mode error line, text success lines + `Next steps:` block, JSON envelopes, no ANSI/colour, in `internal/infra/server/cli/presenter.go`; text catalog table
+- [x] T066 [US2] Run `make bdd TAG=@agent` → green
 
 ---
 
@@ -182,12 +182,12 @@ Load each block's skills when entering it.
 
 ### Templates block
 
-- [ ] T070 [US3] Move the shipped Go skills into `templates/go/claude/skills/core/` and `templates/go/claude/skills/blocks/<block>/` per design decision R3 (copy from `.claude/skills/`; `api` gets controllers, error-handler, rest-router, dtos, webservices, mock-api, pkg-http; `http-client` gets none)
-- [ ] T071 [P] [US3] Write new skill `templates/go/claude/skills/core/unit-testing.md` (scope: domain logic + `pkg/` helpers only; location `test/unit/<area>/`; table-driven `testing` style; no mocks of internal layers; relation to BDD) and amend `bdd-testing.md`'s "never create unit tests" rule to point to it (FR-032)
-- [ ] T072 [P] [US3] Create `templates/shared/.specify/` (scripts, templates, `init-options.json`, `integration.json`, `memory/constitution.md` filled for generated repos: architecture law, BDD-first, unit-test scope, no secrets) and `templates/shared/claude/skills/{speckit-*,github-issues.md}` with prefix/slug placeholders as `.tmpl`
-- [ ] T073 [US3] Create `templates/go/claude/commands/<command>.md.tmpl` for each of the five task-flow commands named in spec FR-024 from this repo's commands with `[[.Prefix]]`, `[[.RepoFlag]]`; `implement-task` Phase 9 replaced by "open the pull request and stop" with gate `make validate` + `make bdd` green
-- [ ] T074 [US3] Create `templates/go/claude/CLAUDE.md.tmpl` (sections per contracts/generated-repo.md; block table rows guarded by `Has`) and `templates/go/base/README.md.tmpl`
-- [ ] T075 [US3] Run `make bdd TAG=@workspace` → green
+- [x] T070 [US3] Move the shipped Go skills into `templates/go/claude/skills/core/` and `templates/go/claude/skills/blocks/<block>/` per design decision R3 (copy from `.claude/skills/`; `api` gets controllers, error-handler, rest-router, dtos, webservices, mock-api, pkg-http; `http-client` gets none)
+- [x] T071 [P] [US3] Write new skill `templates/go/claude/skills/core/unit-testing.md` (scope: domain logic + `pkg/` helpers only; location `test/unit/<area>/`; table-driven `testing` style; no mocks of internal layers; relation to BDD) and amend `bdd-testing.md`'s "never create unit tests" rule to point to it (FR-032)
+- [x] T072 [P] [US3] Create `templates/shared/.specify/` (scripts, templates, `init-options.json`, `integration.json`, `memory/constitution.md` filled for generated repos: architecture law, BDD-first, unit-test scope, no secrets) and `templates/shared/claude/skills/{speckit-*,github-issues.md}` with prefix/slug placeholders as `.tmpl`
+- [x] T073 [US3] Create `templates/go/claude/commands/<command>.md.tmpl` for each of the five task-flow commands named in spec FR-024 from this repo's commands with `[[.Prefix]]`, `[[.RepoFlag]]`; `implement-task` Phase 9 replaced by "open the pull request and stop" with gate `make validate` + `make bdd` green
+- [x] T074 [US3] Create `templates/go/claude/CLAUDE.md.tmpl` (sections per contracts/generated-repo.md; block table rows guarded by `Has`) and `templates/go/base/README.md.tmpl`
+- [x] T075 [US3] Run `make bdd TAG=@workspace` → green
 
 ---
 
@@ -206,18 +206,18 @@ Load each block's skills when entering it.
 ### Implementation
 
 - [x] T079 [US4] Drift comparison implemented as generic BDD steps (`I compare the files under … with the files of the same name|relative path under …`) in `test/integration/steps/then_compare_steps_test.go` — no production code needed
-- [ ] T080 [US4] Implement `make sync-skills` (copy shipped skills templates → `.claude/skills/`) and run it; (`@maintenance` already runs inside `make validate` via the full `bdd`, T002)
-- [ ] T081 [US4] Run `make bdd TAG=@maintenance` → green
+- [x] T080 [US4] Implement `make sync-skills` (copy shipped skills templates → `.claude/skills/`) and run it; (`@maintenance` already runs inside `make validate` via the full `bdd`, T002)
+- [x] T081 [US4] Run `make bdd TAG=@maintenance` → green
 
 ---
 
 ## Phase 7: Polish & Cross-Cutting
 
-- [ ] T082 [P] Update `CLAUDE.md`: remove _(planned)_ markers, layout matches the real tree, add `make bdd-fast` / `@gate` notes and the `templates/` block rule
-- [ ] T083 [P] Update `README.md` with install (`go install …/cmd/initializr@latest`), `catalog`, `new go` examples, exit codes link to `specs/INIT-001-go-generator-cli/contracts/cli.md`
+- [x] T082 [P] Update `CLAUDE.md`: remove _(planned)_ markers, layout matches the real tree, add `make bdd-fast` / `@gate` notes and the `templates/` block rule
+- [x] T083 [P] Update `README.md` with install (`go install …/cmd/initializr@latest`), `catalog`, `new go` examples, exit codes link to `specs/INIT-001-go-generator-cli/contracts/cli.md`
 - [ ] T084 Run `/refactor-diff` until CLEAN
 - [ ] T085 Run `make validate` (includes `@gate`, `@maintenance`) and `make gate-full` (all 16 combinations) → green; run quickstart.md sections 2–6 by hand and confirm the outputs shown there
-- [ ] T086 Verify SC-002: `time initializr new go … --with postgres,redis,sqs,http-client` < 2 s on the dev machine; record the timing in the PR description
+- [x] T086 (measured 0.51 s, all four integrations) Verify SC-002: `time initializr new go … --with postgres,redis,sqs,http-client` < 2 s on the dev machine; record the timing in the PR description
 
 ---
 

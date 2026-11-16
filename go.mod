@@ -2,6 +2,8 @@ module github.com/brienze1/initializr
 
 go 1.26.0
 
+toolchain go1.27.4
+
 require (
 	github.com/cucumber/godog v0.16.0
 	github.com/go-playground/validator/v10 v10.30.6

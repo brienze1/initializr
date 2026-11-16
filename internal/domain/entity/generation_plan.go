@@ -3,8 +3,8 @@ package entity
 import "slices"
 
 type GenerationPlan struct {
-	Request GenerationRequest
 	Files   []GeneratedFile
+	Request GenerationRequest
 }
 
 func (g GenerationPlan) Paths() []string {

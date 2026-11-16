@@ -1,0 +1,81 @@
+---
+description: "PR-diff scoped refactoring — refactors ONLY files changed in the current branch vs main, never touches untouched code"
+---
+
+Run a **PR-diff scoped** refactoring **yourself, in this session** — no sub-agents. Scope is **strictly limited** to
+files changed in the current branch vs `main` (committed diff) **AND** any files with local uncommitted changes
+(staged or unstaged). The two sets are unioned — every run recomputes both, so prior uncommitted refactor output
+naturally feeds the next pass.
+
+The block system, change discipline and review checklist this command relies on live in `CLAUDE.md`
+("Skills — work in blocks" and "How to change code"). Follow them.
+
+## Step 1 — Skills are loaded per block, not up front
+
+Do **not** load every skill at the start. Compute the scope (Step 2), group the files by block (`CLAUDE.md` → Blocks
+table), and load each block's skills when you enter that block (Steps 3–4). The baseline (`comments.md`,
+`naming-conventions.md`, plus `architecture.md` for this run since file placement is in question) applies to every
+Go block.
+
+## Step 2 — Compute the scope
+
+UNION of:
+
+- **Committed PR diff:** `git diff --name-only $(git merge-base HEAD main)...HEAD`
+- **Tracked local changes:** `git diff --name-only HEAD`
+- **Untracked files:** `git ls-files --others --exclude-standard`
+
+Keep `.go` files (and `test/integration/features/*.feature` when tests are in scope). Exclude `vendor/`, generated
+`*_mock.go`, `.claude/`, `.github/`, `specs/`.
+
+## Step 3 — Group by block
+
+Group the scope by block, in block order: Domain → Application → Integration·In → Integration·Out → Infrastructure →
+Packages → Tests → Build. Skip blocks with no files in scope.
+
+## Step 4 — For each block: load, scan, fix, test, then leave
+
+1. **Load** that block's skills (only the sub-skills its files need) plus the baseline. Re-read them even if you read
+   them earlier in the run — another block has been in context since.
+2. **Scan** every file of the block against **every rule** of those skills, and write the findings down before fixing:
+   ```
+   - <file>:<line> — <skill>: <rule> — current: <what is there> — expected: <what the skill requires>
+   ```
+   Every violation is a finding — "existing pattern", "it works", "too many files" never excuse one. Also apply the
+   `CLAUDE.md` review checklist (step-definition size, factory setters, …).
+3. **Fix** the block's findings in 1–3 file batches — the minimum change, but **all** its cascading changes. A
+   cascade that lands in another block's file is made now (load that file's skill just for that edit); a cascade
+   that lands **outside the diff scope** is not made — log it as skipped-out-of-scope. If a skill's rule and example
+   disagree, follow the rule and note it. Preserve behaviour.
+4. **Test**: `make sort-imports`, then the tests touching the block (`go test ./...`, `make bdd TAG=@<tag>` when
+   known). Red means the refactor broke something — fix the code, never weaken the test.
+5. **Self-review** the block against its skills and the review checklist; fix anything left, then move to the next
+   block.
+
+## Step 5 — Verify and loop
+
+Re-run Step 4 (load → scan) over the **whole** scope, block by block. Any violation left → fix it in that block. Repeat until a scan finds **zero**.
+Stuck on the same finding 3 times → try another approach; after 5 attempts log it and continue, then revisit it in
+the next verification pass.
+
+## Step 6 — Final gate and report
+
+1. `make validate` — must be green.
+2. Write `REFACTORING_REPORT.md` (git-ignored, never committed):
+   - scope (file list), findings fixed per layer with the skill/rule, findings skipped (out of scope / stuck) and why,
+   - skill inconsistencies noticed (rule vs example, contradictions between skills, missing rules) — these are
+     suggestions for improving `.claude/skills/`, not changes to make now,
+   - final verdict: **CLEAN** or **NOT CLEAN** (with what remains).
+
+## Rules
+
+- **Hard scope boundary** — files outside the diff list are off-limits.
+- **Fully autonomous** — no questions, no "shall I continue?", no pausing.
+- **Zero tolerance** — the skills define what is right; the existing code is wrong until it complies. Partial
+  compliance is non-compliance.
+- **NEVER commit, stage, stash, reset, checkout or push.** Read-only git only. All changes stay in the working tree
+  for the user (or `/implement-task`) to review.
+- Safe inside `/loop`: each run re-reads the diff; once a run returns **CLEAN**, further runs are no-ops — stop the
+  loop.
+
+$ARGUMENTS

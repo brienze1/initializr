@@ -10,25 +10,40 @@ queue/Kafka consumers, then Java, frontend, mobile, …) plug into the same core
 
 Repo: `github.com/brienze1/initializr`. The design source of truth is the Spec Kit spec in `specs/`.
 
-> Layout and commands below marked _(planned)_ are set by the first spec; update this file when they land.
-
-## Repository layout _(planned)_
+## Repository layout
 
 ```
 initializr/
 ├── cmd/initializr/          ← CLI entry point (main.go)
+├── assets.go                ← //go:embed all:templates
 ├── internal/                ← the CLI itself — Clean Architecture, see below
-│   ├── domain/
-│   ├── application/
-│   ├── integration/         ← entrypoint = CLI commands (and later MCP tools)
-│   └── infra/
-├── pkg/                     ← reusable Go helpers (pkg-*.md skills)
-├── templates/               ← embedded generator payloads (go:embed), one folder per project type
-├── test/integration/        ← Godog BDD suite for the CLI (features/, steps/, mock/)
+│   ├── domain/              ← catalog, blocks, generation request/plan/result
+│   ├── application/         ← list-catalog and generate-project services
+│   ├── integration/         ← controllers + DTOs (entrypoint), catalog/target persistence, renderer, validation
+│   └── infra/               ← cobra commands (router role), presenter, properties, dependency factories
+├── pkg/                     ← errs, logger
+├── templates/
+│   ├── shared/              ← language-neutral: Spec Kit files, speckit-* skills, github-issues
+│   └── go/                  ← catalog.json, base/, blocks/<block>/, claude/{skills,commands,root}, modules/<lock key>/
+├── scripts/                 ← templates-gomod.sh (lockfiles), sync-skills.sh, coverdir
+├── test/integration/        ← Godog BDD suite — runs the real binary as a subprocess
+├── test/unit/               ← domain + pkg unit tests
 ├── specs/<ID>-<slug>/       ← Spec Kit feature specs
 ├── .specify/                ← Spec Kit scripts/templates/constitution
-└── .claude/                 ← commands, skills
+└── .claude/                 ← commands, skills (Go skills are synced from templates/)
 ```
+
+### Working on templates
+
+- Every Go file in a template is `*.go.tmpl` (rendered with `[[ ]]` delimiters; `has "<block>"` tests the
+  selection). A `.tmpl` that renders empty is not written. Overlays in `blocks/` add files; they never replace base
+  files.
+- After changing anything that affects imports, run `make templates-gomod` to regenerate the 16 lockfiles in
+  `templates/go/modules/`.
+- The Go skills' source of truth is `templates/go/claude/skills/`; run `make sync-skills` after editing them — the
+  `@skill_drift` scenarios fail when `.claude/skills/` differs.
+- `make bdd-fast` skips the generated-repo gates; `make bdd` runs the 6-combination `@gate`; `make gate-full` runs the
+  other 10 combinations and must pass before merging.
 
 ## Go — Clean Architecture (strict)
 

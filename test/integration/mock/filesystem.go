@@ -8,10 +8,10 @@ import (
 )
 
 type Filesystem struct {
-	mu       sync.RWMutex
 	base     string
 	root     string
 	readOnly []string
+	mu       sync.RWMutex
 }
 
 var filesystemInstance *Filesystem
