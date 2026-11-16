@@ -100,4 +100,5 @@ bdd`, `make unit`, and `go mod tidy` must produce no diff.
   code; review checklist; commands/task flow with issue prefix and repo slug; conventions; build/test/validate.
 - Commands: same flow as initializr's, rendered with `<PREFIX>` and repo slug; `/implement-task` stops after opening
   the pull request (gate: local `make validate` + `make bdd` green).
-- Every skill/command referenced by `CLAUDE.md` exists in the repo (SC-005).
+- `CLAUDE.md` references skills by repository path (`.claude/skills/<file>.md`) and commands by their slash name
+  (`/implement-task`); every referenced skill and command exists in the repo (SC-005).

@@ -39,6 +39,11 @@ one JSON object on stdout; errors are one JSON object on stderr. In `text` mode 
 }
 ```
 
+`field` names the offending input: a flag name without dashes (`name`, `module`, `dir`, `entrypoint`, `with`,
+`output`) or `language` for the positional argument; target conflicts and target filesystem errors use `dir`.
+Running `initializr` with no command is `invalid_input` (exit 2) and prints the error plus a usage hint on stderr;
+`--help` / `-h` print help on stdout and exit 0.
+
 `details` lists every field error when more than one input is invalid (FR-006); `field`/`message` mirror the first.
 Error code numbering follows `pkg-errs.md` / `error-handler.md` (`INIT-XXYYYY`); the concrete table is defined in
 code under `internal/` per those skills and asserted by BDD by code.

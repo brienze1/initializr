@@ -24,8 +24,8 @@ Load each block's skills when entering it.
 
 ## Phase 1: Setup
 
-- [ ] T001 Create `go.mod` (`module github.com/brienze1/initializr`, `go 1.25`) with requires `github.com/spf13/cobra`, `golang.org/x/mod`, `github.com/cucumber/godog`, `github.com/google/uuid`
-- [ ] T002 Create `Makefile` per `.claude/skills/makefile.md` with targets `setup`, `sort-imports`, `fix-struct-alignment`, `vet`, `check-dead-code`, `dependency-check`, `tests`, `validate-coverage`, `validate` (steps 1–7 of makefile.md, then `bdd` excluding `@gate_full` — so `@gate` and `@maintenance` are part of it), `bdd` (all scenarios), `bdd-fast` (`~@gate && ~@gate_full`), `gate-full` (`@gate_full`, all 16 combinations), `unit` (`go test ./test/unit/...`), `build` (`CGO_ENABLED=0`, ldflags version/commit/date), `sync-skills`, `templates-gosum`
+- [ ] T001 Extend `go.mod` (created with godog by /create-tests) (`module github.com/brienze1/initializr`, `go 1.25`) with requires `github.com/spf13/cobra`, `golang.org/x/mod`, `github.com/cucumber/godog`, `github.com/google/uuid`
+- [ ] T002 Extend the `Makefile` (bdd, bdd-fast, gate-full exist from /create-tests) per `.claude/skills/makefile.md` with targets `setup`, `sort-imports`, `fix-struct-alignment`, `vet`, `check-dead-code`, `dependency-check`, `tests` (unit tests + BDD with `INITIALIZR_COVER_PKGS=./internal/...,./pkg/...` and `GOCOVERDIR`, merged with `go tool covdata` so subprocess runs count toward coverage), `validate-coverage`, `validate` (steps 1–7 of makefile.md, then `bdd` excluding `@gate_full` — so `@gate` and `@maintenance` are part of it), `bdd` (all scenarios), `bdd-fast` (`~@gate && ~@gate_full`), `gate-full` (`@gate_full`, all 16 combinations), `unit` (`go test ./test/unit/...`), `build` (`CGO_ENABLED=0`, ldflags version/commit/date), `sync-skills`, `templates-gosum`
 - [ ] T003 [P] Extend `.gitignore` with `/initializr`, `dist/`, `coverage*.out`, `test/integration/**/tmp/`
 - [ ] T004 [P] Create directory skeleton with `.gitkeep` where empty: `cmd/initializr/`, `internal/{domain,application,integration,infra}/`, `pkg/`, `templates/shared/`, `templates/go/{base,blocks,claude}/`, `test/integration/{features,steps,mock}/`, `test/unit/`
 
@@ -37,11 +37,11 @@ Load each block's skills when entering it.
 
 ### Tests block (harness)
 
-- [ ] T005 Create godog suite runner `test/integration/steps/suite_test.go` (TestFeatures, `--godog.tags` from `GODOG_TAGS`, Before hook resetting mocks per `testing-setup.md`)
-- [ ] T006 [P] Create `test/integration/mock/filesystem_mock.go`: per-scenario temp root, helper to pre-populate files, injectable "fail after N writes" switch consumed by the file writer through its DI setter (per `mock-generic.md`)
-- [ ] T007 [P] Create generic CLI steps in `test/integration/steps/when_cli_steps_test.go`: `I run initializr with args "..."` (in-process root command, captures stdout, stderr, exit code; `{{root}}` expands to the scenario temp root)
-- [ ] T008 [P] Create generic output steps in `test/integration/steps/then_output_steps_test.go`: exit code equals N; stdout/stderr JSON path equals/contains/has length; stdout/stderr contains text
-- [ ] T009 [P] Create generic file steps in `test/integration/steps/then_files_steps_test.go`: file/dir exists, is absent, contains text, does not contain text, count of files under path, no path under target matches a glob
+- [x] T005 Create godog suite runner `test/integration/steps/step_definitions_test.go` (TestFeatures, `-scenarios` tag flag, builds `./cmd/initializr` once — with `-cover -coverpkg=$INITIALIZR_COVER_PKGS` when set — Before hook resetting mock state per `testing-setup.md`)
+- [x] T006 [P] Create `test/integration/mock/filesystem.go`: per-scenario temp root, helpers to pre-populate files and make directories read-only (write failures are produced by the real filesystem, so production code has no fault-injection hook)
+- [x] T007 [P] Create generic command steps in `test/integration/steps/when_command_steps_test.go`: `I run initializr with args "..."` runs the built binary as a subprocess in the scenario root (real stdout, stderr, exit code); `I run "<command>" in "<dir>"`; `{{root}}` / `{{repo}}` expansion
+- [x] T008 [P] Create generic output steps in `test/integration/steps/then_output_steps_test.go` and `then_json_steps_test.go`: exit code; stdout/stderr contains/matches/empty; JSON field equals/exists; JSON array length/contains/items-where
+- [x] T009 [P] Create generic file steps in `test/integration/steps/then_files_steps_test.go`: file/dir exists, is absent, contains text, does not contain text, count of files under path, no path under target matches a glob
 
 ### Domain block
 
@@ -73,7 +73,7 @@ Load each block's skills when entering it.
 - [ ] T020 Create `internal/infra/properties/properties.go` (version/commit/date from ldflags, default `dev`)
 - [ ] T021 Create `internal/infra/server/cli/presenter.go` (text vs JSON rendering, success → stdout, error → stderr) and `exit_code.go` (class → 0/1/2/3/4)
 - [ ] T022 Create `internal/infra/server/cli/root_command.go` (`-o/--output`, `SilenceUsage`, `SilenceErrors`, unknown flag/command → `invalid_input`), `catalog_command.go`, `version_command.go`
-- [ ] T023 Create DI factories under `internal/infra/dependency/` per `dependency-injection.md` (setters only for the filesystem root/fault injection and `fs.FS`) and `internal/infra/application.go`; `cmd/initializr/main.go` calls `application.Run(os.Args, os.Stdout, os.Stderr)` and exits with its code
+- [ ] T023 Create DI factories under `internal/infra/dependency/` per `dependency-injection.md` (setter only for the template `fs.FS`; no test hooks) and `internal/infra/application.go`; `cmd/initializr/main.go` calls `application.Run(os.Args, os.Stdout, os.Stderr)` and exits with its code
 
 **Checkpoint**: `initializr version -o json` and `initializr catalog -o json` run; harness runs.
 
@@ -88,11 +88,11 @@ Load each block's skills when entering it.
 
 ### Tests (write first, prove red) ⚠️
 
-- [ ] T024 [P] [US1] Write `test/integration/features/generate/generate_success.feature` (`@generate_success`): generate with `api` only and with all integrations into an empty dir; exit 0; JSON `result.targetDir`, `integrations` sorted, `created` lists `go.mod`, `CLAUDE.md`, `cmd/server/main.go`; missing parent dirs are created; `--dir` defaults to `./<name>`; omitting `--entrypoint` yields `entrypoint: "api"`; generation succeeds with `GOPROXY=off` and proxies unset (offline, FR-031)
-- [ ] T025 [P] [US1] Write `test/integration/features/generate/generate_selection.feature` (`@selection`): Scenario Outline over `api`, each integration alone, all → assert presence of the block's paths from contracts/generated-repo.md and absence of every other block's paths (code, mock, feature, skill, compose service, env var, go.mod require); no `docker-compose.yml` when none of postgres/redis/sqs; `.github/workflows` never present; no file under target contains `BEGIN PRIVATE KEY` or a token-looking literal
-- [ ] T026 [P] [US1] Write `test/integration/features/gate/generated_repo_gate.feature` (`@gate`): Scenario Outline with two Examples tables — `@gate` (the 6 combinations of design decision R9) and `@gate_full` (the remaining 10 of the 16) → generate, then in the target run `make setup`, `make validate`, `make bdd`, `make unit`, and assert `go.mod`/`go.sum` unchanged by `go mod tidy`
-- [ ] T027 [US1] Add generic step `I run "<command>" in "<dir>"` with exit-code + output capture and `the file "<path>" is unchanged after running "<command>" in "<dir>"` in `test/integration/steps/gate_steps_test.go`
-- [ ] T028 [US1] Run `make bdd TAG=@generate_success`, `@selection`, `@gate`; confirm all red (undefined generate command), record output in the PR description
+- [x] T024 [P] [US1] Write `test/integration/features/generate/generate_success.feature` (`@generate_success`): generate with `api` only and with all integrations into an empty dir; exit 0; JSON `result.targetDir`, `integrations` sorted, `created` lists `go.mod`, `CLAUDE.md`, `cmd/server/main.go`; missing parent dirs are created; `--dir` defaults to `./<name>`; omitting `--entrypoint` yields `entrypoint: "api"`; generation succeeds with `GOPROXY=off` and proxies unset (offline, FR-031)
+- [x] T025 [P] [US1] Write `test/integration/features/generate/generate_selection.feature` (`@selection`): Scenario Outline over `api`, each integration alone, all → assert presence of the block's paths from contracts/generated-repo.md and absence of every other block's paths (code, mock, feature, skill, compose service, env var, go.mod require); no `docker-compose.yml` when none of postgres/redis/sqs; `.github/workflows` never present; no file under target contains `BEGIN PRIVATE KEY` or a token-looking literal
+- [x] T026 [P] [US1] Write `test/integration/features/gate/generated_repo_gate.feature` (`@gate`): Scenario Outline with two Examples tables — `@gate` (the 6 combinations of design decision R9) and `@gate_full` (the remaining 10 of the 16) → generate, then in the target run `make setup`, `make validate`, `make bdd`, `make unit`, and assert `go.mod`/`go.sum` unchanged by `go mod tidy`
+- [x] T027 [US1] Add generic step `I run "<command>" in "<dir>"` with exit-code + output capture and `the file "<path>" is unchanged after running "<command>" in "<dir>"` in `test/integration/steps/gate_steps_test.go`
+- [x] T028 [US1] Run `make bdd TAG=@generate_success`, `@selection`, `@gate`; confirm all red (undefined generate command), record output in the PR description
 
 ### Domain block
 
@@ -149,13 +149,13 @@ Load each block's skills when entering it.
 
 ### Tests (write first, prove red) ⚠️
 
-- [ ] T054 [P] [US2] Write `test/integration/features/catalog/catalog.feature` (`@agent @catalog`): text table lists `go` blocks; JSON has 10 blocks with id/kind/status/description/options; 5 available, 5 planned
-- [ ] T055 [P] [US2] Write `test/integration/features/generate/generate_dry_run.feature` (`@agent @dry_run`): text mode prints `Would create <N> files in <dir>` and no ANSI escapes; JSON `dryRun: true`, `created` equals the real run's list, target absent afterwards; with `--force` on a non-empty dir lists `overwritten` and changes nothing
-- [ ] T056 [P] [US2] Write `test/integration/features/generate/generate_errors.feature` (`@agent @errors`): Scenario Outline → planned block, unknown block, entrypoint given as integration, bad name, bad module, missing `--name` and `--module` together (both in `details`), unknown flag, non-empty target (exit 3), target containing only `.DS_Store` (exit 3), target is a file (exit 4); every case: exit code, `error.class`, `error.field`, nothing written; text mode prints `error [<code>]` on stderr; duplicate/uppercase `--with` values succeed and collapse
-- [ ] T057 [P] [US2] Write `test/integration/features/generate/generate_force.feature` (`@agent @force`): non-empty target with an unrelated file + a file at a generated path → exit 0, `overwritten` lists only the generated path, unrelated file untouched
-- [ ] T058 [P] [US2] Write `test/integration/features/generate/generate_rollback.feature` (`@agent @rollback`): fault injected after N writes → exit 4, every created file and dir removed, pre-existing files intact
-- [ ] T059 [P] [US2] Write `test/integration/features/generate/version.feature` (`@agent @version`): `version -o json` → `result.version` is `dev` in tests
-- [ ] T060 [US2] Run `make bdd TAG=@agent`; confirm the new scenarios are red for the behaviour not yet built (dry run, force, rollback, error details)
+- [x] T054 [P] [US2] Write `test/integration/features/catalog/catalog.feature` (`@agent @catalog`): text table lists `go` blocks; JSON has 10 blocks with id/kind/status/description/options; 5 available, 5 planned
+- [x] T055 [P] [US2] Write `test/integration/features/generate/generate_dry_run.feature` (`@agent @dry_run`): text mode prints `Would create <N> files in <dir>` and no ANSI escapes; JSON `dryRun: true`, `created` equals the real run's list, target absent afterwards; with `--force` on a non-empty dir lists `overwritten` and changes nothing
+- [x] T056 [P] [US2] Write `test/integration/features/generate/generate_errors.feature` (`@agent @errors`): Scenario Outline → planned block, unknown block, entrypoint given as integration, bad name, bad module, missing `--name` and `--module` together (both in `details`), unknown flag, non-empty target (exit 3), target containing only `.DS_Store` (exit 3), target is a file (exit 4); every case: exit code, `error.class`, `error.field`, nothing written; text mode prints `error [<code>]` on stderr; duplicate/uppercase `--with` values succeed and collapse
+- [x] T057 [P] [US2] Write `test/integration/features/generate/generate_force.feature` (`@agent @force`): non-empty target with an unrelated file + a file at a generated path → exit 0, `overwritten` lists only the generated path, unrelated file untouched
+- [x] T058 [P] [US2] Write `test/integration/features/generate/generate_rollback.feature` (`@agent @rollback`): a read-only `test/` directory inside a forced target makes a write fail → exit 4, every created file and dir removed, pre-existing files intact
+- [x] T059 [P] [US2] Write `test/integration/features/generate/version.feature` (`@agent @version`): `version -o json` → `result.version` is `dev` in tests
+- [x] T060 [US2] Run `make bdd TAG=@agent`; confirm the new scenarios are red for the behaviour not yet built (dry run, force, rollback, error details)
 
 ### Implementation (block order)
 
@@ -176,13 +176,13 @@ Load each block's skills when entering it.
 
 ### Tests (write first, prove red) ⚠️
 
-- [ ] T067 [US3] Write `test/integration/features/workspace/workspace_contents.feature` (`@workspace`): Scenario Outline over the matrix → core skills present; exactly the selected blocks' skills present; `speckit-*` skills, `.specify/templates`, `.specify/scripts/bash`, empty `specs/` present; 5 commands present; `CLAUDE.md` contains name, module, entrypoint, each selected integration and no unselected one; every `.claude/skills/*.md` / command referenced in `CLAUDE.md` exists (SC-005); `implement-task.md` contains "open the pull request" and no `gh pr merge`; commands use prefix `ORDERS` and `--repo acme/orders` for module `github.com/acme/orders`, and no `--repo` for module `example.com/orders`; `README.md` has sections Overview, Blocks, Configuration, Run, Test, Validate, Working with AI
-- [ ] T068 [US3] Add generic step `every reference matching "<regex>" in "<file>" exists under "<dir>"` in `test/integration/steps/then_files_steps_test.go`
-- [ ] T069 [US3] Run `make bdd TAG=@workspace` → red
+- [x] T067 [US3] Write `test/integration/features/workspace/workspace_contents.feature` (`@workspace`): Scenario Outline over the matrix → core skills present; exactly the selected blocks' skills present; `speckit-*` skills, `.specify/templates`, `.specify/scripts/bash`, empty `specs/` present; 5 commands present; `CLAUDE.md` contains name, module, entrypoint, each selected integration and no unselected one; every `.claude/skills/*.md` / command referenced in `CLAUDE.md` exists (SC-005); `implement-task.md` contains "open the pull request" and no `gh pr merge`; commands use prefix `ORDERS` and `--repo acme/orders` for module `github.com/acme/orders`, and no `--repo` for module `example.com/orders`; `README.md` has sections Overview, Blocks, Configuration, Run, Test, Validate, Working with AI
+- [x] T068 [US3] Add generic step `every reference matching "<regex>" in "<file>" exists under "<dir>"` in `test/integration/steps/then_files_steps_test.go`
+- [x] T069 [US3] Run `make bdd TAG=@workspace` → red
 
 ### Templates block
 
-- [ ] T070 [US3] Move the shipped Go skills into `templates/go/claude/skills/core/` and `templates/go/claude/skills/blocks/<block>/` per design decision R3 (copy from `.claude/skills/`; `api` gets controllers, error-handler, rest-router, dtos)
+- [ ] T070 [US3] Move the shipped Go skills into `templates/go/claude/skills/core/` and `templates/go/claude/skills/blocks/<block>/` per design decision R3 (copy from `.claude/skills/`; `api` gets controllers, error-handler, rest-router, dtos, webservices, mock-api, pkg-http; `http-client` gets none)
 - [ ] T071 [P] [US3] Write new skill `templates/go/claude/skills/core/unit-testing.md` (scope: domain logic + `pkg/` helpers only; location `test/unit/<area>/`; table-driven `testing` style; no mocks of internal layers; relation to BDD) and amend `bdd-testing.md`'s "never create unit tests" rule to point to it (FR-032)
 - [ ] T072 [P] [US3] Create `templates/shared/.specify/` (scripts, templates, `init-options.json`, `integration.json`, `memory/constitution.md` filled for generated repos: architecture law, BDD-first, unit-test scope, no secrets) and `templates/shared/claude/skills/{speckit-*,github-issues.md}` with prefix/slug placeholders as `.tmpl`
 - [ ] T073 [US3] Create `templates/go/claude/commands/<command>.md.tmpl` for each of the five task-flow commands named in spec FR-024 from this repo's commands with `[[.Prefix]]`, `[[.RepoFlag]]`; `implement-task` Phase 9 replaced by "open the pull request and stop" with gate `make validate` + `make bdd` green
@@ -199,13 +199,13 @@ Load each block's skills when entering it.
 
 ### Tests (write first, prove red) ⚠️
 
-- [ ] T076 [P] [US4] Write `test/integration/features/workspace/skill_drift.feature` (`@maintenance @skill_drift`): every file under `templates/go/claude/skills/**` and `templates/shared/claude/skills/**` (non-`.tmpl`) is byte-identical to `.claude/skills/<name>`; a scenario that copies the repo's skills to a temp dir, edits one, and runs the drift check against it → fails naming that file
-- [ ] T077 [P] [US4] Write `test/integration/features/generate/template_integrity.feature` (`@maintenance`): no relative path exists in both `templates/go/base` and any `templates/go/blocks/*`; every block in `catalog.json` with status `available` has an overlay folder and a skills folder
-- [ ] T078 [US4] Run `make bdd TAG=@maintenance` → red
+- [x] T076 [P] [US4] Write `test/integration/features/workspace/skill_drift.feature` (`@maintenance @skill_drift`): every file under `templates/go/claude/skills/**` and `templates/shared/claude/skills/**` (non-`.tmpl`) is byte-identical to `.claude/skills/<name>`; a scenario that copies the repo's skills to a temp dir, edits one, and runs the drift check against it → fails naming that file
+- [x] T077 [P] [US4] Write `test/integration/features/generate/template_integrity.feature` (`@maintenance`): no relative path exists in both `templates/go/base` and any `templates/go/blocks/*`; every block in `catalog.json` with status `available` has an overlay folder and a skills folder
+- [x] T078 [US4] Run `make bdd TAG=@maintenance` → red
 
 ### Implementation
 
-- [ ] T079 [US4] Implement the drift comparison as a reusable function in `internal/integration/template/skill_drift_checker.go` behind an application adapter, exposed to the BDD step `the skills in "<dir>" match the shipped skills` in `test/integration/steps/then_files_steps_test.go`
+- [x] T079 [US4] Drift comparison implemented as generic BDD steps (`I compare the files under … with the files of the same name|relative path under …`) in `test/integration/steps/then_compare_steps_test.go` — no production code needed
 - [ ] T080 [US4] Implement `make sync-skills` (copy shipped skills templates → `.claude/skills/`) and run it; (`@maintenance` already runs inside `make validate` via the full `bdd`, T002)
 - [ ] T081 [US4] Run `make bdd TAG=@maintenance` → green
 

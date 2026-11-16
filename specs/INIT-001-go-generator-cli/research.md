@@ -43,8 +43,9 @@ Background research (distribution, agent CLI design, MCP, prior art) lives in
     pkg-generic, pkg-errs, pkg-logger, mock-generic, `unit-testing.md` (new), …).
   - `templates/go/claude/skills/blocks/<block>/` — skills a block brings (`postgres`: `persistence.md`,
     `models.md`, `mock-database.md`, `pkg-dbutils.md`; `redis`: `pkg-redis.md`, `mock-redis.md`; `sqs`:
-    `publishers.md`, `mock-sqs.md`, `pkg-aws.md`; `http-client`: `webservices.md`, `mock-api.md`, `pkg-http.md`;
-    `api`: `controllers.md`, `error-handler.md`, `rest-router.md`, `dtos.md`).
+    `publishers.md`, `mock-sqs.md`, `pkg-aws.md`; `api`: `controllers.md`, `error-handler.md`, `rest-router.md`,
+    `dtos.md`, `webservices.md`, `mock-api.md`, `pkg-http.md` (the API always calls the JWKS endpoint through a
+    webservice tested against an HTTP mock); `http-client` brings no extra skill — it reuses the `api` ones).
   - `templates/shared/` — language-neutral: `.specify/` tree, `speckit-*` skills, `github-issues.md`.
   - `templates/go/claude/commands/*.md.tmpl` — task-flow commands rendered with repo slug and issue prefix; the
     generated `/implement-task` ends at an open PR (clarification Q4).
