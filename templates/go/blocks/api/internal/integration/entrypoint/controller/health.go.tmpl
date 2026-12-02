@@ -1,3 +1,30 @@
+[[- if .Databases -]]
+package controller
+
+import (
+	"context"
+
+	appAdapter "[[.Module]]/internal/application/adapter"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/dto"
+	"[[.Module]]/pkg/logger"
+)
+
+type health struct {
+	checkHealth appAdapter.CheckHealthService
+}
+
+func NewHealth(checkHealth appAdapter.CheckHealthService) adapter.HealthController {
+	return &health{checkHealth: checkHealth}
+}
+
+func (h *health) Check(ctx context.Context) dto.Health {
+	logger.Debug(ctx, "Started")
+	response := dto.NewHealth(h.checkHealth.Check(ctx))
+	logger.Debug(ctx, "Finished", response)
+	return response
+}
+[[ else -]]
 package controller
 
 import (
@@ -22,3 +49,4 @@ func (h *health) Check(ctx context.Context) dto.Health {
 	logger.Debug(ctx, "Finished", response)
 	return response
 }
+[[ end -]]

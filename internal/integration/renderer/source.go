@@ -24,6 +24,12 @@ func sourcesFor(context renderContext, language string) []source {
 			source{directory: root + "/claude/skills/options/" + name + "/" + value, destination: ".claude/skills"},
 		)
 	}
+	if len(context.Databases) > 0 {
+		sources = append(sources,
+			source{directory: root + "/blocks/sql", destination: ""},
+			source{directory: root + "/claude/skills/blocks/sql", destination: ".claude/skills"},
+		)
+	}
 	for _, integration := range context.Integrations {
 		sources = append(sources,
 			source{directory: root + "/blocks/" + integration, destination: ""},

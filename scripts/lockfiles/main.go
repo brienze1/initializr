@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,10 +20,11 @@ type catalog struct {
 }
 
 type block struct {
-	Id      string   `json:"id"`
-	Kind    string   `json:"kind"`
-	Status  string   `json:"status"`
-	Options []option `json:"options"`
+	Id        string   `json:"id"`
+	Kind      string   `json:"kind"`
+	Status    string   `json:"status"`
+	Options   []option `json:"options"`
+	Instances bool     `json:"instances"`
 }
 
 type option struct {
@@ -33,7 +35,14 @@ type option struct {
 type atom struct {
 	key          string
 	args         []string
-	integrations []string
+	integrations []integrationAtom
+}
+
+type integrationAtom struct {
+	suffix    string
+	block     string
+	options   [][2]string
+	instances bool
 }
 
 type correction struct {
@@ -166,22 +175,20 @@ func combinations(atoms []atom) []atom {
 		if len(base.integrations) > 0 {
 			continue
 		}
-		subsets := [][]string{{}}
+		candidates := []integrationAtom{}
 		for _, candidate := range atoms {
-			if len(candidate.integrations) != 1 || !strings.HasPrefix(candidate.key, base.key+"+") {
-				continue
+			if len(candidate.integrations) == 1 && strings.HasPrefix(candidate.key, base.key+"+") {
+				candidates = append(candidates, candidate.integrations[0])
 			}
+		}
+		subsets := [][]integrationAtom{{}}
+		for _, candidate := range candidates {
 			for _, subset := range slices.Clone(subsets) {
-				subsets = append(subsets, append(slices.Clone(subset), candidate.integrations[0]))
+				subsets = append(subsets, append(slices.Clone(subset), candidate))
 			}
 		}
 		for _, subset := range subsets[1:] {
-			slices.Sort(subset)
-			combined = append(combined, atom{
-				key:          base.key + "+" + strings.Join(subset, "+"),
-				args:         append(slices.Clone(base.args), "--with", strings.Join(subset, ",")),
-				integrations: subset,
-			})
+			combined = append(combined, withIntegrations(base, subset))
 		}
 	}
 	return combined
@@ -192,39 +199,85 @@ func catalogAtoms(path string) []atom {
 	check(err)
 	var language catalog
 	check(json.Unmarshal(content, &language))
-	integrations := []string{}
+	integrations := []integrationAtom{}
 	for _, block := range language.Blocks {
 		if block.Status == "available" && block.Kind == "integration" {
-			integrations = append(integrations, block.Id)
+			for _, assignment := range optionAssignments(block) {
+				integrations = append(integrations, integrationAtom{suffix: assignment.key, block: block.Id, options: assignment.options, instances: block.Instances})
+			}
 		}
 	}
-	slices.Sort(integrations)
+	slices.SortFunc(integrations, func(a, b integrationAtom) int { return strings.Compare(a.suffix, b.suffix) })
 	atoms := []atom{}
 	for _, entrypoint := range language.Blocks {
 		if entrypoint.Status != "available" || entrypoint.Kind != "entrypoint" {
 			continue
 		}
-		for _, base := range optionAssignments(entrypoint) {
+		for _, assignment := range optionAssignments(entrypoint) {
+			base := atom{key: assignment.key, args: append([]string{"--entrypoint", entrypoint.Id}, optionArgs(assignment.options)...)}
 			atoms = append(atoms, base)
 			for _, integration := range integrations {
-				atoms = append(atoms, atom{key: base.key + "+" + integration, args: append(slices.Clone(base.args), "--with", integration), integrations: []string{integration}})
+				combined := withIntegrations(base, []integrationAtom{integration})
+				atoms = append(atoms, combined)
 			}
 		}
 	}
 	return atoms
 }
 
-func optionAssignments(entrypoint block) []atom {
-	options := slices.Clone(entrypoint.Options)
-	slices.SortFunc(options, func(a, b option) int { return strings.Compare(a.Name, b.Name) })
-	assignments := []atom{{key: entrypoint.Id, args: []string{"--entrypoint", entrypoint.Id}}}
+func withIntegrations(base atom, integrations []integrationAtom) atom {
+	suffixes := []string{}
+	selections := []string{}
+	perInstance := map[string][]string{}
+	args := slices.Clone(base.args)
+	for index, integration := range integrations {
+		suffixes = append(suffixes, integration.suffix)
+		if !integration.instances {
+			selections = append(selections, integration.block)
+			args = append(args, optionArgs(integration.options)...)
+			continue
+		}
+		name := fmt.Sprintf("db%d", index+1)
+		selections = append(selections, integration.block+":"+name)
+		for _, option := range integration.options {
+			perInstance[option[0]] = append(perInstance[option[0]], name+"="+option[1])
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(perInstance)) {
+		args = append(args, "--"+name, strings.Join(perInstance[name], ","))
+	}
+	slices.Sort(suffixes)
+	return atom{
+		key:          base.key + "+" + strings.Join(suffixes, "+"),
+		args:         append(args, "--with", strings.Join(selections, ",")),
+		integrations: integrations,
+	}
+}
+
+func optionArgs(options [][2]string) []string {
+	args := []string{}
 	for _, option := range options {
-		next := []atom{}
-		for _, assignment := range assignments {
+		args = append(args, "--"+option[0], option[1])
+	}
+	return args
+}
+
+type assignment struct {
+	key     string
+	options [][2]string
+}
+
+func optionAssignments(block block) []assignment {
+	options := slices.Clone(block.Options)
+	slices.SortFunc(options, func(a, b option) int { return strings.Compare(a.Name, b.Name) })
+	assignments := []assignment{{key: block.Id}}
+	for _, option := range options {
+		next := []assignment{}
+		for _, current := range assignments {
 			for _, value := range option.Values {
-				next = append(next, atom{
-					key:  assignment.key + "." + option.Name + "-" + value,
-					args: append(slices.Clone(assignment.args), "--"+option.Name, value),
+				next = append(next, assignment{
+					key:     current.key + "." + option.Name + "-" + value,
+					options: append(slices.Clone(current.options), [2]string{option.Name, value}),
 				})
 			}
 		}

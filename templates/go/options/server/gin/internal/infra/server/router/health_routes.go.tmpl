@@ -1,3 +1,15 @@
+[[- if .Databases -]]
+package router
+
+import "github.com/gin-gonic/gin"
+
+func (r *router) registerHealthRoutes(public *gin.RouterGroup) {
+	public.GET("/health", func(c *gin.Context) {
+		response := r.healthController.Check(c.Request.Context())
+		c.JSON(response.StatusCode(), response)
+	})
+}
+[[ else -]]
 package router
 
 import (
@@ -11,3 +23,4 @@ func (r *router) registerHealthRoutes(public *gin.RouterGroup) {
 		c.JSON(http.StatusOK, r.healthController.Check(c.Request.Context()))
 	})
 }
+[[ end -]]

@@ -10,6 +10,7 @@ type BlockOption struct {
 	Description string
 	Default     string
 	Values      []string
+	PerInstance bool
 }
 
 func (b BlockOption) Allows(value string) bool {

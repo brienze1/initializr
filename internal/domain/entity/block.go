@@ -13,6 +13,7 @@ type Block struct {
 	Status      enums.BlockStatus
 	Options     []BlockOption
 	Skills      []string
+	Instances   bool
 }
 
 func (b Block) IsAvailable() bool {

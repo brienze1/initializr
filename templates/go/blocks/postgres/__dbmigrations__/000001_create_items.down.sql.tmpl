@@ -1,0 +1,3 @@
+[[- if and .Db.Owned .Db.Primary (eq .Db.Kind "postgres") -]]
+DROP TABLE IF EXISTS items;
+[[ end -]]

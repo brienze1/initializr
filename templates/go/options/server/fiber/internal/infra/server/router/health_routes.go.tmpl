@@ -1,3 +1,15 @@
+[[- if .Databases -]]
+package router
+
+import "github.com/gofiber/fiber/v2"
+
+func (r *router) registerHealthRoutes(public fiber.Router) {
+	public.Get("/health", func(c *fiber.Ctx) error {
+		response := r.healthController.Check(c.UserContext())
+		return c.Status(response.StatusCode()).JSON(response)
+	})
+}
+[[ else -]]
 package router
 
 import "github.com/gofiber/fiber/v2"
@@ -7,3 +19,4 @@ func (r *router) registerHealthRoutes(public fiber.Router) {
 		return c.Status(fiber.StatusOK).JSON(r.healthController.Check(c.UserContext()))
 	})
 }
+[[ end -]]

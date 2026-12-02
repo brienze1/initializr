@@ -1,0 +1,34 @@
+package steps
+
+import (
+	"fmt"
+
+	"github.com/cucumber/godog"
+)
+
+func registerThenDbSteps(ctx *godog.ScenarioContext, test *testUtils) {
+	ctx.Step(`^the db should contain (\d+) objects in the "([^"]*)" table$`, test.theDbShouldContainObjectsInTheTable)
+	ctx.Step(`^the db should contain the "([^"]*)" with the id "([^"]*)" column "([^"]*)" equal to "([^"]*)"$`, test.theDbShouldContainTheWithTheIdColumnEqualTo)
+}
+
+func (t *testUtils) theDbShouldContainObjectsInTheTable(count int, table string) error {
+	var actual int64
+	if err := t.db.DbConn.Table(table).Count(&actual).Error; err != nil {
+		return err
+	}
+	if int(actual) != count {
+		return fmt.Errorf("table %q has %d rows, expected %d", table, actual, count)
+	}
+	return nil
+}
+
+func (t *testUtils) theDbShouldContainTheWithTheIdColumnEqualTo(table, id, column, expected string) error {
+	var values []string
+	if err := t.db.DbConn.Table(table).Where("id = ?", t.expand(id)).Pluck(column, &values).Error; err != nil {
+		return err
+	}
+	if len(values) != 1 || values[0] != t.expand(expected) {
+		return fmt.Errorf("table %q id %q column %q is %v, expected %q", table, t.expand(id), column, values, t.expand(expected))
+	}
+	return nil
+}

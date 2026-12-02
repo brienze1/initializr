@@ -2,7 +2,10 @@ package properties
 
 import (
 	"os"
-[[- if or (eq (option "auth") "jwt") (has "http-client")]]
+[[- if .Databases]]
+	"strconv"
+[[- end]]
+[[- if or (eq (option "auth") "jwt") (has "http-client") .Databases]]
 	"time"
 [[- end]]
 )
@@ -13,8 +16,8 @@ type properties struct {
 [[- if eq (option "auth") "jwt"]]
 	Auth        *auth
 [[- end]]
-[[- if has "postgres"]]
-	Database    *database
+[[- range .Databases]]
+	[[printf "%-11s" (print .Title "Db")]] *DbConnection
 [[- end]]
 [[- if has "redis"]]
 	Redis       *redis
@@ -45,10 +48,20 @@ type auth struct {
 	KeysTtl  time.Duration
 }
 [[- end]]
-[[- if has "postgres"]]
+[[- if .Databases]]
 
-type database struct {
-	Url string
+type DbConnection struct {
+	Host                 string
+	Port                 string
+	User                 string
+	Password             string
+	Name                 string
+	Params               string
+	ServiceName          string
+	ConnMaxLifetime      time.Duration
+	MaxOpenConns         int
+	MaxIdleConns         int
+	ConnectionAttributes bool
 }
 [[- end]]
 [[- if has "redis"]]
@@ -91,10 +104,8 @@ func Properties() *properties {
 			KeysTtl:  parseDuration(os.Getenv("JWKS_CACHE_TTL"), 10*time.Minute),
 		},
 [[- end]]
-[[- if has "postgres"]]
-		Database: &database{
-			Url: getEnv("DATABASE_URL", "postgres://app:app@localhost:5432/[[.Name]]?sslmode=disable"),
-		},
+[[- range .Databases]]
+		[[.Title]]Db: dbConnection("[[.Env]]", [[if eq .Kind "mysql"]]"3306", ""[[else]]"5432", "sslmode=disable"[[end]]),
 [[- end]]
 [[- if has "redis"]]
 		Redis: &redis{
@@ -123,7 +134,33 @@ func getEnv(name, fallback string) string {
 	}
 	return fallback
 }
-[[- if or (eq (option "auth") "jwt") (has "http-client")]]
+[[- if .Databases]]
+
+func dbConnection(prefix, defaultPort, defaultParams string) *DbConnection {
+	return &DbConnection{
+		Host:                 getEnv(prefix+"_HOST", "localhost"),
+		Port:                 getEnv(prefix+"_PORT", defaultPort),
+		User:                 getEnv(prefix+"_USER", "app"),
+		Password:             getEnv(prefix+"_PASSWORD", "app"),
+		Name:                 getEnv(prefix+"_NAME", "[[.Name]]"),
+		Params:               getEnv(prefix+"_PARAMS", defaultParams),
+		ServiceName:          getEnv("SERVICE_NAME", "[[.Name]]"),
+		ConnMaxLifetime:      parseDuration(os.Getenv(prefix+"_CONN_MAX_LIFETIME"), 30*time.Minute),
+		MaxOpenConns:         parseInt(os.Getenv(prefix+"_MAX_OPEN_CONNS"), 10),
+		MaxIdleConns:         parseInt(os.Getenv(prefix+"_MAX_IDLE_CONNS"), 5),
+		ConnectionAttributes: os.Getenv(prefix+"_CONNECTION_ATTRIBUTES") != "false",
+	}
+}
+
+func parseInt(value string, fallback int) int {
+	parsed, err := strconv.Atoi(value)
+	if err != nil {
+		return fallback
+	}
+	return parsed
+}
+[[- end]]
+[[- if or (eq (option "auth") "jwt") (has "http-client") .Databases]]
 
 func parseDuration(value string, fallback time.Duration) time.Duration {
 	parsed, err := time.ParseDuration(value)

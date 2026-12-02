@@ -13,8 +13,8 @@ Feature: List the catalog of languages and blocks
     And the stdout JSON field "command" should be "catalog"
     And the stdout JSON array "result.languages" should have 1 items
     And the stdout JSON field "result.languages.0.id" should be "go"
-    And the stdout JSON array "result.languages.0.blocks" should have 10 items
-    And the stdout JSON array "result.languages.0.blocks" should have 5 items where "status" is "available"
+    And the stdout JSON array "result.languages.0.blocks" should have 11 items
+    And the stdout JSON array "result.languages.0.blocks" should have 6 items where "status" is "available"
     And the stdout JSON array "result.languages.0.blocks" should have 5 items where "status" is "planned"
     And the stderr should be empty
 
@@ -29,6 +29,7 @@ Feature: List the catalog of languages and blocks
       | id             | kind        | status    |
       | api            | entrypoint  | available |
       | postgres       | integration | available |
+      | mysql          | integration | available |
       | redis          | integration | available |
       | sqs            | integration | available |
       | http-client    | integration | available |
@@ -43,7 +44,7 @@ Feature: List the catalog of languages and blocks
     When I run initializr with args "catalog -o json"
     Then the exit code should be 0
     And the stdout JSON field "result.languages.0.blocks.0.description" should exist
-    And the stdout JSON array "result.languages.0.blocks.1.options" should have 0 items
+    And the stdout JSON array "result.languages.0.blocks.3.options" should have 0 items
 
   @catalog_server_option
   Scenario: The api block offers the server option
@@ -63,6 +64,20 @@ Feature: List the catalog of languages and blocks
     And the stdout JSON field "result.languages.0.blocks.0.options.0.name" should be "auth"
     And the stdout JSON field "result.languages.0.blocks.0.options.0.default" should be "jwt"
     And the stdout JSON array "result.languages.0.blocks.0.options.0.values" should contain "none"
+
+  @catalog_db_schema_option
+  Scenario Outline: The <block> block offers the per-instance db-schema option
+    When I run initializr with args "catalog -o json"
+    Then the exit code should be 0
+    And the stdout JSON array "result.languages.0.blocks" should contain an item where "id" is "<block>" and "options.0.name" is "db-schema"
+    And the stdout JSON array "result.languages.0.blocks" should contain an item where "id" is "<block>" and "options.0.default" is "external"
+    And the stdout JSON array "result.languages.0.blocks" should contain an item where "id" is "<block>" and "options.0.perInstance" is "true"
+    And the stdout JSON array "result.languages.0.blocks" should contain an item where "id" is "<block>" and "instances" is "true"
+
+    Examples:
+      | block    |
+      | postgres |
+      | mysql    |
 
   @catalog_server_option_text
   Scenario: The text catalog shows the server option with its values

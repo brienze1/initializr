@@ -9,15 +9,21 @@ import (
 )
 
 type renderContext struct {
-	Options      map[string]string
-	Name         string
-	Module       string
-	Prefix       string
-	PrefixLower  string
-	RepoSlug     string
-	RepoFlag     string
-	Entrypoint   string
-	Integrations []string
+	Options         map[string]string
+	instanceOptions map[string]bool
+	instanceAtoms   []string
+	Databases       []databaseContext
+	PrimaryDb       databaseContext
+	OwnedDatabases  []databaseContext
+	Db              databaseContext
+	Name            string
+	Module          string
+	Prefix          string
+	PrefixLower     string
+	RepoSlug        string
+	RepoFlag        string
+	Entrypoint      string
+	Integrations    []string
 }
 
 func newRenderContext(request entity.GenerationRequest) renderContext {
@@ -26,17 +32,64 @@ func newRenderContext(request entity.GenerationRequest) renderContext {
 	if hasSlug {
 		repoFlag = "--repo " + slug + " "
 	}
-	return renderContext{
-		Name:         request.Name.Value,
-		Module:       request.Module.Value,
-		Prefix:       request.Name.IssuePrefix(),
-		PrefixLower:  strings.ToLower(request.Name.IssuePrefix()),
-		RepoSlug:     slug,
-		RepoFlag:     repoFlag,
-		Entrypoint:   request.Entrypoint,
-		Integrations: slices.Clone(request.Integrations),
-		Options:      maps.Clone(request.Options),
+	context := renderContext{
+		Name:            request.Name.Value,
+		Module:          request.Module.Value,
+		Prefix:          request.Name.IssuePrefix(),
+		PrefixLower:     strings.ToLower(request.Name.IssuePrefix()),
+		RepoSlug:        slug,
+		RepoFlag:        repoFlag,
+		Entrypoint:      request.Entrypoint,
+		Integrations:    blockIds(request.Integrations),
+		Options:         maps.Clone(request.Options),
+		instanceOptions: instanceOptionNames(request.Instances),
+		instanceAtoms:   instanceAtoms(request.Instances),
+		Databases:       newDatabaseContexts(request.Instances),
 	}
+	if len(context.Databases) > 0 {
+		context.PrimaryDb = context.Databases[0]
+	}
+	for _, database := range context.Databases {
+		if database.Owned {
+			context.OwnedDatabases = append(context.OwnedDatabases, database)
+		}
+	}
+	return context
+}
+
+func blockIds(integrations []string) []string {
+	ids := []string{}
+	for _, integration := range integrations {
+		if id := entity.ParseBlockInstance(integration).Block; !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+func instanceOptionNames(instances []entity.BlockInstance) map[string]bool {
+	names := map[string]bool{}
+	for _, instance := range instances {
+		for name := range instance.Options {
+			names[name] = true
+		}
+	}
+	return names
+}
+
+func instanceAtoms(instances []entity.BlockInstance) []string {
+	atoms := []string{}
+	for _, instance := range instances {
+		atom := instance.Block
+		names := slices.Sorted(maps.Keys(instance.Options))
+		for _, name := range names {
+			atom += "." + name + "-" + instance.Options[name]
+		}
+		if !slices.Contains(atoms, atom) {
+			atoms = append(atoms, atom)
+		}
+	}
+	return atoms
 }
 
 func (r renderContext) has(ids ...string) bool {
@@ -55,24 +108,42 @@ func (r renderContext) option(name string) string {
 func (r renderContext) optionNames() []string {
 	names := make([]string, 0, len(r.Options))
 	for name := range r.Options {
-		names = append(names, name)
+		if !r.instanceOptions[name] {
+			names = append(names, name)
+		}
 	}
 	slices.Sort(names)
 	return names
 }
 
 func (r renderContext) lockKey() string {
-	return strings.Join(append([]string{r.lockAtoms()[0]}, r.Integrations...), "+")
+	return strings.Join(append([]string{r.lockBase()}, r.lockSuffixes()...), "+")
 }
 
 func (r renderContext) lockAtoms() []string {
+	base := r.lockBase()
+	atoms := []string{base}
+	for _, suffix := range r.lockSuffixes() {
+		atoms = append(atoms, base+"+"+suffix)
+	}
+	return atoms
+}
+
+func (r renderContext) lockBase() string {
 	base := r.Entrypoint
 	for _, name := range r.optionNames() {
 		base += "." + name + "-" + r.Options[name]
 	}
-	atoms := []string{base}
+	return base
+}
+
+func (r renderContext) lockSuffixes() []string {
+	suffixes := slices.Clone(r.instanceAtoms)
 	for _, integration := range r.Integrations {
-		atoms = append(atoms, base+"+"+integration)
+		if !slices.ContainsFunc(r.Databases, func(database databaseContext) bool { return database.Kind == integration }) {
+			suffixes = append(suffixes, integration)
+		}
 	}
-	return atoms
+	slices.Sort(suffixes)
+	return suffixes
 }

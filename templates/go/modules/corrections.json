@@ -1,10 +1,150 @@
 {
-  "api.auth-jwt.server-fiber+http-client+postgres+redis": {
+  "api.auth-jwt.server-fiber+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+redis": {
     "dropRequire": [
       "github.com/stretchr/testify"
     ]
   },
-  "api.auth-jwt.server-fiber+http-client+postgres+redis+sqs": {
+  "api.auth-jwt.server-fiber+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+http-client+mysql.db-schema-external+mysql.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+http-client+mysql.db-schema-external+mysql.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+http-client+mysql.db-schema-external+postgres.db-schema-external+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+http-client+mysql.db-schema-external+postgres.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+http-client+mysql.db-schema-external+postgres.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+http-client+mysql.db-schema-external+postgres.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+http-client+mysql.db-schema-external+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+http-client+mysql.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+http-client+mysql.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+http-client+mysql.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+http-client+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+http-client+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+http-client+mysql.db-schema-owned+postgres.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+http-client+mysql.db-schema-owned+postgres.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+http-client+mysql.db-schema-owned+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+http-client+mysql.db-schema-owned+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+http-client+mysql.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+http-client+mysql.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+http-client+postgres.db-schema-external+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+http-client+postgres.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+http-client+postgres.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+http-client+postgres.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+http-client+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+http-client+postgres.db-schema-owned+redis+sqs": {
     "dropRequire": [
       "github.com/stretchr/testify"
     ]
@@ -19,12 +159,152 @@
       "github.com/stretchr/testify"
     ]
   },
-  "api.auth-jwt.server-fiber+postgres+redis": {
+  "api.auth-jwt.server-fiber+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+redis": {
     "dropRequire": [
       "github.com/stretchr/testify"
     ]
   },
-  "api.auth-jwt.server-fiber+postgres+redis+sqs": {
+  "api.auth-jwt.server-fiber+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+mysql.db-schema-external+mysql.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+mysql.db-schema-external+mysql.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+mysql.db-schema-external+postgres.db-schema-external+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+mysql.db-schema-external+postgres.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+mysql.db-schema-external+postgres.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+mysql.db-schema-external+postgres.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+mysql.db-schema-external+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+mysql.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+mysql.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+mysql.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+mysql.db-schema-owned+postgres.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+mysql.db-schema-owned+postgres.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+mysql.db-schema-owned+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+mysql.db-schema-owned+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+mysql.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+mysql.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+postgres.db-schema-external+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+postgres.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+postgres.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+postgres.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-fiber+postgres.db-schema-owned+redis+sqs": {
     "dropRequire": [
       "github.com/stretchr/testify"
     ]
@@ -39,24 +319,296 @@
       "github.com/stretchr/testify"
     ]
   },
-  "api.auth-jwt.server-gin+http-client+postgres": {
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-external+mysql.db-schema-owned": {
     "dropRequire": [
       "github.com/davecgh/go-spew"
     ]
   },
-  "api.auth-jwt.server-gin+http-client+postgres+redis": {
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+redis": {
     "dropRequire": [
       "github.com/davecgh/go-spew",
       "github.com/stretchr/testify"
     ]
   },
-  "api.auth-jwt.server-gin+http-client+postgres+redis+sqs": {
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+redis+sqs": {
     "dropRequire": [
       "github.com/davecgh/go-spew",
       "github.com/stretchr/testify"
     ]
   },
-  "api.auth-jwt.server-gin+http-client+postgres+sqs": {
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-external+mysql.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-external+mysql.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-external+mysql.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-external+postgres.db-schema-external+postgres.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-external+postgres.db-schema-external+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-external+postgres.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-external+postgres.db-schema-external+postgres.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-external+postgres.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-external+postgres.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-external+postgres.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-external+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-external+postgres.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-owned+postgres.db-schema-external": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-owned+postgres.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-owned+postgres.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-owned+postgres.db-schema-external+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-owned+postgres.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-owned+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-owned+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-owned+postgres.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+mysql.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+postgres.db-schema-external+postgres.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+postgres.db-schema-external+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+postgres.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+postgres.db-schema-external+postgres.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+postgres.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+postgres.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+postgres.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+http-client+postgres.db-schema-owned+sqs": {
     "dropRequire": [
       "github.com/davecgh/go-spew"
     ]
@@ -71,24 +623,296 @@
       "github.com/stretchr/testify"
     ]
   },
-  "api.auth-jwt.server-gin+postgres": {
+  "api.auth-jwt.server-gin+mysql.db-schema-external+mysql.db-schema-owned": {
     "dropRequire": [
       "github.com/davecgh/go-spew"
     ]
   },
-  "api.auth-jwt.server-gin+postgres+redis": {
+  "api.auth-jwt.server-gin+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+redis": {
     "dropRequire": [
       "github.com/davecgh/go-spew",
       "github.com/stretchr/testify"
     ]
   },
-  "api.auth-jwt.server-gin+postgres+redis+sqs": {
+  "api.auth-jwt.server-gin+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+redis+sqs": {
     "dropRequire": [
       "github.com/davecgh/go-spew",
       "github.com/stretchr/testify"
     ]
   },
-  "api.auth-jwt.server-gin+postgres+sqs": {
+  "api.auth-jwt.server-gin+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-external+mysql.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-external+mysql.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-external+mysql.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-external+postgres.db-schema-external+postgres.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-external+postgres.db-schema-external+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-external+postgres.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-external+postgres.db-schema-external+postgres.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-external+postgres.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-external+postgres.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-external+postgres.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-external+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-external+postgres.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-owned+postgres.db-schema-external": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-owned+postgres.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-owned+postgres.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-owned+postgres.db-schema-external+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-owned+postgres.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-owned+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-owned+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-owned+postgres.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+mysql.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+postgres.db-schema-external+postgres.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+postgres.db-schema-external+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+postgres.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+postgres.db-schema-external+postgres.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+postgres.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+postgres.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+postgres.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-jwt.server-gin+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-jwt.server-gin+postgres.db-schema-owned+sqs": {
     "dropRequire": [
       "github.com/davecgh/go-spew"
     ]
@@ -103,12 +927,152 @@
       "github.com/stretchr/testify"
     ]
   },
-  "api.auth-none.server-fiber+http-client+postgres+redis": {
+  "api.auth-none.server-fiber+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+redis": {
     "dropRequire": [
       "github.com/stretchr/testify"
     ]
   },
-  "api.auth-none.server-fiber+http-client+postgres+redis+sqs": {
+  "api.auth-none.server-fiber+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+http-client+mysql.db-schema-external+mysql.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+http-client+mysql.db-schema-external+mysql.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+http-client+mysql.db-schema-external+postgres.db-schema-external+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+http-client+mysql.db-schema-external+postgres.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+http-client+mysql.db-schema-external+postgres.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+http-client+mysql.db-schema-external+postgres.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+http-client+mysql.db-schema-external+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+http-client+mysql.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+http-client+mysql.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+http-client+mysql.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+http-client+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+http-client+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+http-client+mysql.db-schema-owned+postgres.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+http-client+mysql.db-schema-owned+postgres.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+http-client+mysql.db-schema-owned+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+http-client+mysql.db-schema-owned+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+http-client+mysql.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+http-client+mysql.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+http-client+postgres.db-schema-external+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+http-client+postgres.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+http-client+postgres.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+http-client+postgres.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+http-client+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+http-client+postgres.db-schema-owned+redis+sqs": {
     "dropRequire": [
       "github.com/stretchr/testify"
     ]
@@ -123,12 +1087,152 @@
       "github.com/stretchr/testify"
     ]
   },
-  "api.auth-none.server-fiber+postgres+redis": {
+  "api.auth-none.server-fiber+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+redis": {
     "dropRequire": [
       "github.com/stretchr/testify"
     ]
   },
-  "api.auth-none.server-fiber+postgres+redis+sqs": {
+  "api.auth-none.server-fiber+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+mysql.db-schema-external+mysql.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+mysql.db-schema-external+mysql.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+mysql.db-schema-external+postgres.db-schema-external+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+mysql.db-schema-external+postgres.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+mysql.db-schema-external+postgres.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+mysql.db-schema-external+postgres.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+mysql.db-schema-external+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+mysql.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+mysql.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+mysql.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+mysql.db-schema-owned+postgres.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+mysql.db-schema-owned+postgres.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+mysql.db-schema-owned+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+mysql.db-schema-owned+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+mysql.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+mysql.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+postgres.db-schema-external+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+postgres.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+postgres.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+postgres.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-fiber+postgres.db-schema-owned+redis+sqs": {
     "dropRequire": [
       "github.com/stretchr/testify"
     ]
@@ -143,24 +1247,296 @@
       "github.com/stretchr/testify"
     ]
   },
-  "api.auth-none.server-gin+http-client+postgres": {
+  "api.auth-none.server-gin+http-client+mysql.db-schema-external+mysql.db-schema-owned": {
     "dropRequire": [
       "github.com/davecgh/go-spew"
     ]
   },
-  "api.auth-none.server-gin+http-client+postgres+redis": {
+  "api.auth-none.server-gin+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+redis": {
     "dropRequire": [
       "github.com/davecgh/go-spew",
       "github.com/stretchr/testify"
     ]
   },
-  "api.auth-none.server-gin+http-client+postgres+redis+sqs": {
+  "api.auth-none.server-gin+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+redis+sqs": {
     "dropRequire": [
       "github.com/davecgh/go-spew",
       "github.com/stretchr/testify"
     ]
   },
-  "api.auth-none.server-gin+http-client+postgres+sqs": {
+  "api.auth-none.server-gin+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-external+mysql.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-external+mysql.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-external+mysql.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-external+postgres.db-schema-external+postgres.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-external+postgres.db-schema-external+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-external+postgres.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-external+postgres.db-schema-external+postgres.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-external+postgres.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-external+postgres.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-external+postgres.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-external+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-external+postgres.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-owned+postgres.db-schema-external": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-owned+postgres.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-owned+postgres.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-owned+postgres.db-schema-external+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-owned+postgres.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-owned+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-owned+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-owned+postgres.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+mysql.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+postgres.db-schema-external+postgres.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+postgres.db-schema-external+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+postgres.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+postgres.db-schema-external+postgres.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+postgres.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+postgres.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+postgres.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+http-client+postgres.db-schema-owned+sqs": {
     "dropRequire": [
       "github.com/davecgh/go-spew"
     ]
@@ -175,24 +1551,296 @@
       "github.com/stretchr/testify"
     ]
   },
-  "api.auth-none.server-gin+postgres": {
+  "api.auth-none.server-gin+mysql.db-schema-external+mysql.db-schema-owned": {
     "dropRequire": [
       "github.com/davecgh/go-spew"
     ]
   },
-  "api.auth-none.server-gin+postgres+redis": {
+  "api.auth-none.server-gin+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+redis": {
     "dropRequire": [
       "github.com/davecgh/go-spew",
       "github.com/stretchr/testify"
     ]
   },
-  "api.auth-none.server-gin+postgres+redis+sqs": {
+  "api.auth-none.server-gin+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+redis+sqs": {
     "dropRequire": [
       "github.com/davecgh/go-spew",
       "github.com/stretchr/testify"
     ]
   },
-  "api.auth-none.server-gin+postgres+sqs": {
+  "api.auth-none.server-gin+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-external+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-external+mysql.db-schema-owned+postgres.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-external+mysql.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-external+mysql.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-external+mysql.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-external+postgres.db-schema-external+postgres.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-external+postgres.db-schema-external+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-external+postgres.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-external+postgres.db-schema-external+postgres.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-external+postgres.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-external+postgres.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-external+postgres.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-external+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-external+postgres.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-owned+postgres.db-schema-external": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-owned+postgres.db-schema-external+postgres.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-owned+postgres.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-owned+postgres.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-owned+postgres.db-schema-external+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-owned+postgres.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-owned+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-owned+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-owned+postgres.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+mysql.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+postgres.db-schema-external+postgres.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+postgres.db-schema-external+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+postgres.db-schema-external+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+postgres.db-schema-external+postgres.db-schema-owned+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+postgres.db-schema-external+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+postgres.db-schema-external+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+postgres.db-schema-owned": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.auth-none.server-gin+postgres.db-schema-owned+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+postgres.db-schema-owned+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.auth-none.server-gin+postgres.db-schema-owned+sqs": {
     "dropRequire": [
       "github.com/davecgh/go-spew"
     ]

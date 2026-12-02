@@ -7,8 +7,9 @@ type BlockOption struct {
 	Description string   `json:"description"`
 	Default     string   `json:"default"`
 	Values      []string `json:"values"`
+	PerInstance bool     `json:"perInstance"`
 }
 
 func (b BlockOption) ToEntity() entity.BlockOption {
-	return entity.BlockOption{Name: b.Name, Description: b.Description, Default: b.Default, Values: append([]string{}, b.Values...)}
+	return entity.BlockOption{Name: b.Name, Description: b.Description, Default: b.Default, Values: append([]string{}, b.Values...), PerInstance: b.PerInstance}
 }

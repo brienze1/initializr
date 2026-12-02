@@ -12,7 +12,9 @@ Feature: Template trees stay consistent with the catalog
     Examples:
       | block       |
       | api         |
+      | sql         |
       | postgres    |
+      | mysql       |
       | redis       |
       | sqs         |
       | http-client |
@@ -27,7 +29,8 @@ Feature: Template trees stay consistent with the catalog
       | api      | controllers.md   |
       | api      | webservices.md   |
       | api      | mock-api.md      |
-      | postgres | models.md        |
+      | sql      | models.md        |
+      | sql      | mock-database.md |
       | redis    | mock-redis.md    |
       | sqs      | publishers.md    |
 
@@ -35,9 +38,10 @@ Feature: Template trees stay consistent with the catalog
   Scenario: Every available block in the catalog has an overlay folder
     When I run initializr with args "catalog -o json"
     Then the exit code should be 0
-    And the stdout JSON array "result.languages.0.blocks" should have 5 items where "status" is "available"
+    And the stdout JSON array "result.languages.0.blocks" should have 6 items where "status" is "available"
     And the directory "{{repo}}/templates/go/blocks/api" should exist
     And the directory "{{repo}}/templates/go/blocks/postgres" should exist
+    And the directory "{{repo}}/templates/go/blocks/mysql" should exist
     And the directory "{{repo}}/templates/go/blocks/redis" should exist
     And the directory "{{repo}}/templates/go/blocks/sqs" should exist
     And the directory "{{repo}}/templates/go/blocks/http-client" should exist
@@ -62,22 +66,34 @@ Feature: Template trees stay consistent with the catalog
     Examples:
       | atom |
       | api.auth-jwt.server-fiber |
-      | api.auth-jwt.server-fiber+postgres |
+      | api.auth-jwt.server-fiber+http-client |
+      | api.auth-jwt.server-fiber+mysql.db-schema-external |
+      | api.auth-jwt.server-fiber+mysql.db-schema-owned |
+      | api.auth-jwt.server-fiber+postgres.db-schema-external |
+      | api.auth-jwt.server-fiber+postgres.db-schema-owned |
       | api.auth-jwt.server-fiber+redis |
       | api.auth-jwt.server-fiber+sqs |
-      | api.auth-jwt.server-fiber+http-client |
       | api.auth-jwt.server-gin |
-      | api.auth-jwt.server-gin+postgres |
+      | api.auth-jwt.server-gin+http-client |
+      | api.auth-jwt.server-gin+mysql.db-schema-external |
+      | api.auth-jwt.server-gin+mysql.db-schema-owned |
+      | api.auth-jwt.server-gin+postgres.db-schema-external |
+      | api.auth-jwt.server-gin+postgres.db-schema-owned |
       | api.auth-jwt.server-gin+redis |
       | api.auth-jwt.server-gin+sqs |
-      | api.auth-jwt.server-gin+http-client |
       | api.auth-none.server-fiber |
-      | api.auth-none.server-fiber+postgres |
+      | api.auth-none.server-fiber+http-client |
+      | api.auth-none.server-fiber+mysql.db-schema-external |
+      | api.auth-none.server-fiber+mysql.db-schema-owned |
+      | api.auth-none.server-fiber+postgres.db-schema-external |
+      | api.auth-none.server-fiber+postgres.db-schema-owned |
       | api.auth-none.server-fiber+redis |
       | api.auth-none.server-fiber+sqs |
-      | api.auth-none.server-fiber+http-client |
       | api.auth-none.server-gin |
-      | api.auth-none.server-gin+postgres |
+      | api.auth-none.server-gin+http-client |
+      | api.auth-none.server-gin+mysql.db-schema-external |
+      | api.auth-none.server-gin+mysql.db-schema-owned |
+      | api.auth-none.server-gin+postgres.db-schema-external |
+      | api.auth-none.server-gin+postgres.db-schema-owned |
       | api.auth-none.server-gin+redis |
       | api.auth-none.server-gin+sqs |
-      | api.auth-none.server-gin+http-client |

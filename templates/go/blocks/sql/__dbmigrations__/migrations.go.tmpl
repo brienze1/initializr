@@ -1,0 +1,8 @@
+[[- if .Db.Owned -]]
+package [[.Db.MigrationsPackage]]
+
+import "embed"
+
+//go:embed *.sql
+var Files embed.FS
+[[- end]]

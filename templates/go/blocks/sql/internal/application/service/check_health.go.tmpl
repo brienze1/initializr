@@ -1,0 +1,25 @@
+package service
+
+import (
+	"context"
+
+	"[[.Module]]/internal/application/adapter"
+	"[[.Module]]/internal/application/usecase"
+	"[[.Module]]/internal/domain/entity"
+	"[[.Module]]/pkg/logger"
+)
+
+type checkHealth struct {
+	pingDatabases usecase.PingDatabases
+}
+
+func NewCheckHealthService(pingDatabases usecase.PingDatabases) adapter.CheckHealthService {
+	return &checkHealth{pingDatabases: pingDatabases}
+}
+
+func (c *checkHealth) Check(ctx context.Context) entity.Health {
+	logger.Debug(ctx, "Started")
+	health := entity.Health{Databases: c.pingDatabases.Ping(ctx)}
+	logger.Debug(ctx, "Finished", health)
+	return health
+}

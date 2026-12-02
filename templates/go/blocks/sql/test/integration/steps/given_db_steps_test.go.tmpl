@@ -1,0 +1,21 @@
+package steps
+
+import (
+	"encoding/json"
+	"reflect"
+
+	"github.com/cucumber/godog"
+)
+
+func registerGivenDbSteps(ctx *godog.ScenarioContext, test *testUtils) {
+	ctx.Step(`^the "([^"]*)" table contains$`, test.theTableContains)
+}
+
+func (t *testUtils) theTableContains(table string, rows *godog.DocString) error {
+	model := t.db.GetModel(table)
+	records := reflect.New(reflect.SliceOf(reflect.TypeOf(model).Elem())).Interface()
+	if err := json.Unmarshal([]byte(t.expand(rows.Content)), records); err != nil {
+		return err
+	}
+	return t.db.DbConn.Create(records).Error
+}

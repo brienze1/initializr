@@ -15,8 +15,8 @@ The `item` resource is an example: study it, then replace it with your own domai
 | Block | What it adds |
 |---|---|
 | `api` | REST API ([[if eq (option "server") "gin"]]Gin[[else]]Fiber[[end]]) — three route groups: `GET /health` (public), `/v1/items` (authenticated[[if eq (option "auth") "jwt"]]: JWT bearer token, scopes `items:read` / `items:write`[[else]]: attach your middleware in `GetAuthorizationValidator`[[end]]) and `GET /internal/v1/items/{id}` (internal: API key header) |
-[[- if has "postgres"]]
-| `postgres` | items stored in Postgres through GORM; schema managed by versioned SQL migrations in `migrations/` |
+[[- range .Databases]]
+| `[[.Kind]]:[[.Name]]` | [[if .Primary]]items stored in [[if eq .Kind "mysql"]]MySQL[[else]]Postgres[[end]] through GORM[[else]][[if eq .Kind "mysql"]]MySQL[[else]]Postgres[[end]] connection `Get[[.Title]]Db()` (no tables yet)[[end]]; schema [[if .Owned]]owned: versioned SQL migrations in `[[.MigrationsDir]]/`, applied on startup[[else]]external: owned by another system, no migrations here[[end]] |
 [[- end]]
 [[- if has "redis"]]
 | `redis` | item reads cached in Redis for 5 minutes; updates and deletes evict the cache; cache failures never fail a request |
@@ -27,7 +27,7 @@ The `item` resource is an example: study it, then replace it with your own domai
 [[- if has "http-client"]]
 | `http-client` | new items are validated by an outbound HTTP API (`POST $OUTBOUND_API_URL/v1/validate-item`) before they are stored |
 [[- end]]
-[[- if not (has "postgres")]]
+[[- if not .Databases]]
 
 Without a database block, items live in an in-process store and are lost when the service stops.
 [[- end]]
@@ -52,8 +52,12 @@ All configuration comes from environment variables; `.env.example` lists them wi
 | `JWT_ISSUER` / `JWT_AUDIENCE` | empty | when set, tokens must carry this `iss` / `aud` |
 | `JWKS_CACHE_TTL` | `10m` | how long fetched keys are cached |
 [[- end]]
-[[- if has "postgres"]]
-| `DATABASE_URL` | `postgres://app:app@localhost:5432/[[.Name]]?sslmode=disable` | Postgres connection (local default only) |
+[[- range .Databases]]
+| `[[.Env]]_HOST` / `_PORT` / `_USER` / `_PASSWORD` / `_NAME` | `localhost` / `[[if eq .Kind "mysql"]]3306[[else]]5432[[end]]` / `app` / `app` / `[[$.Name]]` | the `[[.Name]]` [[.Kind]] connection (local defaults only) |
+| `[[.Env]]_PARAMS` / `_MAX_OPEN_CONNS` / `_MAX_IDLE_CONNS` / `_CONN_MAX_LIFETIME` | `[[if eq .Kind "postgres"]]sslmode=disable[[end]]` / `10` / `5` / `30m` | extra DSN parameters and pool settings |
+[[- if eq .Kind "mysql"]]
+| `[[.Env]]_CONNECTION_ATTRIBUTES` | `true` | send the service name and host as MySQL connection attributes (`false` turns it off) |
+[[- end]]
 [[- end]]
 [[- if has "redis"]]
 | `REDIS_ADDR` | `localhost:6379` | Redis address |
@@ -80,7 +84,7 @@ Never commit real credentials; `.env` is git-ignored.
 
 ```bash
 make setup
-[[- if has "postgres" "redis" "sqs"]]
+[[- if has "postgres" "mysql" "redis" "sqs"]]
 make compose-up      # starts the local dependencies in containers
 [[- end]]
 make run             # serves on http://localhost:8080
