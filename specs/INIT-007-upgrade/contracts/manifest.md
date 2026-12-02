@@ -23,8 +23,9 @@ Written by `initializr new` and rewritten by `initializr upgrade` at the reposit
 }
 ```
 
-- Encoding: UTF-8 JSON, 2-space indent, keys of `options` and `managed` sorted, trailing newline. Byte-stable for
-  the same input.
+- Encoding: UTF-8 JSON, 2-space indent, top-level keys in a fixed order (the order of the encoder's model, which may
+  differ from the example above), keys of `options` and `managed` sorted, trailing newline. Byte-stable for the same
+  input. Readers must not depend on key order.
 - `integrations` is `[]` when empty, never `null`. Ids are recorded verbatim (`mysql:orders`-style instance ids
   round-trip unchanged).
 - `managed` keys are repository-relative slash paths. Values are lowercase sha256 hex of the managed content (the

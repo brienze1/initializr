@@ -84,7 +84,7 @@ unit tests in `test/unit/domain/` for the pure rules (checksums, CLAUDE.md block
 - `usecase/read_manifest.go`: `ReadManifest{ Read(ctx, dir string) (entity.Manifest, error) }`.
 - `usecase/encode_manifest.go`: `EncodeManifest{ Encode(ctx, manifest entity.Manifest) (entity.GeneratedFile, error) }`.
 - `usecase/read_version.go`: `ReadVersion{ Version(ctx) string }`.
-- `usecase/read_project.go`: `ReadProject{ Read(ctx, dir string, paths []string) (entity.ProjectSnapshot, error) }`.
+- `usecase/read_project.go`: `ReadProject{ ReadFiles(ctx, dir string, paths []string) (entity.ProjectSnapshot, error) }`.
 - `usecase/remove_files.go`: `RemoveFiles{ Remove(ctx, target entity.TargetState, paths []string) error }`.
 - `usecase/validate_upgrade.go`: `ValidateUpgrade{ Validate(ctx, plan entity.UpgradePlan) error }`.
 - `adapter/upgrade_project.go`: `UpgradeProjectService{ Upgrade(ctx, request entity.UpgradeRequest) (entity.UpgradeResult, error) }`.
@@ -114,8 +114,8 @@ unit tests in `test/unit/domain/` for the pure rules (checksums, CLAUDE.md block
   `dir`. Encode marshal failure → `InternalServerError` `INIT-21500`.
 - `persistence/version.go`: `NewVersionPersistence()` implements `ReadVersion` from
   `properties.Properties().Build.Version` (inline, allowed by architecture.md for integration).
-- `persistence/target.go`: add `Read(ctx, dir, paths)` (absent paths are skipped; I/O error → `StorageError`
-  `INIT-22507`) and `Remove(ctx, target, paths)` (error → `StorageError` `INIT-23507` with the path). `Write` is
+- `persistence/target.go`: add `ReadFiles(ctx, dir, paths)` (absent paths are skipped; unresolvable dir →
+  `StorageError` `INIT-24507`; I/O error → `StorageError` `INIT-22507`) and `Remove(ctx, target, paths)` (error → `StorageError` `INIT-23507` with the path). `Write` is
   reused as is.
 - `validation/upgrade_validator.go`: `NewUpgradeValidator()` implements `ValidateUpgrade`: `plan.HasConflicts()` →
   `ConflictError` `INIT-21409` "managed files were modified locally; use --force to overwrite them", details

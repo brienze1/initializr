@@ -67,6 +67,7 @@ initializr new go --name orders --module github.com/acme/orders \
   --git                                  # git repo on main with one initial commit
 GH_TOKEN=… initializr new go --name orders --module github.com/acme/orders \
   --github acme/orders --visibility private   # create the GitHub repo and push main
+initializr upgrade --dir orders          # refresh a generated repo's tooling to this version
 initializr version
 ```
 
@@ -82,6 +83,23 @@ the files were written, the target is restored and a repository created by the r
 The generated repository builds and passes its own `make validate` and BDD suite immediately — run `make setup`
 first to install the tools.
 
+### Keeping a generated repository's tooling current
+
+Every generated repository records what generated it in `.initializr.json` (commit it): the initializr version, the
+selection (`language`, `entrypoint`, `integrations`, resolved `options`) and a sha256 of each managed file.
+`initializr upgrade [--dir <repo>] [--dry-run] [--force]` re-renders the **managed tooling** for that selection with
+the installed initializr:
+
+- managed: `.claude/skills/`, `.claude/commands/`, `.specify/` (except `.specify/memory/`, which is project-owned)
+  and the block of `CLAUDE.md` between `<!-- initializr:begin -->` and `<!-- initializr:end -->`. Put project
+  rules after the end marker; they are kept.
+- never touched: application code, tests, `go.mod`/`go.sum`, `specs/`, everything else.
+- It reports `created`, `updated`, `removed` and `skipped` files. A managed file edited since initializr wrote it is
+  a conflict (exit 3, listed under `modified`) unless `--force`, which makes initializr's version win. A `CLAUDE.md`
+  without the markers is skipped, even with `--force`.
+
+The contract is in `specs/INIT-007-upgrade/contracts/`.
+
 ## Use from an AI agent (MCP)
 
 `initializr mcp` serves the same commands as an [MCP](https://modelcontextprotocol.io) server over stdio. Register it
@@ -95,6 +113,7 @@ claude mcp add initializr -- initializr mcp
 |---|---|---|
 | `catalog` | `initializr catalog -o json` | none |
 | `new` | `initializr new` | `language`, `name`, `module`, `dir`, `entrypoint`, `with` (list), `options` (block options by name, e.g. `{"server": "gin", "auth": "none"}`), `dryRun`, `force` |
+| `upgrade` | `initializr upgrade` | `dir`, `dryRun`, `force` |
 
 Each result carries the CLI's JSON envelope (`schemaVersion`, `command`, `result`) as structured content and as
 JSON text. A failed call is a tool error whose envelope holds the CLI error contract (`code`, `class`, `message`,

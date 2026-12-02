@@ -67,7 +67,7 @@ Every item below was settled from the code on `origin/main` (d36cf13) or by the 
 
 ## R8 — Error codes
 
-- **Decision**: New codes `INIT-21400`, `INIT-22400`, `INIT-23400`, `INIT-21409`, `INIT-21500`, `INIT-21507`, `INIT-22507`,
+- **Decision**: New codes `INIT-21400`, `INIT-22400`, `INIT-23400`, `INIT-21409`, `INIT-21500`, `INIT-21507`, `INIT-22507`, `INIT-24507`,
   `INIT-23507`.
 - **Rationale**: Existing codes run up to `INIT-15500`. Parallel tasks are adding codes in the teens, so starting at
   21 avoids collisions on rebase. Codes are unique at their origin (`error-handler.md`).

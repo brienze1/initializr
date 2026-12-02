@@ -64,6 +64,7 @@ Upgraded /abs/path/orders from 0.3.0 to 0.4.0: 1 created, 3 updated, 1 removed, 
 | `INIT-21409` | target_conflict / 3 | `modified` | locally modified managed files without `--force`; `details` has one `{field: "modified", message: <path>}` per path, sorted |
 | `INIT-21507` | filesystem / 4 | `dir` | the manifest exists but cannot be read |
 | `INIT-22507` | filesystem / 4 | `dir` | a managed file cannot be read |
+| `INIT-24507` | filesystem / 4 | `dir` | `--dir` cannot be resolved to an absolute path |
 | `INIT-03507` | filesystem / 4 | `dir` | a write failed (rolled back, as for `new`) |
 | `INIT-23507` | filesystem / 4 | `dir` | removing a retired file failed (message names the path) |
 | `INIT-21500` | internal / 1 | — | the manifest could not be encoded |
