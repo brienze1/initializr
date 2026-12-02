@@ -233,8 +233,8 @@ INIT-011 (database blocks), the MCP server (#15) and the remote-repo work touch 
 `templates/go/**` and the golden. This plan does not modify `generation_request.go` (the manifest builds a request
 via its exported fields), adds new files rather than editing shared ones where possible, and rebases onto
 `origin/main` before the PR. On conflict: `templates/go/modules/**` → take main and rerun `make templates-gomod`;
-golden → regenerate. If #15 has merged by then, an `upgrade` MCP tool wired to `GetUpgradeController()` is added;
-otherwise it is a PR follow-up.
+golden → regenerate. #15 (PR #24) merged before implementation started, so an `upgrade` MCP tool wired to
+`GetUpgradeController()` is added (`internal/infra/server/mcp/upgrade_tool.go`, `features/mcp/mcp_upgrade.feature`).
 
 ## Complexity Tracking
 

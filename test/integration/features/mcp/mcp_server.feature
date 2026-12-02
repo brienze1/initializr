@@ -20,7 +20,7 @@ Feature: Serve initializr to AI agents over MCP stdio
   Scenario: The tools mirror the CLI commands
     Given I start the MCP server
     When I list the MCP tools
-    Then the response JSON array "result.tools" should have 2 items
+    Then the response JSON array "result.tools" should have 3 items
     And the response JSON field "result.tools.0.name" should be "catalog"
     And the response JSON field "result.tools.0.description" should exist
     And the response JSON field "result.tools.0.annotations.readOnlyHint" should be "true"
@@ -30,6 +30,11 @@ Feature: Serve initializr to AI agents over MCP stdio
     And the response JSON field "result.tools.1.inputSchema.type" should be "object"
     And the response JSON field "result.tools.1.inputSchema.required" should not exist
     And the response JSON field "result.tools.1.inputSchema.additionalProperties" should be "false"
+    And the response JSON field "result.tools.2.name" should be "upgrade"
+    And the response JSON field "result.tools.2.description" should exist
+    And the response JSON field "result.tools.2.inputSchema.type" should be "object"
+    And the response JSON field "result.tools.2.inputSchema.additionalProperties" should be "false"
+    And the response JSON field "result.tools.2.inputSchema.properties.dir.description" should exist
 
   @mcp_server_tools
   Scenario Outline: The new tool declares the <property> input
@@ -77,7 +82,7 @@ Feature: Serve initializr to AI agents over MCP stdio
   Scenario: The output flag does not change the protocol output
     Given I start the MCP server with args "-o json"
     When I list the MCP tools
-    Then the response JSON array "result.tools" should have 2 items
+    Then the response JSON array "result.tools" should have 3 items
     When I stop the MCP server
     Then the exit code should be 0
     And every line of the stdout should be valid JSON
