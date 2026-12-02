@@ -3,8 +3,15 @@ package http
 
 import (
 	"context"
+[[- if has "otel"]]
+	"net/http"
+[[- end]]
 	"sync"
 	"time"
+[[- if has "otel"]]
+
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+[[- end]]
 
 	"[[.Module]]/internal/infra/dependency/lifecycle"
 	httpClient "[[.Module]]/pkg/http"
@@ -19,7 +26,7 @@ var httpClientInstance httpClient.Client
 func GetHttpClient() httpClient.Client {
 	if httpClientInstance == nil {
 		httpClientOnce.Do(func() {
-			client := httpClient.HttpClient(clientTimeout, logger.LoggerWrapper())
+			client := httpClient.HttpClient(clientTimeout, [[if has "otel"]]otelhttp.NewTransport(http.DefaultTransport), [[end]]logger.LoggerWrapper())
 			httpClientInstance = client
 			lifecycle.GetRegistry().Register("http client", func(context.Context) error {
 				client.CloseIdleConnections()
@@ -28,5 +35,10 @@ func GetHttpClient() httpClient.Client {
 		})
 	}
 	return httpClientInstance
+}
+
+func SetHttpClient(client httpClient.Client) {
+	httpClientOnce.Do(func() {})
+	httpClientInstance = client
 }
 [[ end -]]

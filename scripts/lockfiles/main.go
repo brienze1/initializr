@@ -28,6 +28,7 @@ type block struct {
 	Options   []option `json:"options"`
 	Requires  []string `json:"requires"`
 	Instances bool     `json:"instances"`
+	Pairs     bool     `json:"pairs"`
 }
 
 type option struct {
@@ -47,6 +48,7 @@ type integrationAtom struct {
 	options    [][2]string
 	instances  bool
 	entrypoint bool
+	pairs      bool
 }
 
 type correction struct {
@@ -228,7 +230,7 @@ func catalogAtoms(path string) []atom {
 	for _, block := range language.Blocks {
 		if block.Status == "available" && block.Kind == "integration" {
 			for _, assignment := range optionAssignments(block) {
-				integrations = append(integrations, integrationAtom{suffix: assignment.key, block: block.Id, options: assignment.options, instances: block.Instances})
+				integrations = append(integrations, integrationAtom{suffix: assignment.key, block: block.Id, options: assignment.options, instances: block.Instances, pairs: block.Pairs})
 			}
 		}
 	}
@@ -246,9 +248,25 @@ func catalogAtoms(path string) []atom {
 			for _, addOn := range addOns {
 				atoms = append(atoms, withIntegrations(base, []integrationAtom{addOn}))
 			}
+			atoms = append(atoms, pairAtoms(base, addOns)...)
 		}
 	}
 	return atoms
+}
+
+func pairAtoms(base atom, addOns []integrationAtom) []atom {
+	pairs := []atom{}
+	for _, pairing := range addOns {
+		if !pairing.pairs {
+			continue
+		}
+		for _, other := range addOns {
+			if other.suffix != pairing.suffix {
+				pairs = append(pairs, withIntegrations(base, []integrationAtom{pairing, other}))
+			}
+		}
+	}
+	return pairs
 }
 
 func addOnEntrypoints(language catalog, base string) []integrationAtom {

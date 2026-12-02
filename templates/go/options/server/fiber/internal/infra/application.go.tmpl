@@ -6,6 +6,9 @@ import (
 
 	"[[.Module]]/internal/infra/dependency/lifecycle"
 	"[[.Module]]/internal/infra/dependency/server"
+[[- if has "otel"]]
+	"[[.Module]]/internal/infra/dependency/telemetry"
+[[- end]]
 	"[[.Module]]/internal/infra/properties"
 [[- if has "worker"]]
 	"[[.Module]]/internal/infra/server/worker"
@@ -18,6 +21,9 @@ func Start(ctx context.Context) error {
 	if err := worker.Validate(); err != nil {
 		return err
 	}
+[[- end]]
+[[- if has "otel"]]
+	telemetry.GetTracerProvider()
 [[- end]]
 	port := properties.Properties().Application.Port
 	app := server.GetApp()

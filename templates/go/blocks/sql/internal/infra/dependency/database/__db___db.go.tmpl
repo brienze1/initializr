@@ -4,6 +4,9 @@ import (
 	"context"
 	"sync"
 
+[[- if has "otel"]]
+	"github.com/uptrace/opentelemetry-go-extra/otelgorm"
+[[- end]]
 	"gorm.io/driver/[[.Db.Kind]]"
 	"gorm.io/gorm"
 
@@ -26,6 +29,11 @@ func Get[[.Db.Title]]Db() *gorm.DB {
 			if err != nil {
 				panic("failed to connect to the [[.Db.Name]] database: " + err.Error())
 			}
+[[- if has "otel"]]
+			if err := db.Use(otelgorm.NewPlugin(otelgorm.WithoutMetrics(), otelgorm.WithoutQueryVariables())); err != nil {
+				panic("failed to instrument the [[.Db.Name]] database: " + err.Error())
+			}
+[[- end]]
 			sqlDb, err := db.DB()
 			if err != nil {
 				panic("failed to configure the [[.Db.Name]] database pool: " + err.Error())

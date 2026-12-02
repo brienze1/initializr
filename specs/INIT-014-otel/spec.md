@@ -35,8 +35,9 @@ Decided by the task owner before specification (asked in plain text with A/B opt
   `"pairs": true` in `catalog.json` (only `otel`) makes `make templates-gomod` also lock `<base>+otel+<X>` for every other
   add-on `X` of that base, and makes the renderer merge those pair atoms for every selected `X`. The full-combination
   verification and `corrections.json` stay. The lockfile bullet of CLAUDE.md's "Working on templates" documents it.
-- Q: Which GORM tracing plugin? → A: the official GORM OpenTelemetry plugin maintained by the GORM project
-  (`gorm.io/plugin/opentelemetry/tracing`).
+- Q: Which GORM tracing plugin? → A: `github.com/uptrace/opentelemetry-go-extra/otelgorm` (changed during
+  implementation from `gorm.io/plugin/opentelemetry/tracing`, whose ClickHouse driver import fails the generated
+  repo's govulncheck; see research R5).
 - Accepted defaults: standard `OTEL_*` environment variables plus `DEPLOYMENT_ENVIRONMENT`; `/health` is not traced;
   server span names are `<METHOD> <route>` on both servers; publish spans come from a tracing decorator applied in the
   item-publisher getter and consume spans from the worker's consumer wiring (`worker.NewConsumer`); the logger adds
@@ -233,7 +234,7 @@ The outbound HTTP client getter follows dependency-injection rule 5 like every o
   identical across servers, extracting incoming W3C context; span status follows the contrib middleware's
   server convention (5xx responses mark the span as error, 4xx do not).
 - **FR-007**: Every SQL instance getter MUST install the GORM tracing plugin on its `*gorm.DB` before returning it
-  (metrics disabled — tracing only).
+  (metrics disabled — tracing only; query variables excluded so row values never reach a trace).
 - **FR-008**: The Redis getter MUST instrument its client for tracing before returning it.
 - **FR-009**: The outbound HTTP client MUST send requests through the OpenTelemetry-instrumented transport (client
   spans + header injection), wired in the HTTP client getter; `pkg/http` gains a transport parameter only with otel.

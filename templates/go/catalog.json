@@ -145,6 +145,17 @@
       ]
     },
     {
+      "id": "otel",
+      "kind": "integration",
+      "status": "available",
+      "pairs": true,
+      "description": "OpenTelemetry tracing exported over OTLP HTTP, built in one replaceable getter and used by every instrumented client (in-memory span recorder in BDD)",
+      "options": [],
+      "skills": [
+        "telemetry.md"
+      ]
+    },
+    {
       "id": "kafka-consumer",
       "kind": "entrypoint",
       "status": "planned",

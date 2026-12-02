@@ -7,6 +7,13 @@ import (
 [[- end]]
 	"fmt"
 	"slices"
+[[- if and (has "otel") (has "rabbitmq")]]
+
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+[[- end]]
 
 	"[[.Module]]/internal/infra/dependency/lifecycle"
 	"[[.Module]]/internal/infra/properties"
@@ -35,7 +42,7 @@ type Consumer struct {
 func NewConsumer[T any](name string, port adapter.MessageConsumer[T], handler func(ctx context.Context, msg message.Message[T]) error) Consumer {
 	return Consumer{
 		name:   name,
-		start:  func(ctx context.Context) error { return port.Start(ctx, handler) },
+		start:  func(ctx context.Context) error { return port.Start(ctx, [[if has "otel"]]traced(name, handler)[[else]]handler[[end]]) },
 		stop:   port.Stop,
 		status: port.Status,
 	}
@@ -87,6 +94,26 @@ func (w *Worker) RunJob(ctx context.Context, name string) error {
 	return w.scheduler.run(ctx, name)
 }
 [[- if has "rabbitmq"]]
+
+[[- if has "otel"]]
+
+func traced[T any](name string, handler func(ctx context.Context, msg message.Message[T]) error) func(ctx context.Context, msg message.Message[T]) error {
+	tracer := otel.Tracer("[[.Module]]/internal/infra/server/worker")
+	return func(ctx context.Context, msg message.Message[T]) error {
+		ctx, span := tracer.Start(ctx, "process "+name,
+			trace.WithSpanKind(trace.SpanKindConsumer),
+			trace.WithAttributes(attribute.String("messaging.destination.name", name), attribute.String("messaging.message.type", msg.Type)),
+		)
+		defer span.End()
+		err := handler(ctx, msg)
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
+		}
+		return err
+	}
+}
+[[- end]]
 
 func (w *Worker) stopConsumers(ctx context.Context) error {
 	failures := make([]error, 0, len(w.consumers))

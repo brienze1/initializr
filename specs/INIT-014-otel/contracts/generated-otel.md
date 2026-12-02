@@ -11,7 +11,7 @@ Everything below appears only with `--with otel` unless marked **(all)**.
 | `internal/infra/server/middleware/gin_telemetry.go` (gin) | `func GinTelemetry() gin.HandlerFunc` using `otelgin.Middleware` |
 | `internal/infra/server/router/router.go` | `app.Use(middleware.FiberTelemetry())` / `app.Use(middleware.GinTelemetry())` |
 | `internal/infra/application.go` | `telemetry.GetTracerProvider()` as the first statement after worker validation |
-| `internal/infra/dependency/database/<name>_db.go` (sql) | `db.Use(tracing.NewPlugin(tracing.WithoutMetrics()))` |
+| `internal/infra/dependency/database/<name>_db.go` (sql) | `db.Use(otelgorm.NewPlugin(otelgorm.WithoutMetrics(), otelgorm.WithoutQueryVariables()))` |
 | `internal/infra/dependency/database/redis.go` (redis) | `redisotel.InstrumentTracing(client)` |
 | `internal/infra/dependency/http/client.go` **(all where rendered)** | `func SetHttpClient(client httpClient.Client)`; with otel `otelhttp.NewTransport(http.DefaultTransport)` |
 | `pkg/http/client.go` | with otel: `func HttpClient(timeout time.Duration, transport http.RoundTripper, logger loggerAdapter) Client` |
@@ -29,7 +29,7 @@ Everything below appears only with `--with otel` unless marked **(all)**.
 | `test/integration/features/telemetry/tracing.feature` | `@tracing` scenarios per selection |
 | `test/unit/pkg/logger_trace_test.go` | ids present with a span, absent without |
 | `.claude/skills/telemetry.md` | the otel skill |
-| `test/integration/steps/step_definitions_test.go` **(all with an http client)** | `http.SetHttpClient(...)` |
+| `test/integration/steps/step_definitions_test.go` **(all with an http client)** | `httpDependency.SetHttpClient(httpClient.HttpClient(...))` |
 
 ## Step catalog additions
 

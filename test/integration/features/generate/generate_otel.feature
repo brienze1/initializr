@@ -71,12 +71,12 @@ Feature: The otel block traces every client through one replaceable tracer provi
   Scenario: Every database instance, the cache and the outbound HTTP client are instrumented
     When I run initializr with args "new go --name orders --module github.com/acme/orders --with otel,postgres:orders,mysql:catalog,redis,http-client --dir out -o json"
     Then the exit code should be 0
-    And the file "out/internal/infra/dependency/database/orders_db.go" should contain "tracing.NewPlugin(tracing.WithoutMetrics())"
-    And the file "out/internal/infra/dependency/database/catalog_db.go" should contain "tracing.NewPlugin(tracing.WithoutMetrics())"
+    And the file "out/internal/infra/dependency/database/orders_db.go" should contain "otelgorm.NewPlugin(otelgorm.WithoutMetrics(), otelgorm.WithoutQueryVariables())"
+    And the file "out/internal/infra/dependency/database/catalog_db.go" should contain "otelgorm.NewPlugin(otelgorm.WithoutMetrics(), otelgorm.WithoutQueryVariables())"
     And the file "out/internal/infra/dependency/database/redis.go" should contain "redisotel.InstrumentTracing("
     And the file "out/internal/infra/dependency/http/client.go" should contain "otelhttp.NewTransport(http.DefaultTransport)"
     And the file "out/pkg/http/client.go" should contain "transport http.RoundTripper"
-    And the file "out/go.mod" should contain "gorm.io/plugin/opentelemetry"
+    And the file "out/go.mod" should contain "github.com/uptrace/opentelemetry-go-extra/otelgorm"
     And the file "out/go.mod" should contain "github.com/redis/go-redis/extra/redisotel/v9"
     And the file "out/go.mod" should contain "go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
@@ -89,7 +89,7 @@ Feature: The otel block traces every client through one replaceable tracer provi
     And the file "out/internal/infra/dependency/http/client.go" should not contain "otelhttp"
     And the file "out/pkg/http/client.go" should not contain "RoundTripper"
     And the file "out/go.mod" should not contain "go.opentelemetry.io"
-    And the file "out/go.mod" should not contain "gorm.io/plugin/opentelemetry"
+    And the file "out/go.mod" should not contain "github.com/uptrace/opentelemetry-go-extra/otelgorm"
 
   @otel_messaging
   Scenario: Broker messages carry the trace context and publishes and consumes are spans
@@ -167,7 +167,7 @@ Feature: The otel block traces every client through one replaceable tracer provi
     When I run initializr with args "new go --name orders --module github.com/acme/orders <args> --dir out -o json"
     Then the exit code should be 0
     And the file "out/internal/infra/dependency/http/client.go" should contain "func SetHttpClient(client httpClient.Client)"
-    And the file "out/test/integration/steps/step_definitions_test.go" should contain "http.SetHttpClient("
+    And the file "out/test/integration/steps/step_definitions_test.go" should contain ".SetHttpClient(httpClient.HttpClient("
 
     Examples:
       | args                           |

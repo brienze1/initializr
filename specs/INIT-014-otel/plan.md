@@ -53,7 +53,7 @@ verifies every combination.
   `go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp` (≈ v1.47);
 - `go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp` and `…/github.com/gin-gonic/gin/otelgin` (≈ v0.72);
 - `github.com/gofiber/contrib/otelfiber/v2` (≈ v2.2);
-- `gorm.io/plugin/opentelemetry` (≈ v0.1.16, the `tracing` package);
+- `github.com/uptrace/opentelemetry-go-extra/otelgorm` v0.4.0 (see research R5 for why not `gorm.io/plugin/opentelemetry`);
 - `github.com/redis/go-redis/extra/redisotel/v9` (≈ v9.24).
 
 initializr itself gains no dependency.
@@ -170,7 +170,7 @@ templates/go/
 │   │   └── test/unit/pkg/logger_trace_test.go.tmpl                       [Tests]   NEW
 │   ├── api/internal/infra/dependency/http/client.go.tmpl        [Infra]   SetHttpClient (all); otelhttp transport (otel)
 │   ├── api/pkg/http/client.go.tmpl                              [Pkg]     transport param (otel)
-│   ├── sql/internal/infra/dependency/database/__db___db.go.tmpl [Infra]   db.Use(tracing.NewPlugin(WithoutMetrics))
+│   ├── sql/internal/infra/dependency/database/__db___db.go.tmpl [Infra]   db.Use(otelgorm.NewPlugin(WithoutMetrics, WithoutQueryVariables))
 │   ├── redis/internal/infra/dependency/database/redis.go.tmpl   [Infra]   redisotel.InstrumentTracing
 │   ├── messaging/internal/infra/dependency/messaging/hooks.go.tmpl        [Infra] inject / extract (otel)
 │   ├── messaging/internal/infra/dependency/integration/item_publisher.go.tmpl [Infra] NewTracedPublisher wrap (otel)

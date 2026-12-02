@@ -33,6 +33,6 @@ Missing atom directories keep today's behaviour (no lock applied); after `make t
 
 ## Guarantee
 
-After `make templates-gomod`, `corrections.json` contains no entry introducing `gorm.io/plugin/opentelemetry`,
+After `make templates-gomod`, `corrections.json` contains no entry introducing `github.com/uptrace/opentelemetry-go-extra/otelgorm`,
 `github.com/redis/go-redis/extra/redisotel/v9` or `go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp`
 (SC-005), and the gate's `go mod tidy` no-op holds for every otel row.

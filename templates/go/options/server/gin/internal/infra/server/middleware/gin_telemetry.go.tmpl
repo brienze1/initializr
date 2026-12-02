@@ -1,0 +1,34 @@
+[[- if has "otel" -]]
+package middleware
+
+import (
+	"net/http"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
+
+	"[[.Module]]/internal/infra/properties"
+)
+
+const healthPath = "/health"
+
+func GinTelemetry() gin.HandlerFunc {
+	return otelgin.Middleware(
+		properties.Properties().Application.ServiceName,
+		otelgin.WithFilter(func(request *http.Request) bool {
+			return request.URL.Path != healthPath
+		}),
+		otelgin.WithSpanNameFormatter(func(c *gin.Context) string {
+			return spanName(c.Request.Method, c.FullPath())
+		}),
+	)
+}
+
+func spanName(method, route string) string {
+	if len(route) > 1 {
+		route = strings.TrimSuffix(route, "/")
+	}
+	return strings.TrimSpace(method + " " + route)
+}
+[[ end -]]

@@ -4,6 +4,9 @@ import (
 	"sync"
 
 	"[[.Module]]/internal/infra/dependency/messaging"
+[[- if has "otel"]]
+	"[[.Module]]/internal/infra/properties"
+[[- end]]
 	"[[.Module]]/internal/integration/adapter"
 	"[[.Module]]/internal/integration/publisher"
 )
@@ -14,7 +17,18 @@ var itemPublisherInstance adapter.ItemPublisher
 func GetItemPublisher() adapter.ItemPublisher {
 	if itemPublisherInstance == nil {
 		itemPublisherOnce.Do(func() {
+[[- if has "otel"]]
+			itemPublisherInstance = publisher.NewItemPublisher(
+[[- if has "sqs"]]
+				publisher.NewTracedPublisher(messaging.GetSqsItemEventsPublisher(), messaging.NameResolver(properties.Properties().Aws.ItemsQueueUrl)),
+[[- end]]
+[[- if has "rabbitmq"]]
+				publisher.NewTracedPublisher(messaging.GetRabbitmqItemEventsPublisher(), messaging.NameResolver(properties.Properties().Messaging.ItemsEventsExchange)),
+[[- end]]
+			)
+[[- else]]
 			itemPublisherInstance = publisher.NewItemPublisher([[if has "sqs"]]messaging.GetSqsItemEventsPublisher()[[end]][[if and (has "sqs") (has "rabbitmq")]], [[end]][[if has "rabbitmq"]]messaging.GetRabbitmqItemEventsPublisher()[[end]])
+[[- end]]
 		})
 	}
 	return itemPublisherInstance

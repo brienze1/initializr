@@ -12,6 +12,7 @@ type renderContext struct {
 	Options         map[string]string
 	instanceOptions map[string]bool
 	instanceAtoms   []string
+	pairings        []string
 	Databases       []databaseContext
 	PrimaryDb       databaseContext
 	OwnedDatabases  []databaseContext
@@ -45,6 +46,7 @@ func newRenderContext(request entity.GenerationRequest) renderContext {
 		Entrypoints:     slices.Clone(request.Entrypoints),
 		Families:        slices.Clone(request.Families),
 		Integrations:    blockIds(request.Integrations),
+		pairings:        slices.Clone(request.Pairings),
 		Options:         maps.Clone(request.Options),
 		instanceOptions: instanceOptionNames(request.Instances),
 		instanceAtoms:   instanceAtoms(request.Instances),
@@ -127,8 +129,18 @@ func (r renderContext) lockKey() string {
 func (r renderContext) lockAtoms() []string {
 	base := r.lockBase()
 	atoms := []string{base}
-	for _, suffix := range r.lockSuffixes() {
+	suffixes := r.lockSuffixes()
+	for _, suffix := range suffixes {
 		atoms = append(atoms, base+"+"+suffix)
+	}
+	for _, pairing := range r.pairings {
+		for _, suffix := range suffixes {
+			if suffix != pairing {
+				pair := []string{pairing, suffix}
+				slices.Sort(pair)
+				atoms = append(atoms, base+"+"+strings.Join(pair, "+"))
+			}
+		}
 	}
 	return atoms
 }

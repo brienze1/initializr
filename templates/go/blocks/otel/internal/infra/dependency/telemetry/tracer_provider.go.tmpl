@@ -1,0 +1,76 @@
+package telemetry
+
+import (
+	"context"
+	"sync"
+
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
+	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/sdk/resource"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
+	"go.opentelemetry.io/otel/trace"
+
+	"[[.Module]]/internal/infra/dependency/lifecycle"
+	"[[.Module]]/internal/infra/properties"
+)
+
+var propagator = propagation.NewCompositeTextMapPropagator(propagation.TraceContext{}, propagation.Baggage{})
+
+var tracerProviderOnce sync.Once
+var tracerProviderInstance trace.TracerProvider
+
+func GetTracerProvider() trace.TracerProvider {
+	if tracerProviderInstance == nil {
+		tracerProviderOnce.Do(func() {
+			config := properties.Properties().Telemetry
+			exporter, err := otlptracehttp.New(context.Background(), otlptracehttp.WithEndpointURL(config.ExporterEndpoint+"/v1/traces"))
+			if err != nil {
+				panic("failed to create the trace exporter: " + err.Error())
+			}
+			serviceResource, err := resource.Merge(resource.Default(), resource.NewSchemaless(
+				semconv.ServiceName(properties.Properties().Application.ServiceName),
+				semconv.ServiceVersion(config.ServiceVersion),
+				semconv.DeploymentEnvironmentNameKey.String(config.Environment),
+			))
+			if err != nil {
+				panic("failed to build the trace resource: " + err.Error())
+			}
+			provider := sdktrace.NewTracerProvider(
+				sdktrace.WithBatcher(exporter),
+				sdktrace.WithResource(serviceResource),
+				sdktrace.WithSampler(sampler(config.Sampler, config.SamplerRatio)),
+			)
+			otel.SetTracerProvider(provider)
+			otel.SetTextMapPropagator(propagator)
+			lifecycle.GetRegistry().Register("tracer provider", provider.Shutdown)
+			tracerProviderInstance = provider
+		})
+	}
+	return tracerProviderInstance
+}
+
+func SetTracerProvider(provider trace.TracerProvider) {
+	tracerProviderOnce.Do(func() {})
+	tracerProviderInstance = provider
+	otel.SetTracerProvider(provider)
+	otel.SetTextMapPropagator(propagator)
+}
+
+func sampler(name string, ratio float64) sdktrace.Sampler {
+	switch name {
+	case "always_on":
+		return sdktrace.AlwaysSample()
+	case "always_off":
+		return sdktrace.NeverSample()
+	case "traceidratio":
+		return sdktrace.TraceIDRatioBased(ratio)
+	case "parentbased_always_on":
+		return sdktrace.ParentBased(sdktrace.AlwaysSample())
+	case "parentbased_always_off":
+		return sdktrace.ParentBased(sdktrace.NeverSample())
+	default:
+		return sdktrace.ParentBased(sdktrace.TraceIDRatioBased(ratio))
+	}
+}

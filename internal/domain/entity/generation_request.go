@@ -29,6 +29,7 @@ type GenerationRequest struct {
 	Entrypoints  []string
 	Integrations []string
 	Families     []string
+	Pairings     []string
 	Instances    []BlockInstance
 	DryRun       bool
 	Force        bool
@@ -127,6 +128,17 @@ func (g *GenerationRequest) families(language Language) []string {
 	return families
 }
 
+func (g *GenerationRequest) pairings(language Language) []string {
+	pairings := []string{}
+	for _, block := range language.Blocks {
+		if block.Pairs && block.IsIntegration() && g.selects(block.Id) {
+			pairings = append(pairings, block.Id)
+		}
+	}
+	slices.Sort(pairings)
+	return pairings
+}
+
 func uniqueIds(values []string) []string {
 	ids := []string{}
 	for _, value := range values {
@@ -175,6 +187,7 @@ func (g *GenerationRequest) ResolveOptions(language Language) {
 	}
 	g.Options = options
 	g.Families = g.families(language)
+	g.Pairings = g.pairings(language)
 	g.Instances = g.instances(language)
 	for index, instance := range g.Instances {
 		g.Instances[index].Options = map[string]string{}

@@ -5,7 +5,7 @@ Prerequisites: `make setup` done in initializr; Go toolchain; network for `make 
 1. Red first: `make bdd TAG=@otel` fails before the templates change (unknown block `otel`, missing files).
 2. Templates + Go changes done: `make sync-skills`, `make templates-gomod` (locks pair atoms, verifies every
    combination), then `make bdd TAG=@otel` → green.
-3. Cross terms: `grep -c 'gorm.io/plugin/opentelemetry\|redisotel\|otelhttp' templates/go/modules/corrections.json` → `0`;
+3. Cross terms: `grep -c 'github.com/uptrace/opentelemetry-go-extra/otelgorm\|redisotel\|otelhttp' templates/go/modules/corrections.json` → `0`;
    `ls templates/go/modules | grep -c '+otel+\|+otel$'` → 4 single + 36 pair atoms (incl. `http-client+otel`).
 4. Golden: regenerate from `initializr new go --name orders --module github.com/acme/orders` (see INIT-013 quickstart
    step 3); `git diff --stat test/integration/testdata/golden` shows only the 3 FR-020 files' checksums changed;

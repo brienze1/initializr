@@ -58,10 +58,19 @@ All decisions below are settled; none are left open.
 
 ## R5. GORM plugin
 
-- **Decision**: `db.Use(tracing.NewPlugin(tracing.WithoutMetrics()))` from `gorm.io/plugin/opentelemetry/tracing`, in
-  each `Get<Name>Db`, right after `gorm.Open`. A failure panics with a message naming the instance.
-- **Rationale**: the task owner chose this official GORM plugin. It uses the global provider by default. Metrics are
-  out of scope.
+- **Decision**: `db.Use(otelgorm.NewPlugin(otelgorm.WithoutMetrics(), otelgorm.WithoutQueryVariables()))` from
+  `github.com/uptrace/opentelemetry-go-extra/otelgorm` v0.4.0, in each `Get<Name>Db`, right after `gorm.Open`. A failure
+  panics with a message naming the instance.
+- **Rationale**: it uses the global provider by default. Its dependencies are only gorm (same version as the
+  templates), otel (same version) and otelsql. Metrics are out of scope, and query variables are excluded so row
+  values never reach a trace.
+- **Changed during implementation**: the first choice was `gorm.io/plugin/opentelemetry/tracing` v0.1.16 (the latest
+  version). Its `tracing` package imports `gorm.io/driver/clickhouse` to detect `db.system`. That puts the ClickHouse
+  driver into every DB service, and `govulncheck` in the generated `make validate` then fails on two reachable
+  vulnerabilities: GO-2025-3603 in `github.com/ClickHouse/ch-go` v0.61.5 and GO-2026-6865 in
+  `github.com/klauspost/compress`. Pinning only those two doesn't compile, because `clickhouse-go/v2` v2.30.0 breaks.
+  Pinning `clickhouse-go/v2` v2.52.0 does compile, but it raises x/net, x/crypto, x/text and zap in the lockfiles'
+  shared version set for every atom, the default included. The task owner chose the switch.
 
 ## R6. Redis
 

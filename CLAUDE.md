@@ -41,8 +41,11 @@ initializr/
 - Overlays: `blocks/<id>/` per selected block, `options/<option>/<value>/` per chosen option value (e.g.
   `options/server/gin/`); skills likewise under `claude/skills/{blocks,options}/`.
 - Dependencies are locked per **atom** in `templates/go/modules/<atom>/{go.mod.lock,go.sum}`: the entrypoint with one
-  value per option (`api.server-gin`), and that base plus one integration (`api.server-gin+redis`). A generated
-  repo's `go.mod`/`go.sum` is the union of its atoms. After changing anything that affects imports or adding a
+  value per option (`api.server-gin`), and that base plus one integration (`api.server-gin+redis`). An integration
+  whose dependencies change with the other add-ons (e.g. `otel`: the GORM plugin with a DB, redisotel with redis)
+  declares `"pairs": true` in `catalog.json`, which adds **pair atoms**, base plus it plus one other add-on
+  (`api.server-gin+otel+redis`); the renderer and the script both honour the flag. A generated repo's
+  `go.mod`/`go.sum` is the union of its atoms. After changing anything that affects imports or adding a
   block/option, run `make templates-gomod` (`scripts/lockfiles`): it resolves every atom against one shared set of
   versions, then tidies every allowed combination and records what the union got wrong in
   `modules/corrections.json` — the gate's `go mod tidy` check proves the result.

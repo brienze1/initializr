@@ -2,11 +2,15 @@ package properties
 
 import (
 	"os"
-[[- if or .Databases (and (has "worker") (has "rabbitmq"))]]
+[[- if or .Databases (and (has "worker") (has "rabbitmq")) (has "otel")]]
 	"strconv"
 [[- end]]
 	"time"
 )
+[[- if has "otel"]]
+
+var version = "dev"
+[[- end]]
 
 type properties struct {
 	Application *application
@@ -32,6 +36,9 @@ type properties struct {
 [[- end]]
 [[- if has "worker"]]
 	Jobs        *jobs
+[[- end]]
+[[- if has "otel"]]
+	Telemetry   *telemetry
 [[- end]]
 }
 
@@ -117,6 +124,16 @@ type queueConsumer struct {
 }
 [[- end]]
 [[- end]]
+[[- if has "otel"]]
+
+type telemetry struct {
+	ExporterEndpoint string
+	Sampler          string
+	Environment      string
+	ServiceVersion   string
+	SamplerRatio     float64
+}
+[[- end]]
 [[- if has "worker"]]
 
 type jobs struct {
@@ -192,6 +209,15 @@ func Properties() *properties {
 			CountItems: newScheduledJob("JOB_COUNT_ITEMS", "*/5 * * * *"[[if has "redis"]], 4*time.Minute[[end]]),
 		},
 [[- end]]
+[[- if has "otel"]]
+		Telemetry: &telemetry{
+			ExporterEndpoint: getEnv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://localhost:4318"),
+			Sampler:          getEnv("OTEL_TRACES_SAMPLER", "parentbased_traceidratio"),
+			SamplerRatio:     parseFloat(os.Getenv("OTEL_TRACES_SAMPLER_ARG"), 1.0),
+			Environment:      getEnv("DEPLOYMENT_ENVIRONMENT", "local"),
+			ServiceVersion:   version,
+		},
+[[- end]]
 	}
 }
 
@@ -247,6 +273,16 @@ func newScheduledJob(prefix, defaultSchedule string[[if has "redis"]], defaultLo
 
 func parseInt(value string, fallback int) int {
 	parsed, err := strconv.Atoi(value)
+	if err != nil {
+		return fallback
+	}
+	return parsed
+}
+[[- end]]
+[[- if has "otel"]]
+
+func parseFloat(value string, fallback float64) float64 {
+	parsed, err := strconv.ParseFloat(value, 64)
 	if err != nil {
 		return fallback
 	}

@@ -6,7 +6,7 @@ version: 1.0.0
 
 # Package: aws — AWS Services Integration
 
-The `aws` package provides high-level wrappers for AWS services (S3, DynamoDB, SQS, SNS, SES, Rekognition, Secrets Manager). Each service exposes an interface, accepts AWS config via a shared factory, and includes DataDog tracing support.
+The `aws` package provides high-level wrappers for AWS services (S3, DynamoDB, SQS, SNS, SES, Rekognition, Secrets Manager). Each service exposes an interface, and accepts AWS config via a shared factory. Trace context travels in message attributes, added by the caller's hooks, never by the package.
 
 **Location:** `pkg/aws/`
 
@@ -16,7 +16,7 @@ The `aws` package provides high-level wrappers for AWS services (S3, DynamoDB, S
 
 ```
 pkg/aws/
-├── aws.go              ← Core AWS config factory with region caching + tracing
+├── aws.go              ← Core AWS config factory with region caching
 ├── s3.go               ← S3 operations (Put, Get, Delete, Presign)
 ├── dynamodb.go         ← DynamoDB operations (CRUD, Query, BatchGet)
 ├── sqs.go              ← SQS message sending
@@ -39,7 +39,8 @@ The `aws.go` file provides a region-based config factory with caching:
 // Each region's config is cached (different services may use different regions)
 func GetAwsConfig(region string) aws.Config { ... }
 
-// Includes DataDog tracing when DD_TRACE_ENABLED=true
+// Tracing is not configured here: with OpenTelemetry, trace context is injected into message attributes by the
+// ContextToAttributes hook (internal/infra/dependency/messaging/hooks.go) through the global propagator
 ```
 
 ---
@@ -127,7 +128,7 @@ type SecretsManagerHelperAdapter interface {
 - **No internal imports** — standalone package
 - **Logger via local interface** — each service accepts a `loggerAdapter`
 - **Region-based config caching** — AWS configs cached per region
-- **DataDog tracing** — optional, enabled via `DD_TRACE_ENABLED` env var
+- **Tracing-neutral** — no tracing library is imported; with OpenTelemetry, trace context travels as message attributes set by the messaging hooks
 - **Exported interfaces, unexported structs**
 - **Copy-ready** — can be dropped into any Go project with AWS SDK v2
 
