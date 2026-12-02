@@ -41,12 +41,12 @@ Controllers MUST NOT depend on framework-specific types directly. The framework 
 ```
 Infrastructure (framework)          Integration (controller)
 ─────────────────────────           ────────────────────────
-infra/router/ (Fiber/Gin)     →     entrypoint/controller/
-infra/broker/ (RabbitMQ/SQS)  →     entrypoint/controller/
-infra/handler/ (AWS Lambda)   →     entrypoint/controller/
+infra/router/ (HTTP framework)            →     entrypoint/controller/
+infra/broker/ (queue or broker consumer)  →     entrypoint/controller/
+infra/handler/ (serverless function)      →     entrypoint/controller/
 ```
 
-The controller implements an integration adapter (e.g., `adapter.Handler`) and the infrastructure layer calls it. The controller never imports `fiber`, `gin`, `lambda`, etc.
+The controller implements an integration adapter (e.g., `adapter.Handler`) and the infrastructure layer calls it. The controller never imports the HTTP framework, the queue or broker client, the serverless runtime, etc.
 
 > **Note:** Comments in code examples throughout this skill are for teaching purposes only. In actual code, follow the comments skill — no inline comments inside function bodies (see `comments.md`).
 
@@ -66,10 +66,10 @@ func (h *handler) Handle(ctx context.Context, event domain.QueueMessage[dto.Even
 ```
 
 ```go
-// BAD — controller importing framework directly
-import "github.com/gofiber/fiber/v2"
+// BAD — controller importing the HTTP framework directly
+import "<http framework module>"
 
-func (h *handler) Handle(c *fiber.Ctx) error {  // WRONG — framework type in controller
+func (h *handler) Handle(c *framework.Context) error {  // WRONG — framework type in controller
     // ...
 }
 ```
@@ -393,7 +393,7 @@ Key points:
 - Validates input DTO.
 - Converts DTO to entity (`request.ToEntity()`) before calling service.
 - Converts entity back to response DTO (`dto.CreateOrderResponseFromEntity(result)`).
-- The framework (Fiber/Gin) would live in `infra/router/` and call this controller through the adapter.
+- The HTTP framework would live in `infra/router/` and call this controller through the adapter.
 
 ---
 
@@ -494,15 +494,15 @@ Key points:
 ### Anti-Pattern 1 — Framework dependency in controller (FORBIDDEN)
 
 ```go
-// BAD — controller importing Fiber
-import "github.com/gofiber/fiber/v2"
+// BAD — controller importing the HTTP framework
+import "<http framework module>"
 
-func (h *handler) Handle(c *fiber.Ctx) error { ... }
+func (h *handler) Handle(c *framework.Context) error { ... }
 
-// BAD — controller importing Gin
-import "github.com/gin-gonic/gin"
+// BAD — controller importing a queue or broker client
+import "<queue or broker client module>"
 
-func (h *handler) Handle(c *gin.Context) { ... }
+func (h *handler) Handle(msg queueclient.Message) error { ... }
 ```
 
 Framework types belong in `infra/router/`, `infra/handler/`, or `infra/broker/`. The controller receives framework-agnostic types through adapter interfaces.
@@ -588,7 +588,7 @@ When creating or reviewing a controller, verify every item:
 - [ ] Struct is **unexported** (`handler`, not `Handler`)
 - [ ] Constructor follows `New{Name}(...)` pattern returning integration adapter
 - [ ] Implements an integration adapter interface from `internal/integration/adapter/` (e.g., `adapter.Handler`)
-- [ ] Does NOT import any framework (Fiber, Gin, Lambda SDK, etc.)
+- [ ] Does NOT import any framework (HTTP framework, queue or broker client, serverless runtime SDK, etc.)
 - [ ] Begins with `logger.Info(ctx, "Started", ...)` with raw input
 - [ ] Ends with `logger.Info(ctx, "Finished", ...)` with raw output
 - [ ] Validates input DTOs before processing

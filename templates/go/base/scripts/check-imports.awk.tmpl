@@ -1,0 +1,112 @@
+# Import boundaries of the generated layers (see .claude/skills/architecture.md, "Dependency Rule").
+# Input: import-allowlist.txt, then "go list" lines of the form "<package> <import> <import> ...".
+# Usage: awk -v module=<module path> -f scripts/check-imports.awk import-allowlist.txt -
+
+FNR == NR {
+	sub(/#.*/, "")
+	if (NF == 0) {
+		next
+	}
+	if (NF != 2 || ($1 != "domain" && $1 != "application" && $1 != "integration")) {
+		printf "import-allowlist.txt:%d: expected \"<domain|application|integration> <module-prefix>\"\n", FNR
+		failed = 1
+		next
+	}
+	allowed[$1] = allowed[$1] " " $2
+	next
+}
+
+{
+	layer = layer_of($1)
+	for (i = 2; i <= NF; i++) {
+		reason = violation(layer, $i)
+		if (reason != "") {
+			printf "%s imports %s: %s\n", relative($1), $i, reason
+			failed = 1
+		}
+	}
+}
+
+END {
+	if (failed) {
+		print "Import boundary violations found"
+		exit 1
+	}
+	print "Import boundaries respected."
+}
+
+function relative(path) {
+	return substr(path, length(module) + 2)
+}
+
+function is_internal(path) {
+	return path == module || index(path, module "/") == 1
+}
+
+function is_stdlib(path,    parts) {
+	split(path, parts, "/")
+	return index(parts[1], ".") == 0
+}
+
+function layer_of(package_path,    path, parts) {
+	path = relative(package_path)
+	if (path ~ /^internal\/domain(\/|$)/) {
+		return "domain"
+	}
+	if (path ~ /^internal\/application(\/|$)/) {
+		return "application"
+	}
+	if (path ~ /^internal\/integration(\/|$)/) {
+		return "integration"
+	}
+	if (path ~ /^pkg\//) {
+		split(path, parts, "/")
+		return "pkg/" parts[2]
+	}
+	return ""
+}
+
+function is_allowlisted(layer, path,    prefixes, count, i) {
+	count = split(allowed[layer], prefixes, " ")
+	for (i = 1; i <= count; i++) {
+		if (path == prefixes[i] || index(path, prefixes[i] "/") == 1) {
+			return 1
+		}
+	}
+	return 0
+}
+
+function violation(layer, path,    target) {
+	if (layer == "" || is_stdlib(path)) {
+		return ""
+	}
+	if (!is_internal(path)) {
+		if (layer ~ /^pkg\// || is_allowlisted(layer, path)) {
+			return ""
+		}
+		return "third-party module not listed for the " layer " layer in import-allowlist.txt"
+	}
+	target = relative(path)
+	if (layer ~ /^pkg\//) {
+		if (target ~ /^internal(\/|$)/) {
+			return "pkg/ never imports internal/"
+		}
+		if (index(target "/", layer "/") != 1) {
+			return "a pkg/ package never imports another pkg/ package"
+		}
+		return ""
+	}
+	if (target ~ /^pkg\//) {
+		return ""
+	}
+	if (layer == "domain" && target !~ /^internal\/domain(\/|$)/) {
+		return "domain imports only domain and pkg/"
+	}
+	if (layer == "application" && target !~ /^internal\/(domain|application)(\/|$)/) {
+		return "application imports only domain, application and pkg/"
+	}
+	if (layer == "integration" && target ~ /^internal\/infra(\/|$)/ && target != "internal/infra/properties") {
+		return "integration never imports infra, except internal/infra/properties"
+	}
+	return ""
+}

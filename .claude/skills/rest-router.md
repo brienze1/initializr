@@ -1,6 +1,6 @@
 ---
 name: REST Router & Server (Clean Architecture)
-description: This skill should be used when the user asks to "create a router", "add REST routes", "create an HTTP server", "add an endpoint", "create middleware", "create a context wrapper", "add route validation", or mentions anything about routers, HTTP servers, or Fiber/Gin setup in the internal/infra/server/ package.
+description: This skill should be used when the user asks to "create a router", "add REST routes", "create an HTTP server", "add an endpoint", "create middleware", "create a context wrapper", "add route validation", or mentions anything about routers, HTTP servers, or HTTP framework (Fiber) setup in the internal/infra/server/ package.
 version: 1.0.0
 ---
 
@@ -8,7 +8,7 @@ version: 1.0.0
 
 The REST router lives in the infrastructure layer and is responsible for framework-specific HTTP handling. Following Clean Architecture, the framework is fully decoupled from the integration layer through a custom context abstraction and middleware adapter pattern. If the framework is swapped, only the infra layer changes — the integration layer remains untouched.
 
-**Framework choice:** Any HTTP framework can be used (Fiber, Gin, Echo, Chi, etc.). The examples below use Fiber, but the pattern is identical for any framework — only the `infra/server/context/` and `infra/server/middleware/` wrappers change. The integration layer is always framework-free.
+**Framework choice:** Any HTTP framework can be used. The examples below use Fiber, but the pattern is identical for any framework — only the `infra/server/context/` and `infra/server/middleware/` wrappers change. The integration layer is always framework-free.
 
 ---
 
@@ -23,7 +23,7 @@ internal/
 └── infra/
     └── server/
         ├── context/                    ← Framework context wrapper (swap point)
-        │   └── fiber.go               ← Replace with gin.go, echo.go, chi.go, etc.
+        │   └── fiber.go               ← Replace with <framework>.go for another framework
         ├── middleware/                 ← Framework middleware adapter (swap point)
         │   └── fiber_middleware.go     ← Replace with gin_middleware.go, etc.
         └── router/                     ← Route definitions
@@ -63,7 +63,7 @@ type MiddlewareContext interface {
 }
 ```
 
-**Framework context wrapper** (Fiber example — replace with Gin, Echo, etc. as needed) — `internal/infra/server/context/fiber.go`:
+**Framework context wrapper** (Fiber example — replace with another framework's wrapper as needed) — `internal/infra/server/context/fiber.go`:
 ```go
 package context
 
@@ -110,7 +110,7 @@ How the wrapper maps the contract onto `*fiber.Ctx`:
 
 The query and form validators below also read `Query` and `FormParam` (and file uploads `FormFile`). When a route first needs one of them, add the method to `MiddlewareContext` and delegate it in `fiberCtx` to `c.Query`, `c.FormValue` and `c.FormFile`.
 
-This way, swapping the framework means only replacing `infra/server/context/` and `infra/server/middleware/` — the entire integration layer (controllers, middlewares, validators) stays untouched. For example, a Gin wrapper would implement the same `MiddlewareContext` interface delegating to `*gin.Context`.
+This way, swapping the framework means only replacing `infra/server/context/` and `infra/server/middleware/` — the entire integration layer (controllers, middlewares, validators) stays untouched. For example, another framework's wrapper would implement the same `MiddlewareContext` interface delegating to that framework's request context type.
 
 ---
 
@@ -939,8 +939,8 @@ import (
     "myproject/internal/application/usecase"
     "myproject/internal/integration/adapter"
     "myproject/pkg/errs"
-    "github.com/lestrrat-go/jwx/v2/jwk"
-    "github.com/lestrrat-go/jwx/v2/jwt"
+    "<the JWT library>/jwk" // the JWT library's key-set package
+    "<the JWT library>/jwt" // the JWT library's token package
 )
 
 type authorizationValidator struct {
@@ -1343,7 +1343,7 @@ func Start() error {
 └──────────────────────────────────────────────────────────┘
 
 Key: Integration layer has ZERO framework imports.
-     Only infra layer imports Fiber/Gin/etc.
+     Only infra layer imports the HTTP framework.
 ```
 
 ---
@@ -1428,7 +1428,7 @@ When creating or reviewing router infrastructure, verify every item:
 
 - [ ] Framework context wrapped in custom context implementing `adapter.MiddlewareContext`
 - [ ] `FiberMiddleware()` adapter converts `adapter.Middleware` → `fiber.Handler`
-- [ ] Integration layer has ZERO framework imports (no fiber, gin, etc.)
+- [ ] Integration layer has ZERO framework imports (no HTTP framework packages)
 - [ ] Router split into separate files per controller/domain
 - [ ] Main router file only handles setup, global middleware, and delegation
 - [ ] Router has the `public`, `authenticated` and `internal` groups; authenticated routes declare a `dto.RouteRequirement`

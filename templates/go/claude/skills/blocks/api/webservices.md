@@ -71,7 +71,7 @@ type Client interface {
 
 ```go
 // GOOD — URLs from properties, only client + cache in constructor
-func NewPaymentWebservice(client httpClient.Client, cache *redis.Client) adapter.PaymentWebservice {
+func NewPaymentWebservice(client httpClient.Client, cache cacheclient.Client) adapter.PaymentWebservice {
     return &paymentWebservice{client: client, cache: cache}
 }
 
@@ -227,15 +227,15 @@ return errs.InternalServerError(err, "PAY-04500", "Error parsing payment respons
 
 ### Rule 9: Caching When Possible
 
-Webservices can cache responses when the external API data is suitable for caching. Same pattern as persistence caching.
+Webservices can cache responses when the external API data is suitable for caching. Same pattern as persistence caching. In the examples, `cacheclient.Client` stands for the cache helper the project wires (a `Get(ctx, key, &dest) error` / `Put(ctx, key, value) error` wrapper from `pkg/`).
 
 ```go
 type configWebservice struct {
     client httpClient.Client
-    cache  *redis.Client
+    cache  cacheclient.Client
 }
 
-func NewConfigWebservice(client httpClient.Client, cache *redis.Client) adapter.ConfigWebservice {
+func NewConfigWebservice(client httpClient.Client, cache cacheclient.Client) adapter.ConfigWebservice {
     return &configWebservice{client: client, cache: cache}
 }
 
@@ -243,10 +243,8 @@ func (w *configWebservice) GetSettings(ctx context.Context, appId string) (*enti
     logger.Debug(ctx, "Started", map[string]any{"appId": appId})
 
     // Try cache
-    cached, err := w.cache.Get(ctx, fmt.Sprintf("settings:%s", appId)).Result()
-    if err == nil {
-        var settingsDTO dto.Settings
-        _ = json.Unmarshal([]byte(cached), &settingsDTO)
+    var settingsDTO dto.Settings
+    if err := w.cache.Get(ctx, "settings:"+appId, &settingsDTO); err == nil {
         settings := settingsDTO.ToEntity()
         logger.Debug(ctx, "Finished (cache hit)", map[string]any{"appId": appId})
         return &settings, nil
@@ -255,9 +253,10 @@ func (w *configWebservice) GetSettings(ctx context.Context, appId string) (*enti
     // Fallback to external API call
     // ...
 
-    // Cache for next time
-    data, _ := json.Marshal(settingsDTO)
-    w.cache.Set(ctx, fmt.Sprintf("settings:%s", appId), data, 5*time.Minute)
+    // Cache for next time (the cache client applies the configured TTL)
+    if err := w.cache.Put(ctx, "settings:"+appId, settingsDTO); err != nil {
+        logger.Error(ctx, err, "failed to cache settings", map[string]any{"appId": appId})
+    }
 
     settings := settingsDTO.ToEntity()
     logger.Debug(ctx, "Finished (cache miss)", map[string]any{"appId": appId})
@@ -498,10 +497,10 @@ func NewPaymentWebservice(client httpClient.Client, baseURL string) adapter.Paym
 // GOOD — constructor only receives client + cache
 type paymentWebservice struct {
     client httpClient.Client
-    cache  *redis.Client
+    cache  cacheclient.Client
 }
 
-func NewPaymentWebservice(client httpClient.Client, cache *redis.Client) adapter.PaymentWebservice {
+func NewPaymentWebservice(client httpClient.Client, cache cacheclient.Client) adapter.PaymentWebservice {
     return &paymentWebservice{client: client, cache: cache}
 }
 

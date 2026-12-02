@@ -29,6 +29,7 @@
 ./.claude/skills/pkg-logger.md
 ./.claude/skills/pkg-timeutils.md
 ./.claude/skills/properties.md
+./.claude/skills/replacing-a-client.md
 ./.claude/skills/rest-router.md
 ./.claude/skills/services.md
 ./.claude/skills/speckit-analyze/SKILL.md
@@ -68,6 +69,7 @@
 ./Makefile
 ./README.md
 ./cmd/server/main.go
+./import-allowlist.txt
 ./internal/application/adapter/create_item.go
 ./internal/application/adapter/delete_item.go
 ./internal/application/adapter/get_item.go
@@ -156,6 +158,7 @@
 ./pkg/memorystore/store.go
 ./pkg/timeutils/config.go
 ./pkg/timeutils/time.go
+./scripts/check-imports.awk
 ./specs/.gitkeep
 ./test/integration/features/health/health.feature
 ./test/integration/features/items/items_auth.feature

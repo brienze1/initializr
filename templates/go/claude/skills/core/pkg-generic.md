@@ -21,7 +21,7 @@ pkg/
 ├── errs/          ← Custom error types
 ├── logger/        ← Structured logging
 ├── http/          ← HTTP client wrapper
-├── redis/         ← Redis helper
+├── memorystore/   ← In-memory key-value store
 └── timeutils/     ← Time utilities with mocking support
 ```
 
@@ -43,7 +43,7 @@ import (
     "context"
     "encoding/json"
     "time"
-    "github.com/redis/go-redis/v9"
+    "github.com/google/uuid"
 )
 ```
 
@@ -105,8 +105,8 @@ type loggerAdapter interface {
 }
 
 // Constructor accepts the interface
-func NewRedisHelper(client redis.UniversalClient, prefix string, logger loggerAdapter) RedisHelper {
-    return &redisHelper{client: client, prefix: prefix, logger: logger}
+func NewCacheHelper(client cacheClient, prefix string, logger loggerAdapter) CacheHelper {
+    return &cacheHelper{client: client, prefix: prefix, logger: logger}
 }
 ```
 
@@ -132,7 +132,7 @@ The package name matches the folder name. Keep it short and descriptive.
 | `pkg/errs` | `errs` | Custom error types |
 | `pkg/logger` | `logger` | Structured logging |
 | `pkg/http` | `http` | HTTP client wrapper |
-| `pkg/redis` | `redis` (or `redishelper`) | Redis operations helper |
+| `pkg/memorystore` | `memorystore` | In-memory key-value store |
 | `pkg/timeutils` | `timeutils` | Time utilities |
 
 ---

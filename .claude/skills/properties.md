@@ -64,7 +64,7 @@ func Properties() *properties {
 
 ### Rule 3: Secrets — Initialize Once with sync.Once
 
-Secret values (from AWS Secrets Manager, Vault, etc.) are an exception — they MUST be initialized once and stored for the rest of the execution using `sync.Once`.
+Secret values (from a cloud secrets store, a vault service, etc.) are an exception — they MUST be initialized once and stored for the rest of the execution using `sync.Once`.
 
 ```go
 var (
@@ -146,7 +146,7 @@ Usage:
 import "myproject/internal/infra/properties"
 
 url := properties.Properties().Services.PaymentApiUrl
-bucket := properties.Properties().Aws.S3.MediaBucket
+bucket := properties.Properties().Cloud.Storage.MediaBucket
 dbHost := properties.Properties().Database.Main.Host
 ```
 
@@ -199,13 +199,13 @@ type properties struct {
     Application *application
     Broker      *broker
     Database    *database
-    Redis       *redis
-    Aws         *aws
+    Cache       *cache
+    Cloud       *cloud
     Services    *services
 }
 ```
 
-This provides a clean, navigable API: `properties.Properties().Aws.S3.MediaBucket`.
+This provides a clean, navigable API: `properties.Properties().Cloud.Storage.MediaBucket`.
 
 ---
 
@@ -226,8 +226,8 @@ type properties struct {
     Application *application
     Broker      *broker
     Database    *database
-    Redis       *redis
-    Aws         *aws
+    Cache       *cache
+    Cloud       *cloud
     Services    *services
 }
 
@@ -259,7 +259,7 @@ type DatabaseConnection struct {
     Port     string
 }
 
-type redis struct {
+type cache struct {
     Host         string
     Port         string
     Username     string
@@ -267,17 +267,17 @@ type redis struct {
     GlobalPrefix string
 }
 
-type aws struct {
-    S3  *s3
-    Sqs *sqs
+type cloud struct {
+    Storage *storage
+    Queue   *queue
 }
 
-type s3 struct {
+type storage struct {
     Region      string
     MediaBucket string
 }
 
-type sqs struct {
+type queue struct {
     Region string
 }
 
@@ -318,20 +318,20 @@ func Properties() *properties {
                 Port:     os.Getenv("READONLY_DB_PORT"),
             },
         },
-        Redis: &redis{
-            Host:         os.Getenv("REDIS_HOST"),
-            Port:         os.Getenv("REDIS_PORT"),
-            Username:     os.Getenv("REDIS_USERNAME"),
-            Password:     os.Getenv("REDIS_PASSWORD"),
-            GlobalPrefix: os.Getenv("REDIS_GLOBAL_PREFIX"),
+        Cache: &cache{
+            Host:         os.Getenv("CACHE_HOST"),
+            Port:         os.Getenv("CACHE_PORT"),
+            Username:     os.Getenv("CACHE_USERNAME"),
+            Password:     os.Getenv("CACHE_PASSWORD"),
+            GlobalPrefix: os.Getenv("CACHE_GLOBAL_PREFIX"),
         },
-        Aws: &aws{
-            S3: &s3{
-                Region:      os.Getenv("AWS_S3_REGION"),
-                MediaBucket: os.Getenv("AWS_S3_MEDIA_BUCKET"),
+        Cloud: &cloud{
+            Storage: &storage{
+                Region:      os.Getenv("CLOUD_STORAGE_REGION"),
+                MediaBucket: os.Getenv("CLOUD_STORAGE_MEDIA_BUCKET"),
             },
-            Sqs: &sqs{
-                Region: os.Getenv("AWS_SQS_REGION"),
+            Queue: &queue{
+                Region: os.Getenv("CLOUD_QUEUE_REGION"),
             },
         },
         Services: &services{
@@ -405,13 +405,13 @@ func (w *paymentWebservice) Process(ctx context.Context, ...) error {
 
 // In a persistence — inline usage
 func (p *mediaPersistence) Save(ctx context.Context, ...) error {
-    bucket := properties.Properties().Aws.S3.MediaBucket
+    bucket := properties.Properties().Cloud.Storage.MediaBucket
     err := p.cloudStorage.Put(ctx, bucket, objectKey, contentType, reader)
     // ...
 }
 
 // In infra/database — used to build connections
-func NewMainDatabase() *gorm.DB {
+func NewMainDatabase() *sql.DB {
     config := properties.Properties().Database.Main
     dsn := fmt.Sprintf("%s:%s@tcp(%s:%s)/%s", config.User, config.Password, config.Host, config.Port, config.Name)
     // ...
@@ -505,5 +505,5 @@ When creating or reviewing properties, verify every item:
 - [ ] Properties are used inline (`properties.Properties().X.Y`) — never injected or stored
 - [ ] No direct `os.Getenv` calls in integration layer — always go through properties
 - [ ] Helper functions (e.g., `parseInt`) handle type conversions with defaults
-- [ ] Organized by concern (Application, Database, Broker, Services, Aws, etc.)
+- [ ] Organized by concern (Application, Database, Broker, Services, Cloud, etc.)
 - [ ] Follows the comments skill — no inline comments, no unnecessary Go doc comments (see comments.md)

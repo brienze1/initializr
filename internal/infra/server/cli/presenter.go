@@ -62,14 +62,21 @@ func catalogText(response *dto.CatalogResponse) func(io.Writer) {
 		for _, language := range response.Languages {
 			fmt.Fprintf(writer, "%s (%s)\n", language.Name, language.Id)
 			table := tabwriter.NewWriter(writer, 0, 0, 2, ' ', 0)
-			fmt.Fprintln(table, "ID\tKIND\tSTATUS\tDESCRIPTION")
+			fmt.Fprintln(table, "ID\tKIND\tSTATUS\tREQUIRES\tDESCRIPTION")
 			for _, block := range language.Blocks {
-				fmt.Fprintf(table, "%s\t%s\t%s\t%s\n", block.Id, block.Kind, block.Status, block.Description)
+				fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\n", block.Id, block.Kind, block.Status, requiresText(block.Requires), block.Description)
 			}
 			_ = table.Flush()
 			optionsText(writer, language.Blocks)
 		}
 	}
+}
+
+func requiresText(requires []string) string {
+	if len(requires) == 0 {
+		return "-"
+	}
+	return strings.Join(requires, ",")
 }
 
 func optionsText(writer io.Writer, blocks []dto.Block) {

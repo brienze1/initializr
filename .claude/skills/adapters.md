@@ -100,7 +100,7 @@ All adapters follow the pattern: `adapter.{Name}{Type}`
 
 The package is always `adapter`, so usage reads as: `adapter.UserPersistence`, `adapter.ProcessOrderService`, etc.
 
-**Note on infrastructure adapters** (`internal/infra/adapter/`): These are only created when a library does NOT provide a suitable interface for mocking/testing. If the library already provides a common interface (e.g., `*gorm.DB`, `redis.UniversalClient`, `http.Client`), no infra adapter is needed — use the library's interface directly. See the Dependency Injection skill for details.
+**Note on infrastructure adapters** (`internal/infra/adapter/`): These are only created when a library does NOT provide a suitable interface for mocking/testing. If the library already provides a common interface (e.g., `*sql.DB`, a cache library's client interface, `http.Client`), no infra adapter is needed — use the library's interface directly. See the Dependency Injection skill for details.
 
 ---
 
@@ -402,7 +402,7 @@ internal/
         └── cloud_storage.go             ← adapter.CloudStorage (wraps SDK with no common interface)
 ```
 
-**Note:** Infra adapters are rare. Most infrastructure dependencies (GORM, Redis, HTTP) already provide suitable interfaces. Only create an infra adapter when you need to wrap a library that has no testable interface.
+**Note:** Infra adapters are rare. Most infrastructure dependencies (the ORM, the cache client, HTTP) already provide suitable interfaces. Only create an infra adapter when you need to wrap a library that has no testable interface.
 
 ---
 
@@ -488,7 +488,7 @@ Application adapters can only use domain types and primitives.
 ```go
 // BAD — service calling persistence directly without adapter
 type processOrder struct {
-    db *gorm.DB  // WRONG — direct infrastructure dependency
+    db *sql.DB  // WRONG — direct infrastructure dependency
 }
 
 // GOOD — service depends on use case interface, persistence implements it

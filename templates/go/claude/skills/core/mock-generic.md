@@ -15,7 +15,7 @@ Mocks replace external dependencies in BDD tests. They must be generic, inspecta
 ## Core Rules
 
 ### Rule 1: Mock the Outermost Layer
-Mock external infrastructure (DB, Redis, HTTP APIs, queues, storage), NEVER inner layers (persistence, services, use cases).
+Mock external infrastructure (database, cache, HTTP APIs, queues, storage), NEVER inner layers (persistence, services, use cases).
 
 ### Rule 2: Implement the Same Interface
 Mocks must implement the same interface that the real dependency uses, allowing injection via factory setters.
@@ -28,13 +28,13 @@ Every mock must expose methods for test verification:
 - **Validate**: Does a specific field equal a value?
 
 ### Rule 4: Every Mock MUST Have a Reset() Method
-Every mock MUST have a `Reset()` method (or equivalent like `ClearDB()`, `ClearRedis()`) that clears its internal state — accumulated messages, stored files, cached keys, database rows, request history, etc. The `Reset()` method clears STATE only; it does not destroy or recreate the mock instance.
+Every mock MUST have a `Reset()` method (or an equivalent like `ClearDB()`) that clears its internal state — accumulated messages, stored files, cached keys, database rows, request history, etc. The `Reset()` method clears STATE only; it does not destroy or recreate the mock instance.
 
 ### Rule 5: Mock Instances Are Injected ONCE and Reused Forever
 Mock instances are created once in `InitializeScenario`, injected once via factory setters, and live for the entire test suite. They are NEVER recreated or re-injected between scenarios. Only their internal state is cleared via `Reset()`.
 
 ### Rule 6: BDD before() Hooks Reset Mock STATE, Not Mock Instances
-The `before()` hook calls `mock.Reset()`, `ClearDB()`, `ClearRedis()` to clear accumulated data. It does NOT call factory setters to re-inject mocks. It does NOT call factory reset functions (they don't exist).
+The `before()` hook calls `mock.Reset()` (or an equivalent like `ClearDB()`) to clear accumulated data. It does NOT call factory setters to re-inject mocks. It does NOT call factory reset functions (they don't exist).
 
 ### Rule 7: Thread-Safe
 Use `sync.RWMutex` for mocks accessed concurrently (HTTP API mock, message queues).
@@ -43,7 +43,7 @@ Use `sync.RWMutex` for mocks accessed concurrently (HTTP API mock, message queue
 Mocks use singleton or controlled initialization — created once, injected via factory setters ONE TIME.
 
 ### Rule 9: No Internal Imports (When Possible)
-Mocks should ideally implement library interfaces (e.g., `redis.UniversalClient`, `*gorm.DB`) without importing internal code. When they MUST implement internal adapters, keep the coupling minimal.
+Mocks should ideally implement the third-party client's own interface or type (e.g., the cache client's interface, the database handle such as `*sql.DB`) without importing internal code. When they MUST implement internal adapters, keep the coupling minimal.
 
 ---
 
@@ -77,22 +77,24 @@ func (m *MockType) Reset() {
 
 ## Available Mock Skills
 
-| Mock | Purpose | Skill |
-|---|---|---|
-| Database (SQLite) | Replaces MySQL/PostgreSQL | Mock - Database |
-| Redis (miniredis) | Replaces Redis | Mock - Redis |
-| HTTP API | Mocks external REST APIs | Mock - API |
-| SQS | Mocks AWS SQS | Mock - SQS |
-| SNS | Mocks AWS SNS | Mock - SNS |
-| S3 | Mocks AWS S3 | Mock - S3 |
-| Message Broker | Mocks RabbitMQ/generic broker | Mock - Broker |
-| Time | Controls time.Now() | Mock - Time |
-| DynamoDB | Mocks AWS DynamoDB | Mock - DynamoDB |
-| Cloud Storage | Abstracts S3/GCS | Mock - Cloud Storage |
-| MongoDB | Mocks MongoDB | Mock - MongoDB |
-| Secrets Manager | Mocks AWS Secrets Manager | Mock - Secrets Manager |
-| SES | Mocks AWS SES | Mock - SES |
-| Rekognition | Mocks AWS Rekognition | Mock - Rekognition |
+Each block that adds an outer boundary ships its own `mock-<type>.md` skill next to its other skills. Load the
+matching `mock-<type>.md` skill shipped with the block for every mock you touch; when a boundary has no such skill in
+this repo, these generic guidelines are the whole rulebook for it.
+
+| Mock | Purpose |
+|---|---|
+| Database | In-memory substitute for the real database |
+| Cache | In-memory substitute for the cache |
+| HTTP API | Mocks external REST APIs |
+| Queue | Mocks a queue (messages by queue name/URL) |
+| Topic | Mocks a pub/sub topic |
+| Object storage | Mocks object/file storage |
+| Message broker | Mocks the message broker |
+| Time | Controls time.Now() |
+| Document store | Mocks a document store |
+| Secret store | Mocks a secret store |
+| Email delivery | Mocks an email delivery service |
+| Image analysis | Mocks an image analysis service |
 
 ---
 

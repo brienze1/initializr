@@ -49,15 +49,15 @@ entity/
 
 Entities MUST NOT carry any struct tags from integration or infrastructure layers. The domain layer knows nothing about how data is serialized or persisted.
 
-Forbidden tags: `json:`, `bson:`, `gorm:`, `xml:`, `yaml:`, `db:`, `validate:`, `mapstructure:`, `form:`, and any other tag that belongs to an external library.
+Forbidden tags: `json:`, `xml:`, `yaml:`, `db:`, `validate:`, `mapstructure:`, `form:`, the ORM's column/relationship tags, a document store's field tags, and any other tag that belongs to an external library.
 
 > **Note:** Comments in code examples throughout this skill are for teaching purposes only. In actual code, follow the comments skill — no inline comments inside function bodies (see `comments.md`).
 
 ```go
 // BAD — DO NOT DO THIS
 type User struct {
-    ID   int64  `json:"id" bson:"_id" gorm:"primaryKey"`
-    Name string `json:"name" bson:"name"`
+    ID   int64  `json:"id" db:"id"`
+    Name string `json:"name" db:"name"`
 }
 
 // GOOD
@@ -113,7 +113,7 @@ An entity's fields may be composed of:
 | Value objects (domain layer) | types defined in `internal/domain/` |
 | Other entities (same bounded context) | `Schedule`, `Project`, `Credential` inside `Assignment` |
 
-Entities MUST NOT embed structs from other layers (e.g., a GORM `Model`, a MongoDB document type, or an HTTP response struct).
+Entities MUST NOT embed structs from other layers (e.g., the ORM's base model struct, a document store's document type, or an HTTP response struct).
 
 ---
 
@@ -446,8 +446,8 @@ Key points:
 ```go
 // BAD — DO NOT DO THIS
 type User struct {
-    ID   int64  `json:"id" bson:"_id" gorm:"primaryKey"`
-    Name string `json:"name" bson:"name"`
+    ID   int64  `json:"id" db:"id"`
+    Name string `json:"name" db:"name"`
 }
 ```
 
@@ -518,7 +518,7 @@ When creating or reviewing a domain entity, verify every item:
 
 - [ ] File is in `internal/domain/entity/` and declares `package entity`
 - [ ] **One struct per file** — no multiple struct definitions in the same file
-- [ ] No struct tags of any kind (`json`, `bson`, `gorm`, `xml`, `yaml`, `db`, etc.)
+- [ ] No struct tags of any kind (`json`, `xml`, `yaml`, `db`, ORM or document-store tags, etc.)
 - [ ] Imports are limited to stdlib, `internal/domain/`, and domain-safe `pkg/` utilities
 - [ ] Entity is NOT anemic — it has methods that encode business rules
 - [ ] State checks like `status == "x"` live as predicate methods (`IsX() bool`) on the entity

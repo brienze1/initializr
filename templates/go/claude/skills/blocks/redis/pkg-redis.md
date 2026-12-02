@@ -103,4 +103,54 @@ All operations log Started/Finished at Debug level with key and metadata.
 
 ---
 
+## Client Factory — `GetRedis()` / `SetRedis()`
+
+The cache client the helper wraps is built in `internal/infra/dependency/database/redis.go` and follows
+`dependency-injection.md` (the generic cache example there is this factory):
+
+- **Returns `redis.UniversalClient`** — used as-is, no infra adapter: a single-node, cluster or failover client all
+  satisfy it, and miniredis's client implements the same interface in BDD.
+- **Closer** — registered inside the `sync.Once` as `lifecycle.GetRegistry().Register("redis", ...)` calling
+  `client.Close()`. `SetRedis` never registers.
+- **Test hook** — `database.SetRedis(test.redis)` once in `InitializeScenario`; `mock.ClearRedis(t.redis)` in
+  `before()` clears the accumulated keys (see `mock-redis.md`).
+- **Tracing (with the telemetry block)** — the getter instruments the client right after building it with
+  the go-redis tracing extension's `InstrumentTracing(client)` (panicking on error), which reads the global tracer
+  provider; see `telemetry.md`.
+- **Tuning** — connection options (credentials, dial/read/write timeouts, retries, pool size, a startup `Ping`) belong
+  in the getter body, never outside it:
+
+```go
+func GetRedis() redis.UniversalClient {
+    if redisInstance == nil {
+        redisOnce.Do(func() {
+            props := properties.Properties().Redis
+            client := redis.NewClient(&redis.Options{
+                Addr:         props.Addr,
+                DialTimeout:  5 * time.Second,
+                ReadTimeout:  3 * time.Second,
+                WriteTimeout: 3 * time.Second,
+                MaxRetries:   3,
+                PoolSize:     10,
+            })
+            if _, err := client.Ping(context.TODO()).Result(); err != nil {
+                panic("failed to connect to redis: " + err.Error())
+            }
+            redisInstance = client
+            lifecycle.GetRegistry().Register("redis", func(context.Context) error {
+                return client.Close()
+            })
+        })
+    }
+    return redisInstance
+}
+
+func SetRedis(client redis.UniversalClient) {
+    redisOnce.Do(func() {})
+    redisInstance = client
+}
+```
+
+---
+
 - [ ] Follows the comments skill — no inline comments, no unnecessary Go doc comments (see comments.md)

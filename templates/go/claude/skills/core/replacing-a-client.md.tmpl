@@ -1,0 +1,145 @@
+---
+name: Replacing a Client
+description: This skill should be used when a team wants to build an external client (database, cache, queue, broker, tracer, authentication middleware, outbound HTTP client) with its own platform library, or asks "where is X constructed", "how do I swap the driver", "can we use our own library for Y".
+version: 1.0.0
+---
+
+# Replacing a Client — Edit Only the Construction Code
+
+Every external client in this repository is built in **exactly one place**: a getter in
+`internal/infra/dependency/**` (HTTP middleware is wired in `internal/infra/dependency/server/` and implemented in
+`internal/infra/server/**`). The getter returns the library's standard type or a port the inner layers already use,
+so the domain, application, integration adapters, controllers, DTOs, persistence code and BDD steps never change when
+you replace how a client is built.
+
+## The Rules
+
+1. **Edit only the getter body.** Keep its name, its signature (the returned type below) and its `sync.Once`.
+2. **Nothing outside `internal/infra/dependency`, `internal/infra/server` and `cmd/` may import the replacement library.**
+   The inner layers keep talking to the returned type or port.
+3. **Keep the test hook working.** BDD injects in-memory fakes through the `Set…` function next to each getter; the
+   setter must keep assigning the received value (it never builds anything).
+4. **Keep registering the closer.** If the client holds connections, register its close function where it is built:
+   `lifecycle.GetRegistry().Register("<name>", client.Close)`. Setters never register.
+5. **Prove it.** `make validate` (including `make check-imports`) and `make bdd` stay green, and `git diff --stat`
+   shows only `internal/infra/dependency/**`, `internal/infra/server/**` and `cmd/**`.
+
+---
+[[- range .Databases]]
+
+## Database — [[.Name]]
+
+| | |
+|---|---|
+| File | `internal/infra/dependency/database/[[.Name]]_db.go` |
+| Function | `Get[[.Title]]Db() *gorm.DB` |
+| Returns | `*gorm.DB` — any driver or connection pool your library builds, opened into the same type |
+| Test hook | `Set[[.Title]]Db` (BDD injects an in-memory database) |
+| Closer | the underlying `*sql.DB` |
+[[- end]]
+[[- if has "redis"]]
+
+## Cache
+
+| | |
+|---|---|
+| File | `internal/infra/dependency/database/redis.go` |
+| Function | `GetRedis() redis.UniversalClient` |
+| Returns | `redis.UniversalClient` — a single-node, cluster or failover client all satisfy it |
+| Test hook | `SetRedis` (BDD injects an in-memory server's client) |
+| Closer | `client.Close` |
+[[- end]]
+[[- if has "sqs"]]
+
+## Queue client
+
+| | |
+|---|---|
+| File | `internal/infra/dependency/database/sqs.go` |
+| Function | `GetSqs() aws.SqsApi` |
+| Returns | `aws.SqsApi` (`pkg/aws`) — the subset of the queue SDK client the publisher uses |
+| Test hook | `SetSqs` (BDD injects an in-memory queue) |
+| Closer | the client's HTTP transport |
+
+The publisher built on top of it is `GetSqsItemEventsPublisher()` in
+`internal/infra/dependency/messaging/sqs_item_events.go`; it returns the `adapter.MessagePublisher[dto.ItemEvent]` port.
+[[- end]]
+[[- if has "rabbitmq"]]
+
+## Broker
+
+| | |
+|---|---|
+| File | `internal/infra/dependency/database/rabbitmq.go` |
+| Function | `GetRabbitmq() rabbitmq.Connection` |
+| Returns | `rabbitmq.Connection` (`pkg/rabbitmq`) |
+| Closer | `connection.Close` |
+
+The ports the code uses are built next to it:
+
+| File | Function | Returns | Test hook |
+|---|---|---|---|
+| `internal/infra/dependency/messaging/rabbitmq_item_events.go` | `GetRabbitmqItemEventsPublisher()` | `adapter.MessagePublisher[dto.ItemEvent]` | `SetRabbitmqItemEventsPublisher` |
+[[- if has "worker"]]
+| `internal/infra/dependency/messaging/item_commands.go` | `GetItemCommandsConsumer()` | `adapter.MessageConsumer[dto.CreateItem]` | `SetItemCommandsConsumer` |
+[[- end]]
+
+To move to another broker library, return a different implementation of the same ports from these functions; the
+consumers, the worker and the BDD in-memory broker keep working unchanged.
+[[- end]]
+[[- if has "otel"]]
+
+## Tracer provider
+
+| | |
+|---|---|
+| File | `internal/infra/dependency/telemetry/tracer_provider.go` |
+| Function | `GetTracerProvider() trace.TracerProvider` |
+| Returns | `trace.TracerProvider` — your telemetry setup's provider, or a no-op provider |
+| Test hook | `SetTracerProvider` (BDD injects an in-memory span recorder) |
+| Closer | `provider.Shutdown` |
+
+Keep setting the global provider and propagator in the getter (`otel.SetTracerProvider`, `otel.SetTextMapPropagator`):
+the instrumented clients read them.
+[[- end]]
+
+## Authenticated route group middleware
+
+| | |
+|---|---|
+| File | `internal/infra/dependency/server/router.go` (`GetApp`, the middleware list) |
+| Implementations | `internal/infra/server/middleware/` (framework adapters) or `internal/integration/entrypoint/middleware/` |
+| Type | `adapter.Middleware` |
+| Test hook | every HTTP scenario of the BDD suite runs through it |
+
+Add your platform's middleware (authentication, rate limiting, auditing) to the list passed to the router: it is
+attached to the authenticated and internal route groups; the public group (health) never gets it.
+[[- if eq (option "auth") "jwt"]]
+
+## Token validation
+
+| | |
+|---|---|
+| File | `internal/infra/dependency/entrypoint/authorization_validator.go` |
+| Function | `GetAuthorizationValidator() adapter.AuthorizationValidator` |
+| Returns | `adapter.AuthorizationValidator` — validates the token and the route's scopes |
+| Test hook | the BDD suite signs tokens with a test key served by an `httptest` key-set endpoint |
+[[- end]]
+
+## Outbound HTTP client
+
+| | |
+|---|---|
+| File | `internal/infra/dependency/http/client.go` |
+| Function | `GetHttpClient() httpClient.Client` |
+| Returns | `httpClient.Client` (`pkg/http`) — wrap your library's transport in it |
+| Test hook | `SetHttpClient` |
+| Closer | idle connections of the transport |
+
+## When an Inner Layer Needs a New Module
+
+Domain, application and integration may import only the standard library, this module and the third-party modules
+listed for their layer in `import-allowlist.txt` (`<layer> <module-prefix>` per line). `make check-imports` (part of
+`make validate`) fails on anything else and on imports that break the dependency direction. Adding a line is a
+conscious architecture decision: make it in its own commit and explain it in the pull request. A replacement library
+belongs in the getter, never in this file.

@@ -28,21 +28,19 @@ test/
     │   ├── when_steps_test.go         ← When step implementations
     │   ├── then_steps_test.go         ← Then step implementations
     │   └── helpers_test.go            ← Shared test utilities
-    ├── mock/                  ← Mock implementations
+    ├── mock/                  ← Mock implementations (one file per outer boundary)
     │   ├── api.go             ← HTTP API mock
-    │   ├── db.go              ← SQLite database mock
-    │   ├── redis.go           ← Redis mock (miniredis)
-    │   ├── sqs.go             ← AWS SQS mock
-    │   ├── sns.go             ← AWS SNS mock
-    │   ├── s3.go              ← AWS S3 mock
-    │   ├── dynamodb.go        ← AWS DynamoDB mock
+    │   ├── db.go              ← Database mock (in-memory substitute)
+    │   ├── cache.go           ← Cache mock (in-memory substitute)
+    │   ├── queue.go           ← Queue mock
+    │   ├── topic.go           ← Topic (pub/sub) mock
+    │   ├── object_storage.go  ← Object storage mock
+    │   ├── document_store.go  ← Document store mock
     │   ├── broker.go          ← Message broker mock
-    │   ├── cloud_storage.go   ← Cloud storage mock
     │   ├── time.go            ← Time mock
-    │   ├── ses.go             ← AWS SES mock
-    │   ├── secrets_manager.go ← Secrets Manager mock
-    │   ├── rekognition.go     ← AWS Rekognition mock
-    │   └── mongo.go           ← MongoDB mock
+    │   ├── email.go           ← Email delivery service mock
+    │   ├── secrets.go         ← Secret store mock
+    │   └── image_analysis.go  ← Image analysis service mock
     └── resources/             ← Test files (videos, images, CSVs, .env)
 ```
 
@@ -55,14 +53,13 @@ test/
 NEVER mock inner layers (persistence, services, use cases). Always mock the actual external dependencies:
 
 ```
-MOCK THESE (outermost):              NEVER MOCK THESE (inner):
-├── Database (SQLite instead of MySQL/Postgres)  ├── Persistence files
-├── Redis (miniredis)                            ├── Services
-├── HTTP APIs (httptest mock server)             ├── Use cases
-├── SQS/SNS (in-memory mock)                    ├── Controllers
-├── S3 (in-memory mock)                         ├── Publishers
-├── DynamoDB (in-memory mock)                   └── Webservices
-├── MongoDB (in-memory mock)
+MOCK THESE (outermost):                                NEVER MOCK THESE (inner):
+├── Database (in-memory substitute for the real one)   ├── Persistence files
+├── Cache (in-memory substitute)                       ├── Services
+├── HTTP APIs (httptest mock server)                   ├── Use cases
+├── Queues / topics (in-memory mock)                   ├── Controllers
+├── Object storage (in-memory mock)                    ├── Publishers
+├── Document stores (in-memory mock)                   └── Webservices
 ├── Time (controllable clock)
 └── Message brokers (in-memory mock)
 ```
@@ -82,11 +79,12 @@ Use the dependency injection factory setters (see Dependency Injection skill) to
 ```go
 // newTestUtils — runs its body ONCE (sync.Once), InitializeScenario calls it for every scenario
 database.SetMainDb(test.mainDb.DbConn)
-database.SetRedis(test.redis)
-storage.SetCloudStorage(test.cloudStorage)
+database.SetCache(test.cache)
+storage.SetObjectStorage(test.objectStorage)
 ```
 
-Mock instances live forever. Between scenarios, only mock STATE is cleared (via `Reset()`, `ClearDB()`, `ClearRedis()`) — never re-inject mocks via setters.
+Mock instances live forever. Between scenarios, only mock STATE is cleared (via `Reset()` or an equivalent such as
+`ClearDB()`) — never re-inject mocks via setters.
 
 ### Rule 2b: Between Scenarios, Only Mock State Is Cleared
 
@@ -94,9 +92,9 @@ The `before()` hook resets accumulated mock data, NOT mock instances or factorie
 
 ```go
 func (t *testUtils) before() {
-    mock.ClearRedis(t.redis)       // clear keys — NOT re-inject
+    t.cache.Reset()                 // clear keys — NOT re-inject
     t.broker.Reset()                // clear messages — NOT re-inject
-    t.cloudStorage.Reset()          // clear files — NOT re-inject
+    t.objectStorage.Reset()         // clear files — NOT re-inject
     t.mainDb.ClearDB()              // truncate tables — NOT re-inject
 }
 ```
@@ -115,7 +113,8 @@ See: **Feature Files skill** for patterns and conventions.
 
 All mocks must provide methods for test assertions — counting messages, retrieving sent data, checking call history, etc.
 
-See: **Mock skills** for each mock type.
+See: **Mock skills** for each mock type — `mock-generic.md`, plus the matching `mock-<type>.md` skill shipped with the
+block that adds that boundary.
 
 ---
 
@@ -181,17 +180,7 @@ go test ./test/integration/steps/ -v -scenarios="@specific_test"
 | **Step Definitions** | How to write reusable step definitions |
 | **Feature Files** | How to write Gherkin feature files |
 | **Mock - Generic** | General mock creation guidelines |
-| **Mock - Database** | SQLite in-memory mock |
-| **Mock - Redis** | Miniredis mock |
-| **Mock - API** | HTTP API mock server |
-| **Mock - SQS** | AWS SQS mock |
-| **Mock - SNS** | AWS SNS mock |
-| **Mock - S3** | AWS S3 mock |
-| **Mock - Broker** | Message broker mock |
-| **Mock - Time** | Controllable time mock |
-| **Mock - DynamoDB** | AWS DynamoDB mock |
-| **Mock - Cloud Storage** | Cloud storage abstraction mock |
-| **Mock - MongoDB** | MongoDB mock |
+| **Mock - per boundary** | One per outer boundary (database, cache, HTTP API, queue, broker, …) — use the matching `mock-<type>.md` skill shipped with the block that adds that boundary; if the repo has none for a boundary, follow `mock-generic.md` |
 
 ---
 

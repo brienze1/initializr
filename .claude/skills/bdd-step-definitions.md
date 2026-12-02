@@ -25,10 +25,10 @@ test/integration/steps/
 ├── given_env_steps_test.go    ← Given steps for environment variables and headers
 ├── given_api_steps_test.go    ← Given steps for mock API response configuration
 ├── when_http_steps_test.go    ← When steps for HTTP calls (REST API tests)
-├── when_event_steps_test.go   ← When steps for event processing (SQS, SNS, Lambda)
+├── when_event_steps_test.go   ← When steps for event processing (queue, topic, serverless handler)
 ├── then_response_steps_test.go ← Then steps for HTTP response assertions
 ├── then_db_steps_test.go      ← Then steps for database state verification
-├── then_queue_steps_test.go   ← Then steps for SQS/SNS message verification
+├── then_queue_steps_test.go   ← Then steps for queue/topic message verification
 ├── then_api_steps_test.go     ← Then steps for mock API request verification
 └── helpers_test.go            ← Shared utilities (execute HTTP, parse JSON, etc.)
 ```
@@ -54,7 +54,7 @@ ctx.Given(`^the "([^"]*)" exists$`, test.theExists)
 ctx.Given(`^the tables are empty$`, test.theTablesAreEmpty)
 
 // BAD — too specific, only works for one scenario
-ctx.Given(`^a campaign with id 123 and title "Test" exists$`, test.specificCampaignSetup)  // WRONG
+ctx.Given(`^an item with id 123 and title "Test" exists$`, test.specificItemSetup)  // WRONG
 ```
 
 ### Rule 3: Use Regex Parameters for Flexibility
@@ -64,7 +64,7 @@ Steps use regex groups `([^"]*)` to capture variable values from feature files:
 ```go
 ctx.Given(`^the "([^"]*)" env var is set to "([^"]*)"$`, test.theEnvVarIsSetTo)
 ctx.Then(`^the db should contain (\d+) objects in the "([^"]*)" table$`, test.theDbShouldContainObjectsInTheTable)
-ctx.Then(`^the sqs queue "([^"]*)" should have (\d+) messages published$`, test.theSqsQueueShouldHaveMessagesPublished)
+ctx.Then(`^the queue "([^"]*)" should have (\d+) messages published$`, test.theQueueShouldHaveMessagesPublished)
 ```
 
 ---
@@ -79,10 +79,10 @@ type testUtils struct {
     response     *response
     time         *mock.Time
     api          *mock.ApiMock
-    mainDb       *mock.Db
-    redis        *redis.Client
-    broker       *mock.BrokerClient[any]
-    cloudStorage *mock.CloudStorageClient
+    mainDb        *mock.Db
+    cache         *mock.Cache
+    broker        *mock.BrokerClient[any]
+    objectStorage *mock.ObjectStorageClient
 }
 
 type response struct {
@@ -109,9 +109,9 @@ func buildTestUtils() *testUtils {
         client:       &http.Client{},
         time:         mock.NewTime(),
         api:          mock.NewApiServer(),
-        redis:        mock.NewRedis(),
-        broker:       mock.NewBrokerClient[any](),
-        cloudStorage: mock.NewCloudStorageClient(),
+        cache:         mock.NewCache(),
+        broker:        mock.NewBrokerClient[any](),
+        objectStorage: mock.NewObjectStorageClient(),
         mainDb: mock.NewDb("main", map[string]any{
             "users":  &model.User{},
             "orders": &model.Order{},
@@ -120,8 +120,8 @@ func buildTestUtils() *testUtils {
 
     // Inject mocks into factories ONE TIME (never repeated per-scenario)
     database.SetMainDb(test.mainDb.DbConn)
-    database.SetRedis(test.redis)
-    storage.SetCloudStorage(test.cloudStorage)
+    database.SetCache(test.cache)
+    storage.SetObjectStorage(test.objectStorage)
     timeutils.SetCurrentTimeProvider(test.time.Now)
     return test
 }
@@ -145,15 +145,15 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 
     // When
     ctx.When(`^I call "([^"]*)" "([^"]*)" with the following payload$`, test.iCallWithTheFollowingPayload)
-    ctx.When(`^the following event is received via sqs$`, test.theFollowingEventIsReceivedViaQueue)
-    ctx.When(`^the following event is received via sns$`, test.theFollowingEventIsReceivedViaTopic)
+    ctx.When(`^the following event is received via the queue$`, test.theFollowingEventIsReceivedViaQueue)
+    ctx.When(`^the following event is received via the topic$`, test.theFollowingEventIsReceivedViaTopic)
 
     // Then
     ctx.Then(`^the status returned should be (\d+)$`, test.theStatusReturnedShouldBe)
     ctx.Then(`^the response should contain the field "([^"]*)" equal to "([^"]*)"$`, test.theResponseShouldContainTheFieldEqualTo)
     ctx.Then(`^the db should contain (\d+) objects in the "([^"]*)" table$`, test.theDbShouldContainObjectsInTheTable)
-    ctx.Then(`^the sqs queue "([^"]*)" should have (\d+) messages published$`, test.theSqsQueueShouldHaveMessagesPublished)
-    ctx.Then(`^the sns topic "([^"]*)" should have (\d+) messages published$`, test.theSnsTopicShouldHaveMessagesPublished)
+    ctx.Then(`^the queue "([^"]*)" should have (\d+) messages published$`, test.theQueueShouldHaveMessagesPublished)
+    ctx.Then(`^the topic "([^"]*)" should have (\d+) messages published$`, test.theTopicShouldHaveMessagesPublished)
 }
 ```
 
@@ -181,8 +181,8 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 | `I call "METHOD" "path" with the following payload` + JSON | HTTP request with body |
 | `I call "METHOD" "path" with multipart form data` + table | Multipart form request |
 | `I call "METHOD" "path" with the following csv payload` + CSV | CSV upload |
-| `the following event is received via sqs` + JSON | Simulates SQS message |
-| `the following event is received via sns` + JSON | Simulates SNS message |
+| `the following event is received via the queue` + JSON | Simulates a queue message |
+| `the following event is received via the topic` + JSON | Simulates a topic message |
 
 ### Then Steps (Assertions)
 
@@ -191,13 +191,13 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 | `the status returned should be CODE` | Validates HTTP status |
 | `the response should contain the field "path" equal to "value"` | Validates response JSON field |
 | `the response should contain the field "path" array length equal to N` | Validates array length |
-| `the lambda should finish without errors` | Validates no error returned |
-| `the lambda should finish with "message" error` | Validates specific error |
+| `the handler should finish without errors` | Validates no error returned |
+| `the handler should finish with "message" error` | Validates specific error |
 | `the db should contain N objects in the "table" table` | Counts DB records |
 | `the db should contain the "table" with the id "id" colum "col" equal to "val"` | Validates specific record |
-| `the sqs queue "url" should have N messages published` | Counts SQS messages |
-| `the sqs queue "url" should have the N message published with "field" field equal to "value"` | Validates SQS message content |
-| `the sns topic "arn" should have N messages published` | Counts SNS messages |
+| `the queue "url" should have N messages published` | Counts queue messages |
+| `the queue "url" should have the N message published with "field" field equal to "value"` | Validates queue message content |
+| `the topic "id" should have N messages published` | Counts topic messages |
 | `the N "METHOD" request for "path" headers should have the variable "key" with value "val"` | Validates mock API received headers |
 | `the N "METHOD" request for "path" json body should have the variable "field" with value "val"` | Validates mock API received body |
 
@@ -215,15 +215,15 @@ func (t *testUtils) before() {
     t.headers = make(map[string]string)
 
     // Clear mock STATE only — mock instances live forever
-    mock.ClearRedis(t.redis)
+    t.cache.Reset()
     t.broker.Reset()
-    t.cloudStorage.Reset()
+    t.objectStorage.Reset()
     t.mainDb.ClearDB()
     t.api.Start()
 
     // NEVER do this in before():
-    // database.SetRedis(t.redis)           // WRONG — setter is ONE-TIME in InitializeScenario
-    // storage.SetCloudStorage(t.storage)   // WRONG — setter is ONE-TIME in InitializeScenario
+    // database.SetCache(t.cache)                  // WRONG — setter is ONE-TIME in InitializeScenario
+    // storage.SetObjectStorage(t.objectStorage)   // WRONG — setter is ONE-TIME in InitializeScenario
     // someFactory.ResetSomething()          // WRONG — factories NEVER have Reset functions
 }
 ```

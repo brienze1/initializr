@@ -134,7 +134,7 @@ project-root/
 │       ├── dependency/                         → Skill: dependency-injection
 │       │   ├── database/
 │       │   │   ├── main_db.go
-│       │   │   └── redis.go
+│       │   │   └── cache.go
 │       │   ├── integration/
 │       │   │   ├── user_persistence.go
 │       │   │   ├── payment_webservice.go
@@ -152,9 +152,9 @@ project-root/
 │       │   │   ├── router.go
 │       │   │   └── user_routes.go
 │       │   ├── context/
-│       │   │   └── fiber.go
+│       │   │   └── <framework>.go               ← one per HTTP framework
 │       │   └── middleware/
-│       │       └── fiber_middleware.go
+│       │       └── <framework>_middleware.go
 │       └── adapter/                         ← Infra adapters (only when lib has no interface)
 │           └── cloud_storage.go                → Skill: adapters
 │
@@ -162,10 +162,10 @@ project-root/
 │   ├── errs/                                   → Skill: pkg-errs
 │   ├── logger/                                 → Skill: pkg-logger
 │   ├── http/                                   → Skill: pkg-http
-│   ├── redis/                                  → Skill: pkg-redis
+│   ├── <cache>/                                → Skill: pkg-<cache> (shipped with the cache block)
 │   ├── timeutils/                              → Skill: pkg-timeutils
 │   ├── lifecycle/                              → Skill: pkg-lifecycle
-│   ├── aws/                                    → Skill: pkg-aws
+│   ├── <cloud>/                                → Skill: pkg-<cloud> (shipped with the queue block)
 │   ├── dbutils/                                → Skill: pkg-dbutils
 │   ├── encryption/                             → Skill: pkg-encryption
 │   ├── geoutils/                               → Skill: pkg-geoutils
@@ -185,11 +185,11 @@ project-root/
 │       │   └── then_steps_test.go
 │       ├── mock/                               → Skill: mock-generic + individual mocks
 │       │   ├── db.go
-│       │   ├── redis.go
+│       │   ├── cache.go
 │       │   ├── api.go
-│       │   ├── sqs.go
-│       │   ├── sns.go
-│       │   ├── s3.go
+│       │   ├── queue.go
+│       │   ├── topic.go
+│       │   ├── object_storage.go
 │       │   ├── broker.go
 │       │   ├── time.go
 │       │   └── cloud_storage.go
@@ -221,12 +221,15 @@ Integration:
 
 Infrastructure:
   ├── Can import: everything (outermost layer)
-  └── This is where frameworks live (Fiber, GORM, AWS SDK, etc.)
+  └── This is where frameworks live (the HTTP framework, the ORM, the cloud SDK, etc.)
 
 pkg/:
   ├── Can import: Go stdlib, external libs
   └── Cannot import: internal/ (anything), other pkg/ packages
 ```
+
+The third-party modules each inner layer (domain, application, integration) may import are listed in
+`import-allowlist.txt` and enforced by `make check-imports` (part of `make validate`).
 
 ---
 
@@ -300,9 +303,9 @@ Returns domain entity (entity.User)
 ```
 HTTP Request
     ↓
-[infra] Fiber Router → validates (scope, path, query, payload) via middleware chain
+[infra] HTTP framework router → validates (scope, path, query, payload) via middleware chain
     ↓
-[infra] FiberMiddleware converts fiber.Handler → adapter.Middleware
+[infra] The framework middleware adapter converts the framework's handler → adapter.Middleware
     ↓
 [integration] Controller receives validated data via ctx.Locals()
     ↓ converts DTO → entity via dto.ToEntity()
@@ -321,7 +324,7 @@ Response flows back up: entity → DTO → JSON response
 ### Event/Message Processing
 
 ```
-Message arrives (SQS, RabbitMQ, SNS)
+Message arrives (queue, broker, topic)
     ↓
 [infra] Broker consumer calls controller handler
     ↓
@@ -349,7 +352,7 @@ Domain knows nothing. Infrastructure knows everything. Each layer only knows inn
 → Skill: **adapters**
 
 ### 3. Framework Decoupling
-Frameworks (Fiber, GORM, AWS SDK) live in infra or are wrapped in pkg/. The integration layer never imports frameworks directly.
+Frameworks (the HTTP framework, the ORM, the cloud SDK) live in infra or are wrapped in pkg/. The integration layer never imports frameworks directly.
 → Skills: **rest-router**, **persistence**, **webservices**, **publishers**
 
 ### 4. Adapter Interfaces for Every Cross-Layer Call
@@ -373,7 +376,7 @@ No centralized injector. Distributed singleton factories, each pulling from othe
 → Skill: **dependency-injection**
 
 ### 9. BDD Tests Mock the Outermost Layer
-Mock databases (SQLite), APIs (httptest), queues (in-memory) — never inner layers.
+Mock databases (in-memory substitute), APIs (httptest), queues (in-memory) — never inner layers.
 → Skills: **bdd-testing**, **mock-generic**
 
 ### 10. Packages Are Self-Contained

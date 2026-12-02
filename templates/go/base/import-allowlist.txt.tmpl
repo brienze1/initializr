@@ -1,0 +1,14 @@
+# Third-party modules the inner layers may import, one "<layer> <module-prefix>" per line.
+# Layers: domain, application, integration. internal/infra, cmd and pkg/ may import any module.
+# Adding a line is a conscious architecture decision: explain it in the pull request. make check-imports enforces this file.
+integration github.com/go-playground/validator/v10
+integration github.com/google/uuid
+[[- if eq (option "auth") "jwt"]]
+integration github.com/lestrrat-go/jwx/v2
+[[- end]]
+[[- if .Databases]]
+integration gorm.io/gorm
+[[- end]]
+[[- if and (has "otel") (has "sqs" "rabbitmq")]]
+integration go.opentelemetry.io/otel
+[[- end]]

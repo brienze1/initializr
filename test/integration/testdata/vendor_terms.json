@@ -1,0 +1,507 @@
+{
+  "terms": [
+    {
+      "term": "Redis",
+      "allowedBy": [
+        "redis"
+      ]
+    },
+    {
+      "term": "redis",
+      "allowedBy": [
+        "redis"
+      ]
+    },
+    {
+      "term": "miniredis",
+      "allowedBy": [
+        "redis"
+      ]
+    },
+    {
+      "term": "AWS",
+      "allowedBy": [
+        "sqs"
+      ]
+    },
+    {
+      "term": "Aws",
+      "allowedBy": [
+        "sqs"
+      ]
+    },
+    {
+      "term": "aws",
+      "allowedBy": [
+        "sqs"
+      ]
+    },
+    {
+      "term": "SQS",
+      "allowedBy": [
+        "sqs"
+      ]
+    },
+    {
+      "term": "Sqs",
+      "allowedBy": [
+        "sqs"
+      ]
+    },
+    {
+      "term": "sqs",
+      "allowedBy": [
+        "sqs"
+      ]
+    },
+    {
+      "term": "SNS",
+      "allowedBy": [
+        "sqs"
+      ]
+    },
+    {
+      "term": "Sns",
+      "allowedBy": [
+        "sqs"
+      ]
+    },
+    {
+      "term": "sns",
+      "allowedBy": [
+        "sqs"
+      ]
+    },
+    {
+      "term": "S3",
+      "allowedBy": [
+        "sqs"
+      ]
+    },
+    {
+      "term": "localstack",
+      "allowedBy": [
+        "sqs"
+      ]
+    },
+    {
+      "term": "LocalStack",
+      "allowedBy": [
+        "sqs"
+      ]
+    },
+    {
+      "term": "RabbitMQ",
+      "allowedBy": [
+        "rabbitmq"
+      ]
+    },
+    {
+      "term": "Rabbitmq",
+      "allowedBy": [
+        "rabbitmq"
+      ]
+    },
+    {
+      "term": "rabbitmq",
+      "allowedBy": [
+        "rabbitmq"
+      ]
+    },
+    {
+      "term": "AMQP",
+      "allowedBy": [
+        "rabbitmq"
+      ]
+    },
+    {
+      "term": "amqp",
+      "allowedBy": [
+        "rabbitmq"
+      ]
+    },
+    {
+      "term": "amqp091",
+      "allowedBy": [
+        "rabbitmq"
+      ]
+    },
+    {
+      "term": "Postgres",
+      "allowedBy": [
+        "postgres"
+      ]
+    },
+    {
+      "term": "PostgreSQL",
+      "allowedBy": [
+        "postgres"
+      ]
+    },
+    {
+      "term": "postgres",
+      "allowedBy": [
+        "postgres"
+      ]
+    },
+    {
+      "term": "postgresql",
+      "allowedBy": [
+        "postgres"
+      ]
+    },
+    {
+      "term": "MySQL",
+      "allowedBy": [
+        "mysql"
+      ]
+    },
+    {
+      "term": "Mysql",
+      "allowedBy": [
+        "mysql"
+      ]
+    },
+    {
+      "term": "mysql",
+      "allowedBy": [
+        "mysql"
+      ]
+    },
+    {
+      "term": "GORM",
+      "allowedBy": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "term": "Gorm",
+      "allowedBy": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "term": "gorm",
+      "allowedBy": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "term": "SQLite",
+      "allowedBy": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "term": "Sqlite",
+      "allowedBy": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "term": "sqlite",
+      "allowedBy": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "term": "golang-migrate",
+      "allowedBy": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "term": "OpenTelemetry",
+      "allowedBy": [
+        "otel"
+      ]
+    },
+    {
+      "term": "otel",
+      "allowedBy": [
+        "otel"
+      ]
+    },
+    {
+      "term": "OTel",
+      "allowedBy": [
+        "otel"
+      ]
+    },
+    {
+      "term": "OTLP",
+      "allowedBy": [
+        "otel"
+      ]
+    },
+    {
+      "term": "otlp",
+      "allowedBy": [
+        "otel"
+      ]
+    },
+    {
+      "term": "otlptracehttp",
+      "allowedBy": [
+        "otel"
+      ]
+    },
+    {
+      "term": "otelfiber",
+      "allowedBy": [
+        "otel"
+      ]
+    },
+    {
+      "term": "otelgin",
+      "allowedBy": [
+        "otel"
+      ]
+    },
+    {
+      "term": "otelhttp",
+      "allowedBy": [
+        "otel"
+      ]
+    },
+    {
+      "term": "redisotel",
+      "allowedBy": [
+        "otel"
+      ]
+    },
+    {
+      "term": "Fiber",
+      "allowedBy": [
+        "server=fiber"
+      ]
+    },
+    {
+      "term": "fiber",
+      "allowedBy": [
+        "server=fiber"
+      ]
+    },
+    {
+      "term": "gofiber",
+      "allowedBy": [
+        "server=fiber"
+      ]
+    },
+    {
+      "term": "Gin",
+      "allowedBy": [
+        "server=gin"
+      ]
+    },
+    {
+      "term": "gin",
+      "allowedBy": [
+        "server=gin"
+      ]
+    },
+    {
+      "term": "gin-gonic",
+      "allowedBy": [
+        "server=gin"
+      ]
+    },
+    {
+      "term": "jwx",
+      "allowedBy": [
+        "auth=jwt"
+      ]
+    },
+    {
+      "term": "lestrrat",
+      "allowedBy": [
+        "auth=jwt"
+      ]
+    },
+    {
+      "term": "robfig",
+      "allowedBy": [
+        "worker"
+      ]
+    },
+    {
+      "term": "DynamoDB",
+      "allowedBy": []
+    },
+    {
+      "term": "Dynamodb",
+      "allowedBy": []
+    },
+    {
+      "term": "dynamodb",
+      "allowedBy": []
+    },
+    {
+      "term": "dynamodbav",
+      "allowedBy": []
+    },
+    {
+      "term": "MongoDB",
+      "allowedBy": []
+    },
+    {
+      "term": "Mongo",
+      "allowedBy": []
+    },
+    {
+      "term": "mongo",
+      "allowedBy": []
+    },
+    {
+      "term": "mongodb",
+      "allowedBy": []
+    },
+    {
+      "term": "Rekognition",
+      "allowedBy": []
+    },
+    {
+      "term": "rekognition",
+      "allowedBy": []
+    },
+    {
+      "term": "SES",
+      "allowedBy": []
+    },
+    {
+      "term": "Ses",
+      "allowedBy": []
+    },
+    {
+      "term": "SecretsManager",
+      "allowedBy": []
+    },
+    {
+      "term": "secretsmanager",
+      "allowedBy": []
+    },
+    {
+      "term": "Kafka",
+      "allowedBy": []
+    },
+    {
+      "term": "kafka",
+      "allowedBy": []
+    },
+    {
+      "term": "Datadog",
+      "allowedBy": []
+    },
+    {
+      "term": "datadog",
+      "allowedBy": []
+    },
+    {
+      "term": "NewRelic",
+      "allowedBy": []
+    },
+    {
+      "term": "Jaeger",
+      "allowedBy": []
+    },
+    {
+      "term": "jaeger",
+      "allowedBy": []
+    },
+    {
+      "term": "Zipkin",
+      "allowedBy": []
+    },
+    {
+      "term": "zipkin",
+      "allowedBy": []
+    },
+    {
+      "term": "Honeycomb",
+      "allowedBy": []
+    },
+    {
+      "term": "Azure",
+      "allowedBy": []
+    },
+    {
+      "term": "GCP",
+      "allowedBy": []
+    },
+    {
+      "term": "Firestore",
+      "allowedBy": []
+    },
+    {
+      "term": "testcontainers",
+      "allowedBy": []
+    },
+    {
+      "term": "Testcontainers",
+      "allowedBy": []
+    },
+    {
+      "term": "Docker",
+      "allowedBy": []
+    },
+    {
+      "term": "docker",
+      "allowedBy": []
+    },
+    {
+      "term": "docker-compose",
+      "allowedBy": []
+    }
+  ],
+  "exemptions": [
+    {
+      "path": ".specify/**",
+      "terms": [
+        "Docker",
+        "docker"
+      ]
+    },
+    {
+      "path": ".claude/skills/speckit-*/**",
+      "terms": [
+        "Docker",
+        "docker"
+      ]
+    },
+    {
+      "path": "README.md",
+      "terms": [
+        "Docker",
+        "docker",
+        "docker-compose"
+      ]
+    },
+    {
+      "path": "CLAUDE.md",
+      "terms": [
+        "docker",
+        "docker-compose"
+      ]
+    },
+    {
+      "path": "Makefile",
+      "terms": [
+        "docker"
+      ]
+    },
+    {
+      "path": "docker-compose.yml",
+      "terms": [
+        "Docker",
+        "docker"
+      ]
+    }
+  ]
+}

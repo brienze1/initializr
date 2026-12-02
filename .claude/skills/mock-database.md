@@ -6,7 +6,7 @@ version: 1.0.0
 
 # Mock: Database (SQLite In-Memory)
 
-Replaces MySQL/PostgreSQL with SQLite in-memory for BDD tests. Uses GORM so the same queries work in both production and tests.
+Replaces the production SQL database with SQLite in-memory for BDD tests. Uses GORM so the same queries work in both production and tests.
 
 **Location:** `test/integration/mock/db.go`
 
@@ -86,8 +86,8 @@ database.SetMainDb(test.db.DbConn)
 
 **Supports multiple databases** (multiton pattern):
 ```go
-test.maestroDb = mock.NewDb("maestro", maestroModels)
-test.catalystDb = mock.NewDb("catalyst", catalystModels)
+test.mainDb = mock.NewDb("main", mainModels)
+test.reportingDb = mock.NewDb("reporting", reportingModels)
 ```
 
 **Instances:** every database instance gets its own SQLite fake, injected through its own setter

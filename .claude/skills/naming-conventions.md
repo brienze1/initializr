@@ -85,7 +85,7 @@ Consolidated cross-layer naming reference. All naming rules extracted from indiv
 | Publishers | `{subject}.go` | `video_processing.go` | publishers.md |
 | DTOs | `{subject}.go` | `event.go`, `post_metadata.go` | dtos.md |
 | Controllers | `handler.go`, `error_handler.go` | `handler.go` | controllers.md |
-| Factories | `{subject}.go` | `handler.go`, `redis.go`, `client.go` | dependency-injection.md |
+| Factories | `{subject}.go` | `handler.go`, `memory_store.go`, `client.go` | dependency-injection.md |
 | Properties | `properties.go` | `properties.go` | properties.md |
 | Step definitions | `{given/when/then}_{concern}_steps_test.go` | `given_db_steps_test.go` | bdd-step-definitions.md |
 

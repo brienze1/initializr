@@ -49,6 +49,16 @@ Runs `go vet ./...` for static analysis.
 make vet
 ```
 
+### 3b. `make check-imports` (repositories that ship `import-allowlist.txt`)
+
+Fails when `internal/domain`, `internal/application` or `internal/integration` import a third-party module not listed
+for their layer in `import-allowlist.txt`, or break the dependency direction (see architecture.md, "Dependency Rule").
+Uses only `go list` and `scripts/check-imports.awk`.
+
+```bash
+make check-imports
+```
+
 ### 4. `make check-dead-code`
 
 Uses `deadcode` to find unused code. Fails if any dead code is found.

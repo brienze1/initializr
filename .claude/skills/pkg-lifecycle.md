@@ -55,13 +55,13 @@ func NewRegistry() Registry
 
 ```go
 // File: internal/infra/dependency/database/orders_db.go
-func GetOrdersDb() *gorm.DB {
+func GetOrdersDb() *sql.DB {
     if ordersDbInstance == nil {
         ordersDbOnce.Do(func() {
-            db, err := gorm.Open(mysql.Open(mySqlDsn(config)), &gorm.Config{})
-            // ... error handling and pool settings on sqlDb ...
+            db, err := sql.Open(config.Driver, dsn(config))
+            // ... error handling and pool settings on db ...
             lifecycle.GetRegistry().Register("orders database", func(context.Context) error {
-                return sqlDb.Close()
+                return db.Close()
             })
             ordersDbInstance = db
         })
@@ -118,5 +118,5 @@ injected through setters are never registered, so the BDD suite stays in-memory.
 - **One instance** — built only by `lifecycle.GetRegistry()`; never call `NewRegistry()` elsewhere in `internal/`
 - **Register where you open** — inside the factory's `sync.Once`, never from a setter, never from `application.go`
   for a client
-- **Neutral names** — name closers after what they close (`"orders database"`, `"redis"`, `"http client"`)
+- **Neutral names** — name closers after what they close (`"orders database"`, `"cache"`, `"http client"`)
 - **Copy-ready** — can be dropped into any Go project

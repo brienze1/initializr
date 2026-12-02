@@ -68,7 +68,7 @@ DTOs almost always carry serialization tags for their contract format. The tag t
 | gRPC / Protobuf | `protobuf:` | `protobuf:"bytes,1,opt,name=user_id"` |
 | XML contracts | `xml:` | `xml:"user_id"` |
 
-**Note:** Database tags (`bson:`, `gorm:`, `dynamodbav:`) belong on **models**, not DTOs. See the Models skill.
+**Note:** Database tags (the ORM's column tags, a document store's field tags, `db:`) belong on **models**, not DTOs. See the Models skill.
 
 **Tag naming convention:** For new implementations without an existing pattern, use `snake_case` for all contract tags.
 
@@ -602,8 +602,8 @@ DTOs live exclusively in `integration/<scope>/dto/`.
 // BAD — database tags belong on models, not DTOs
 // File: internal/integration/persistence/dto/user.go
 type User struct {
-    ID   int64  `gorm:"primaryKey" bson:"_id"`  // WRONG — use models for database
-    Name string `gorm:"column:name"`
+    ID   int64  `db:"id"`    // WRONG — use models for database
+    Name string `db:"name"`
 }
 ```
 

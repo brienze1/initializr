@@ -102,8 +102,8 @@ Feature: Create user functionality
     And the response should contain the field "error.code" equal to "USR-02404"
 
   @event
-  Scenario: Successfully processes event from SQS
-    When the following event is received via sqs
+  Scenario: Successfully processes event from the queue
+    When the following event is received via the queue
     """
     {
       "type": "user-created",
@@ -113,9 +113,9 @@ Feature: Create user functionality
       }
     }
     """
-    Then the lambda should finish without errors
-    And the sqs queue "notification-queue" should have 1 messages published
-    And the sqs queue "notification-queue" should have the 1 message published with "user_id" field equal to "1"
+    Then the handler should finish without errors
+    And the queue "notification-queue" should have 1 messages published
+    And the queue "notification-queue" should have the 1 message published with "user_id" field equal to "1"
 ```
 
 ---
@@ -153,9 +153,9 @@ And the 1 "POST" request for "/api/process" json body should have the variable "
 
 ### Verify Queue Messages
 ```gherkin
-Then the sqs queue "order-queue" should have 1 messages published
-And the sqs queue "order-queue" should have the 1 message published with "order_id" field equal to "123"
-And the sqs queue "order-queue" should have the 1 message published with "type" message attribute equal to "ORDER_CREATED"
+Then the queue "order-queue" should have 1 messages published
+And the queue "order-queue" should have the 1 message published with "order_id" field equal to "123"
+And the queue "order-queue" should have the 1 message published with "type" message attribute equal to "ORDER_CREATED"
 ```
 
 ### Verify Database State

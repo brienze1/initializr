@@ -72,14 +72,16 @@ filteredPayload["access_token"] = "******"
 ```
 
 ### Tracing Integration
-The package never imports a tracing library. When the service traces with OpenTelemetry, the client getter
-(`internal/infra/dependency/http/client.go`) builds the client on an OpenTelemetry-instrumented transport. That
+The package never imports a tracing library. When the service has telemetry, the client getter
+(`internal/infra/dependency/http/client.go`) builds the client on a tracing transport. That
 transport creates one client span per request and injects the W3C trace context (`traceparent`, `tracestate`,
 `baggage`) into the outgoing headers through the global propagator. The request is always sent with the caller's
 context (`req.WithContext(ctx)`), so the transport sees the active span:
 ```go
 // internal/infra/dependency/http/client.go — the only place the transport is chosen
-client := httpClient.HttpClient(clientTimeout, otelhttp.NewTransport(http.DefaultTransport), logger.LoggerWrapper())
+// tracingTransport wraps http.DefaultTransport with the tracer when the service has telemetry,
+// and is http.DefaultTransport otherwise
+client := httpClient.HttpClient(clientTimeout, tracingTransport, logger.LoggerWrapper())
 ```
 
 ### Body Preservation

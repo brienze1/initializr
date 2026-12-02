@@ -1,12 +1,12 @@
 ---
 name: Package - aws (AWS Services)
-description: This skill should be used when the user asks to "create AWS integration", "add S3 operations", "add DynamoDB operations", "add SQS/SNS publishing", "create secrets manager", "add Rekognition", "add SES email", or mentions anything about the pkg/aws/ package.
+description: This skill should be used when the user asks to "create AWS integration", "add S3 operations", "add document store operations", "add SQS/SNS publishing", "read secrets", "add image recognition", "send templated email", or mentions anything about the pkg/aws/ package.
 version: 1.0.0
 ---
 
 # Package: aws — AWS Services Integration
 
-The `aws` package provides high-level wrappers for AWS services (S3, DynamoDB, SQS, SNS, SES, Rekognition, Secrets Manager). Each service exposes an interface, and accepts AWS config via a shared factory. Trace context travels in message attributes, added by the caller's hooks, never by the package.
+The `aws` package provides high-level wrappers for AWS services (S3, a document store, SQS, SNS, templated email, image recognition, secrets). Each service exposes an interface, and accepts AWS config via a shared factory. Trace context travels in message attributes, added by the caller's hooks, never by the package.
 
 **Location:** `pkg/aws/`
 
@@ -18,12 +18,12 @@ The `aws` package provides high-level wrappers for AWS services (S3, DynamoDB, S
 pkg/aws/
 ├── aws.go              ← Core AWS config factory with region caching
 ├── s3.go               ← S3 operations (Put, Get, Delete, Presign)
-├── dynamodb.go         ← DynamoDB operations (CRUD, Query, BatchGet)
+├── document_store.go   ← Document store operations (CRUD, Query, BatchGet)
 ├── sqs.go              ← SQS message sending
 ├── sns.go              ← SNS message publishing
-├── ses.go              ← SES templated email sending
-├── rekognition.go      ← Rekognition face operations
-├── secrets_manager.go  ← Secrets Manager with Redis caching
+├── email.go            ← Templated email sending
+├── image_recognition.go ← Face collection operations
+├── secrets.go          ← Secret reads with a cache layer
 └── utils.go            ← Utility functions for parsing messages/streams
 ```
 
@@ -39,7 +39,7 @@ The `aws.go` file provides a region-based config factory with caching:
 // Each region's config is cached (different services may use different regions)
 func GetAwsConfig(region string) aws.Config { ... }
 
-// Tracing is not configured here: with OpenTelemetry, trace context is injected into message attributes by the
+// Tracing is not configured here: with the telemetry block, trace context is injected into message attributes by the
 // ContextToAttributes hook (internal/infra/dependency/messaging/hooks.go) through the global propagator
 ```
 
@@ -59,9 +59,9 @@ type S3HelperAdapter interface {
 }
 ```
 
-### DynamoDB
+### Document store
 ```go
-type DynamoDbHelperAdapter interface {
+type DocumentStoreHelperAdapter interface {
     BatchGetItem(ctx, tableName string, keys []map[string]types.AttributeValue, dest any) error
     GetItem(ctx, tableName, partitionKey, partitionValue string, dest any) error
     GetItemWithRange(ctx, tableName, pk, pkVal, sk, skVal string, dest any) error
@@ -95,16 +95,16 @@ type SnsHelperAdapter interface {
 }
 ```
 
-### SES
+### Templated email
 ```go
-type SesHelperAdapter interface {
+type EmailHelperAdapter interface {
     SendTemplatedEmail(ctx context.Context, from, to, template string, data any) error
 }
 ```
 
-### Rekognition
+### Image recognition
 ```go
-type RekognitionHelperAdapter interface {
+type ImageRecognitionHelperAdapter interface {
     CreateCollection(ctx context.Context, collectionId string) error
     CreateUser(ctx context.Context, collectionId, userId string) error
     AssociateFace(ctx context.Context, collectionId, userId string, image []byte) error
@@ -113,12 +113,12 @@ type RekognitionHelperAdapter interface {
 }
 ```
 
-### Secrets Manager
+### Secrets
 ```go
-type SecretsManagerHelperAdapter interface {
+type SecretsHelperAdapter interface {
     GetSecret(ctx context.Context, secretName string, dest any) error
 }
-// Includes Redis caching layer for secrets
+// Includes a cache layer for secrets
 ```
 
 ---
@@ -128,9 +128,23 @@ type SecretsManagerHelperAdapter interface {
 - **No internal imports** — standalone package
 - **Logger via local interface** — each service accepts a `loggerAdapter`
 - **Region-based config caching** — AWS configs cached per region
-- **Tracing-neutral** — no tracing library is imported; with OpenTelemetry, trace context travels as message attributes set by the messaging hooks
+- **Tracing-neutral** — no tracing library is imported; with the telemetry block, trace context travels as message attributes set by the messaging hooks
 - **Exported interfaces, unexported structs**
 - **Copy-ready** — can be dropped into any Go project with AWS SDK v2
+
+---
+
+## Client Factory — `GetSqs()` / `SetSqs()`
+
+The SQS client is built in `internal/infra/dependency/database/sqs.go` and follows `dependency-injection.md` (the
+"queue" closer named there is this one):
+
+- **Returns `aws.SqsApi`** — the subset of the SDK client the helper uses (`SendMessage`, `SendMessageBatch`), so BDD
+  injects an in-memory queue through `database.SetSqs(...)` once in `InitializeScenario` (see `mock-sqs.md`).
+- **Construction** — `config.LoadDefaultConfig` with the region from `properties.Properties().Aws.Region` and a cloned
+  HTTP transport; `properties.Properties().Aws.EndpointUrl` overrides the base endpoint (`AWS_ENDPOINT_URL`, the local queue emulator in development).
+- **Closer** — registered inside the `sync.Once` as `lifecycle.GetRegistry().Register("sqs", ...)`, closing the
+  transport's idle connections. `SetSqs` never registers.
 
 ---
 

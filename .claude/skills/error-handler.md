@@ -32,7 +32,7 @@ internal/
 
 The error handler sits at the edge — it catches every error that propagates up from controllers, services, use cases, and integration layers. It is the LAST stop before the error reaches the infrastructure layer (router/lambda/broker).
 
-**For REST APIs (Fiber/Gin):**
+**For REST APIs (HTTP framework):**
 The error handler works alongside a middleware in the infrastructure router. The middleware catches errors from controllers and redirects them to the error handler.
 
 **For Lambdas/Jobs/Batches:**
@@ -274,7 +274,7 @@ errs.IsNotFoundError(err) // returns bool
 
 // Database error auto-detection
 errs.DbError(err)
-// → If gorm.ErrRecordNotFound → returns NotFoundError
+// → If the database client's "record not found" error → returns NotFoundError
 // → If unique constraint violation → returns BadRequestError
 // → Otherwise → returns InternalServerError
 ```

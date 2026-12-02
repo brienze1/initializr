@@ -70,6 +70,23 @@ GH_TOKEN=… initializr new go --name orders --module github.com/acme/orders \
 initializr version
 ```
 
+### Blocks and options
+
+`initializr catalog` lists every block with its kind, status, requirements and options (`-o json` for agents).
+
+| Flag | Values | What it adds |
+|---|---|---|
+| `--entrypoint` | `api` (default), `api,worker` | `api`: REST API with public, authenticated and internal route groups and an item CRUD example. `worker` (requires `api`): message consumers and scheduled jobs in the same binary, selected at runtime by `RUN_MODE` (`api`, `worker`, `all`) |
+| `--with` | `postgres`, `mysql`, `redis`, `sqs`, `http-client`, `rabbitmq`, `otel` (comma-separated or repeated) | SQL persistence (named instances: `postgres:<name>`, `mysql:<name>`, e.g. `--with mysql:orders,mysql:catalog`), a read-through cache, queue publishing, an outbound HTTP validation call, broker publishing/consuming with retry and dead-letter queues, OpenTelemetry tracing |
+| `--server` | `fiber` (default), `gin` | the HTTP server of the api |
+| `--auth` | `jwt` (default), `none` | token validation on the authenticated route group |
+| `--db-schema` | `external` (default), `owned`, or per instance (`orders=owned,catalog=external`) | `owned` adds versioned migrations run on startup and `make migrate-up*` targets |
+
+Every generated repository runs entirely in-process in its BDD suite (in-memory database, cache, queue, broker and span
+recorder; `httptest` for HTTP), ships `.claude/skills/replacing-a-client.md` (the one getter to edit to build each
+client with your own platform library), and enforces its layer boundaries in `make validate` through
+`make check-imports` and `import-allowlist.txt`. No vendor name appears in it beyond the modules its selection imports.
+
 Every command accepts `-o json`, never prompts, and fails with a structured error and a distinct exit code
 (2 invalid input, 3 target conflict, 4 filesystem, 5 remote, 1 internal). The full contract is in
 `specs/INIT-001-go-generator-cli/contracts/cli.md`; the `--git` / `--github` additions are in
@@ -107,8 +124,8 @@ directory the agent host started it in), so pass absolute paths. The contract is
 ```bash
 make setup       # tools
 make bdd-fast    # all scenarios except the generated-repo gates
-make validate    # full gate, includes generating 6 repos and validating each
-make gate-full   # the other 10 block combinations
+make validate    # full gate, includes generating 8 repos (@gate) and validating each
+make gate-full   # the other 29 block combinations, the seam test (fiber, gin) and the import-boundary violations
 make release-snapshot   # local GoReleaser dry run into dist/ (needs goreleaser)
 ```
 

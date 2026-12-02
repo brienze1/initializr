@@ -138,10 +138,17 @@ make unit            # unit tests for domain logic and pkg/ helpers
 ## Validate
 
 ```bash
-make validate        # imports, struct alignment, vet, dead code, vulnerability check, tests, coverage >= 65%
+make validate        # imports, struct alignment, vet, import boundaries, dead code, vulnerability check, tests, coverage >= 65%
+make check-imports   # import boundaries only
 ```
 
 `make validate` must be green before every push.
+
+`make check-imports` keeps the layers honest: domain, application and integration may import only the standard
+library, this module and the third-party modules listed for their layer in `import-allowlist.txt`, and never an outer
+layer. Adding a line to that file is a deliberate architecture decision. To build a database, cache, broker, tracer,
+middleware or HTTP client with your own platform library, edit only its getter in `internal/infra/dependency/`
+(`.claude/skills/replacing-a-client.md` lists each one).
 
 ## Working with AI
 
