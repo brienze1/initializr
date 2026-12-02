@@ -58,3 +58,5 @@ Feature: Generated repositories are green on arrival
       | --with sqs,rabbitmq               |
       | --server gin --entrypoint api,worker --with postgres,rabbitmq,redis |
       | --auth none --entrypoint api,worker --with mysql,sqs,rabbitmq |
+      | --entrypoint api,worker --with rabbitmq,http-client,redis |
+      | --auth none --entrypoint api,worker --with rabbitmq,http-client |

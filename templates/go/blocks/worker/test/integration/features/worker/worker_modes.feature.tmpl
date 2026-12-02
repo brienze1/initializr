@@ -43,6 +43,12 @@ Feature: The run mode decides what the process serves
 
   @run_mode_worker
   Scenario: In worker mode commands are consumed
+[[- if has "http-client"]]
+    Given the "POST" request to "/v1/validate-item" returns status 200 with the following response
+      """
+      {"valid": true}
+      """
+[[- end]]
     When a message of type "item.create" is published to "items.commands" with the following payload
       """
       {"name": "Queued"}

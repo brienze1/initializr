@@ -4,6 +4,14 @@
 
 @all @items_consumer
 Feature: Item commands are consumed with acknowledgement, retries and a dead-letter queue
+[[- if has "http-client"]]
+
+  Background:
+    Given the "POST" request to "/v1/validate-item" returns status 200 with the following response
+      """
+      {"valid": true}
+      """
+[[- end]]
 
   @consumer_ack
   Scenario: A valid item.create command creates the item and publishes item.created
