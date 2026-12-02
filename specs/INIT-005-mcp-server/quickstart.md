@@ -7,14 +7,16 @@ make bdd TAG=@mcp                                          # the MCP scenarios
 make bdd-fast && make validate && make gate-full           # full suite + gates
 ```
 
-Manual smoke test (expects 3 JSON lines back; the third has `result.structuredContent.command == "catalog"`):
+Manual smoke test (expects 3 JSON lines back; the third has `result.structuredContent.command == "catalog"`). Keep stdin
+open until the answers arrive (`sleep`): like any stdio host would, because the server ends the session — dropping
+unanswered requests — as soon as stdin closes:
 
 ```bash
-printf '%s\n' \
+{ printf '%s\n' \
   '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"smoke","version":"0"}}}' \
   '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
   '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
-  '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"catalog","arguments":{}}}' \
+  '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"catalog","arguments":{}}}'; sleep 1; } \
   | ./initializr mcp
 ```
 

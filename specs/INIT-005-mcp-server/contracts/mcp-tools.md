@@ -41,5 +41,6 @@ An unknown tool name is a JSON-RPC error from the SDK, not a tool result. The se
 
 ## Process
 
-`initializr mcp` takes no positional arguments. It exits 0 when the client closes stdin. Stdout carries protocol
+`initializr mcp` takes no positional arguments. It exits 0 when the client closes stdin; requests still unanswered at
+that moment are dropped (hosts keep stdin open while they wait for answers). Stdout carries protocol
 messages only; logs (`LOG_LEVEL`) go to stderr.

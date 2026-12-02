@@ -73,6 +73,26 @@ Every command accepts `-o json`, never prompts, and fails with a structured erro
 The generated repository builds and passes its own `make validate` and BDD suite immediately — run `make setup`
 first to install the tools.
 
+## Use from an AI agent (MCP)
+
+`initializr mcp` serves the same commands as an [MCP](https://modelcontextprotocol.io) server over stdio. Register it
+with Claude Code:
+
+```bash
+claude mcp add initializr -- initializr mcp
+```
+
+| Tool | Same as | Inputs |
+|---|---|---|
+| `catalog` | `initializr catalog -o json` | none |
+| `new` | `initializr new` | `language`, `name`, `module`, `dir`, `entrypoint`, `with` (list), `options` (block options by name, e.g. `{"server": "gin", "auth": "none"}`), `dryRun`, `force` |
+
+Each result carries the CLI's JSON envelope (`schemaVersion`, `command`, `result`) as structured content and as
+JSON text. A failed call is a tool error whose envelope holds the CLI error contract (`code`, `class`, `message`,
+`field`, `details`). The server never prompts. A relative `dir` resolves against the server's working directory (the
+directory the agent host started it in), so pass absolute paths. The contract is in
+`specs/INIT-005-mcp-server/contracts/mcp-tools.md`.
+
 ## Developing initializr
 
 ```bash
