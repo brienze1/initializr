@@ -47,3 +47,5 @@ Feature: Generated repositories are green on arrival
       | --with redis,sqs,http-client      |
       | --server gin                      |
       | --server gin --with postgres,redis,sqs,http-client |
+      | --auth none                       |
+      | --auth none --server gin --with postgres,redis,sqs,http-client |

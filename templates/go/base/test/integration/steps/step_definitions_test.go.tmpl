@@ -41,7 +41,9 @@ type response struct {
 type testUtils struct {
 	time     *mock.Time
 	api      *mock.ApiMock
+[[- if eq (option "auth") "jwt"]]
 	jwks     *mock.Jwks
+[[- end]]
 [[- if has "postgres"]]
 	mainDb   *mock.Db
 [[- else]]
@@ -88,7 +90,9 @@ func newTestUtils() *testUtils {
 		test = &testUtils{
 			time:   mock.NewTime(),
 			api:    mock.NewApiServer(),
+[[- if eq (option "auth") "jwt"]]
 			jwks:   mock.NewJwks(),
+[[- end]]
 [[- if has "postgres"]]
 			mainDb: mock.NewDb("main", map[string]any{"items": &model.Item{}}),
 [[- else]]
@@ -129,7 +133,9 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 
 	registerGivenEnvSteps(ctx, test)
 	registerGivenApiSteps(ctx, test)
+[[- if eq (option "auth") "jwt"]]
 	registerGivenTokenSteps(ctx, test)
+[[- end]]
 [[- if has "postgres"]]
 	registerGivenDbSteps(ctx, test)
 [[- end]]
@@ -177,9 +183,11 @@ func (t *testUtils) before() error {
 	if err := t.resetEnv(); err != nil {
 		return err
 	}
+[[- if eq (option "auth") "jwt"]]
 	if err := t.theJwksEndpointServesTheKeys("rsa"); err != nil {
 		return err
 	}
+[[- end]]
 	return t.startApp()
 }
 
@@ -187,9 +195,12 @@ func (t *testUtils) resetEnv() error {
 	for name, value := range map[string]string{
 		"PORT":                 t.port,
 		"LOG_LEVEL":            "OFF",
+[[- if eq (option "auth") "jwt"]]
 		"JWKS_URL":             t.api.URL() + jwksPath,
 		"JWT_ISSUER":           "",
 		"JWT_AUDIENCE":         "",
+[[- end]]
+		"INTERNAL_API_KEY":     internalApiKey,
 [[- if has "http-client"]]
 		"OUTBOUND_API_URL":     t.api.URL(),
 		"OUTBOUND_API_TIMEOUT": "1s",

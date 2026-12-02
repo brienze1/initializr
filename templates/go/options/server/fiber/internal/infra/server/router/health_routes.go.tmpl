@@ -2,8 +2,8 @@ package router
 
 import "github.com/gofiber/fiber/v2"
 
-func (r *router) registerHealthRoutes(app *fiber.App) {
-	app.Get("/health", func(c *fiber.Ctx) error {
+func (r *router) registerHealthRoutes(public fiber.Router) {
+	public.Get("/health", func(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusOK).JSON(r.healthController.Check(c.UserContext()))
 	})
 }

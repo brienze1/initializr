@@ -1,0 +1,22 @@
+package middleware
+
+import (
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/dto"
+)
+
+type openAuthentication struct{}
+
+type openAuthenticationHandler struct{}
+
+func OpenAuthentication() adapter.AuthorizationValidator {
+	return &openAuthentication{}
+}
+
+func (o *openAuthentication) Validate(_ dto.RouteRequirement) adapter.Middleware {
+	return &openAuthenticationHandler{}
+}
+
+func (o *openAuthenticationHandler) Handle(ctx adapter.MiddlewareContext) error {
+	return ctx.Next()
+}

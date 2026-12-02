@@ -1,3 +1,4 @@
+[[- if or (eq (option "auth") "jwt") (has "http-client") (has "sqs") -]]
 package logger
 
 import "context"
@@ -20,3 +21,4 @@ func (l *loggerWrapper) Debug(ctx context.Context, message string, metadata ...a
 func (l *loggerWrapper) Error(ctx context.Context, err error, message string, metadata ...any) {
 	Error(ctx, err, message, metadata...)
 }
+[[ end -]]

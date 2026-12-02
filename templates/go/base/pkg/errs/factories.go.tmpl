@@ -21,10 +21,12 @@ func NotFoundError(description, code string) BaseError {
 	return customError{statusCode: http.StatusNotFound, message: "not found", description: description, code: code}
 }
 
+[[ if or (eq (option "auth") "jwt") (has "http-client") -]]
 func ServerError(description, code string, status int) BaseError {
 	return customError{statusCode: status, message: "server error", description: description, code: code}
 }
 
+[[ end -]]
 func InternalServerError(err error, code, description string) BaseError {
 	return customError{cause: err, statusCode: http.StatusInternalServerError, message: "internal server error", description: description, code: code,
 		errorDetails: []ErrorDetails{{Attribute: "UNKNOWN_ERROR", Messages: []string{err.Error()}}}}

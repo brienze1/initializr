@@ -3,11 +3,13 @@ package router
 import (
 	"io"
 	"net/http"
+	"slices"
 
 	"github.com/gin-gonic/gin"
 
 	"[[.Module]]/internal/infra/server/middleware"
 	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/dto"
 	"[[.Module]]/internal/integration/entrypoint/enums"
 	integrationMiddleware "[[.Module]]/internal/integration/entrypoint/middleware"
 )
@@ -18,6 +20,7 @@ type router struct {
 	pathValidator          adapter.PathValidator
 	healthController       adapter.HealthController
 	itemController         adapter.ItemController
+	internalAuthentication gin.HandlerFunc
 	middlewares            []gin.HandlerFunc
 }
 
@@ -27,6 +30,7 @@ func GinRouter(
 	authorizationValidator adapter.AuthorizationValidator,
 	payloadValidator adapter.PayloadValidator,
 	pathValidator adapter.PathValidator,
+	internalAuthentication adapter.Middleware,
 	middlewares []adapter.Middleware,
 ) *router {
 	ginMiddlewares := make([]gin.HandlerFunc, 0, len(middlewares))
@@ -39,6 +43,7 @@ func GinRouter(
 		authorizationValidator: authorizationValidator,
 		payloadValidator:       payloadValidator,
 		pathValidator:          pathValidator,
+		internalAuthentication: middleware.GinMiddleware(internalAuthentication),
 		middlewares:            ginMiddlewares,
 	}
 }
@@ -51,17 +56,20 @@ func (r *router) Route() http.Handler {
 	app.Use(middleware.UnhandledErrors())
 	app.Use(middleware.GinMiddleware(integrationMiddleware.NewCorsMiddleware()))
 
-	r.registerHealthRoutes(app)
+	public := app.Group("")
+	r.registerHealthRoutes(public)
 
-	v1 := app.Group("/v1", r.middlewares...)
+	authenticated := app.Group("/v1", r.middlewares...)
+	r.registerItemRoutes(authenticated)
 
-	r.registerItemRoutes(v1)
+	internal := app.Group("/internal/v1", append(slices.Clone(r.middlewares), r.internalAuthentication)...)
+	r.registerInternalRoutes(internal)
 
 	return app
 }
 
-func (r *router) validateScope(scope string) gin.HandlerFunc {
-	return middleware.GinMiddleware(r.authorizationValidator.Validate(scope))
+func (r *router) authenticate(requirement dto.RouteRequirement) gin.HandlerFunc {
+	return middleware.GinMiddleware(r.authorizationValidator.Validate(requirement))
 }
 
 func (r *router) validatePayload(errorCode string, entity any) gin.HandlerFunc {

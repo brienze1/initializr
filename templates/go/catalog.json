@@ -6,8 +6,14 @@
       "id": "api",
       "kind": "entrypoint",
       "status": "available",
-      "description": "REST API with JWT authentication, a health check and an item CRUD example",
+      "description": "REST API with public, authenticated and internal route groups, a health check and an item CRUD example",
       "options": [
+        {
+          "name": "auth",
+          "description": "Authentication of the authenticated route group",
+          "default": "jwt",
+          "values": ["jwt", "none"]
+        },
         {
           "name": "server",
           "description": "HTTP server framework",

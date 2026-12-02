@@ -60,14 +60,24 @@ Feature: Template trees stay consistent with the catalog
     And the file "{{repo}}/templates/go/modules/<atom>/go.sum" should exist
 
     Examples:
-      | atom                          |
-      | api.server-fiber              |
-      | api.server-fiber+postgres     |
-      | api.server-fiber+redis        |
-      | api.server-fiber+sqs          |
-      | api.server-fiber+http-client  |
-      | api.server-gin                |
-      | api.server-gin+postgres       |
-      | api.server-gin+redis          |
-      | api.server-gin+sqs            |
-      | api.server-gin+http-client    |
+      | atom |
+      | api.auth-jwt.server-fiber |
+      | api.auth-jwt.server-fiber+postgres |
+      | api.auth-jwt.server-fiber+redis |
+      | api.auth-jwt.server-fiber+sqs |
+      | api.auth-jwt.server-fiber+http-client |
+      | api.auth-jwt.server-gin |
+      | api.auth-jwt.server-gin+postgres |
+      | api.auth-jwt.server-gin+redis |
+      | api.auth-jwt.server-gin+sqs |
+      | api.auth-jwt.server-gin+http-client |
+      | api.auth-none.server-fiber |
+      | api.auth-none.server-fiber+postgres |
+      | api.auth-none.server-fiber+redis |
+      | api.auth-none.server-fiber+sqs |
+      | api.auth-none.server-fiber+http-client |
+      | api.auth-none.server-gin |
+      | api.auth-none.server-gin+postgres |
+      | api.auth-none.server-gin+redis |
+      | api.auth-none.server-gin+sqs |
+      | api.auth-none.server-gin+http-client |

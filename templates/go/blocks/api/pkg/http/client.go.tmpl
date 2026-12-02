@@ -1,3 +1,4 @@
+[[- if or (eq (option "auth") "jwt") (has "http-client") -]]
 package http
 
 import (
@@ -55,3 +56,4 @@ func maskHeaders(headers http.Header) map[string][]string {
 	}
 	return masked
 }
+[[ end -]]

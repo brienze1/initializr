@@ -1,0 +1,42 @@
+#language: en
+#utf-8
+
+@all @items_internal
+Feature: Internal item routes require the internal API key
+
+  Background:
+[[ if eq (option "auth") "jwt" -]]
+    Given the header contains a token with the scopes "items:read items:write"
+[[ end -]]
+[[ if has "http-client" -]]
+    [[if eq (option "auth") "jwt"]]And[[else]]Given[[end]] the "POST" request to "/v1/validate-item" returns status 200 with the following response
+      """
+      {"valid": true}
+      """
+[[ end -]]
+    [[if or (eq (option "auth") "jwt") (has "http-client")]]And[[else]]Given[[end]] I call "POST" "/v1/items" with the following payload
+      """
+      {"name": "Coffee", "description": "Dark roast"}
+      """
+    And I save the response field "id" as "item_id"
+
+  @internal_with_key
+  Scenario: The internal route answers to a caller with the right key
+    Given the header contains the key "X-Api-Key" with "test-internal-key"
+    When I call "GET" "/internal/v1/items/{{item_id}}"
+    Then the status returned should be 200
+    And the response should contain the field "id" equal to "{{item_id}}"
+    And the response should contain the field "name" equal to "Coffee"
+
+  @internal_missing_key
+  Scenario: A caller without the key is rejected with 401
+    When I call "GET" "/internal/v1/items/{{item_id}}"
+    Then the status returned should be 401
+    And the response should contain the field "error.code" equal to "AUT-05401"
+
+  @internal_wrong_key
+  Scenario: A caller with a wrong key is rejected with 401
+    Given the header contains the key "X-Api-Key" with "not-the-key"
+    When I call "GET" "/internal/v1/items/{{item_id}}"
+    Then the status returned should be 401
+    And the response should contain the field "error.code" equal to "AUT-05401"

@@ -6,8 +6,8 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func (r *router) registerHealthRoutes(app *gin.Engine) {
-	app.GET("/health", func(c *gin.Context) {
+func (r *router) registerHealthRoutes(public *gin.RouterGroup) {
+	public.GET("/health", func(c *gin.Context) {
 		c.JSON(http.StatusOK, r.healthController.Check(c.Request.Context()))
 	})
 }

@@ -13,6 +13,7 @@ import (
 	"[[.Module]]/internal/application/usecase"
 	"[[.Module]]/internal/infra/properties"
 	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/dto"
 	"[[.Module]]/pkg/errs"
 	"[[.Module]]/pkg/timeutils"
 )
@@ -32,8 +33,8 @@ func Authorization(listJwk usecase.ListJwk) adapter.AuthorizationValidator {
 	return &authorizationValidator{listJwk: listJwk}
 }
 
-func (a *authorizationValidator) Validate(scope string) adapter.Middleware {
-	return &authorizationValidatorHandler{listJwk: a.listJwk, scope: scope}
+func (a *authorizationValidator) Validate(requirement dto.RouteRequirement) adapter.Middleware {
+	return &authorizationValidatorHandler{listJwk: a.listJwk, scope: requirement.Scope}
 }
 
 func (a *authorizationValidatorHandler) Handle(ctx adapter.MiddlewareContext) error {

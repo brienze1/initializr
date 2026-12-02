@@ -6,6 +6,7 @@ import (
 
 	"[[.Module]]/internal/infra/server/middleware"
 	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/dto"
 	"[[.Module]]/internal/integration/entrypoint/enums"
 	integrationMiddleware "[[.Module]]/internal/integration/entrypoint/middleware"
 )
@@ -16,6 +17,7 @@ type router struct {
 	pathValidator          adapter.PathValidator
 	healthController       adapter.HealthController
 	itemController         adapter.ItemController
+	internalAuthentication fiber.Handler
 	middlewares            []fiber.Handler
 }
 
@@ -25,6 +27,7 @@ func FiberRouter(
 	authorizationValidator adapter.AuthorizationValidator,
 	payloadValidator adapter.PayloadValidator,
 	pathValidator adapter.PathValidator,
+	internalAuthentication adapter.Middleware,
 	middlewares []adapter.Middleware,
 ) *router {
 	fiberMiddlewares := make([]fiber.Handler, 0, len(middlewares))
@@ -37,6 +40,7 @@ func FiberRouter(
 		authorizationValidator: authorizationValidator,
 		payloadValidator:       payloadValidator,
 		pathValidator:          pathValidator,
+		internalAuthentication: middleware.FiberMiddleware(internalAuthentication),
 		middlewares:            fiberMiddlewares,
 	}
 }
@@ -46,20 +50,27 @@ func (r *router) Route() *fiber.App {
 	app.Use(recover.New())
 	app.Use(middleware.FiberMiddleware(integrationMiddleware.NewCorsMiddleware()))
 
-	r.registerHealthRoutes(app)
+	public := app.Group("")
+	r.registerHealthRoutes(public)
 
-	v1 := app.Group("/v1")
+	authenticated := app.Group("/v1")
 	for _, groupMiddleware := range r.middlewares {
-		v1.Use(groupMiddleware)
+		authenticated.Use(groupMiddleware)
 	}
+	r.registerItemRoutes(authenticated)
 
-	r.registerItemRoutes(v1)
+	internal := app.Group("/internal/v1")
+	for _, groupMiddleware := range r.middlewares {
+		internal.Use(groupMiddleware)
+	}
+	internal.Use(r.internalAuthentication)
+	r.registerInternalRoutes(internal)
 
 	return app
 }
 
-func (r *router) validateScope(scope string) fiber.Handler {
-	return middleware.FiberMiddleware(r.authorizationValidator.Validate(scope))
+func (r *router) authenticate(requirement dto.RouteRequirement) fiber.Handler {
+	return middleware.FiberMiddleware(r.authorizationValidator.Validate(requirement))
 }
 
 func (r *router) validatePayload(errorCode string, entity any) fiber.Handler {
