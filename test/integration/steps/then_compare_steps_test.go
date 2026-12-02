@@ -13,8 +13,8 @@ import (
 )
 
 func registerThenCompareSteps(ctx *godog.ScenarioContext, test *testUtils) {
-	ctx.Step(`^I save the (stdout|stderr) JSON field "([^"]*)" as "([^"]*)"$`, test.iSaveTheStreamJSONFieldAs)
-	ctx.Step(`^the (stdout|stderr) JSON field "([^"]*)" should equal the saved "([^"]*)"$`, test.theStreamJSONFieldShouldEqualTheSaved)
+	ctx.Step(`^I save the (stdout|stderr|response) JSON field "([^"]*)" as "([^"]*)"$`, test.iSaveTheStreamJSONFieldAs)
+	ctx.Step(`^the (stdout|stderr|response) JSON field "([^"]*)" should equal the saved "([^"]*)"$`, test.theStreamJSONFieldShouldEqualTheSaved)
 	ctx.Step(`^I save the content of the file "([^"]*)" as "([^"]*)"$`, test.iSaveTheContentOfTheFileAs)
 	ctx.Step(`^the file "([^"]*)" should have the saved content "([^"]*)"$`, test.theFileShouldHaveTheSavedContent)
 	ctx.Step(`^every match of "([^"]*)" in the file "([^"]*)" should exist under "([^"]*)"$`, test.everyMatchShouldExistUnder)

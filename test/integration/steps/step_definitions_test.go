@@ -28,7 +28,9 @@ type testUtils struct {
 	filesystem *mock.Filesystem
 	env        map[string]string
 	result     *commandResult
+	mcp        *mcpSession
 	saved      map[string]string
+	response   string
 	comparison []string
 }
 
@@ -101,9 +103,15 @@ func InitializeScenario(ctx *godog.ScenarioContext, repo string, filesystem *moc
 		return ctx, test.before()
 	})
 
+	ctx.After(func(ctx context.Context, sc *godog.Scenario, err error) (context.Context, error) {
+		test.stopLeftoverMcpServer()
+		return ctx, nil
+	})
+
 	registerGivenFilesystemSteps(ctx, test)
 	registerGivenEnvSteps(ctx, test)
 	registerWhenCommandSteps(ctx, test)
+	registerWhenMcpSteps(ctx, test)
 	registerThenOutputSteps(ctx, test)
 	registerThenJSONSteps(ctx, test)
 	registerThenFileSteps(ctx, test)
@@ -114,6 +122,7 @@ func (t *testUtils) before() error {
 	t.env = make(map[string]string)
 	t.saved = make(map[string]string)
 	t.result = nil
+	t.response = ""
 	t.comparison = nil
 	return t.filesystem.Reset()
 }

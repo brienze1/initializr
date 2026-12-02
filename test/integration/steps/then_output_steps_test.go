@@ -1,6 +1,7 @@
 package steps
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"strings"
@@ -15,6 +16,7 @@ func registerThenOutputSteps(ctx *godog.ScenarioContext, test *testUtils) {
 	ctx.Step(`^the (stdout|stderr) should match "([^"]*)"$`, test.theStreamShouldMatch)
 	ctx.Step(`^the (stdout|stderr) should not match "([^"]*)"$`, test.theStreamShouldNotMatch)
 	ctx.Step(`^the (stdout|stderr) should be empty$`, test.theStreamShouldBeEmpty)
+	ctx.Step(`^every line of the (stdout|stderr) should be valid JSON$`, test.everyLineOfTheStreamShouldBeValidJSON)
 }
 
 func (t *testUtils) theExitCodeShouldBe(expected int) error {
@@ -87,6 +89,22 @@ func (t *testUtils) theStreamShouldBeEmpty(stream string) error {
 	}
 	if strings.TrimSpace(content) != "" {
 		return fmt.Errorf("%s is not empty:\n%s", stream, content)
+	}
+	return nil
+}
+
+func (t *testUtils) everyLineOfTheStreamShouldBeValidJSON(stream string) error {
+	content, err := t.stream(stream)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(content) == "" {
+		return fmt.Errorf("%s is empty", stream)
+	}
+	for number, line := range strings.Split(strings.TrimRight(content, "\n"), "\n") {
+		if !json.Valid([]byte(line)) {
+			return fmt.Errorf("%s line %d is not valid JSON: %q", stream, number+1, line)
+		}
 	}
 	return nil
 }
