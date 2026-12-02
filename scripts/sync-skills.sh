@@ -4,7 +4,7 @@ set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 target="$repo/.claude/skills"
 
-for skill in "$repo"/templates/go/claude/skills/core/*.md "$repo"/templates/go/claude/skills/blocks/*/*.md; do
+for skill in "$repo"/templates/go/claude/skills/core/*.md "$repo"/templates/go/claude/skills/blocks/*/*.md "$repo"/templates/go/claude/skills/options/server/fiber/*.md; do
   cp "$skill" "$target/$(basename "$skill")"
 done
 

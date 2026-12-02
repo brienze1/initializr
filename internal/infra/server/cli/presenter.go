@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strings"
 	"text/tabwriter"
 
 	"github.com/brienze1/initializr/internal/integration/entrypoint/dto"
@@ -64,8 +65,35 @@ func catalogText(response *dto.CatalogResponse) func(io.Writer) {
 				fmt.Fprintf(table, "%s\t%s\t%s\t%s\n", block.Id, block.Kind, block.Status, block.Description)
 			}
 			_ = table.Flush()
+			optionsText(writer, language.Blocks)
 		}
 	}
+}
+
+func optionsText(writer io.Writer, blocks []dto.Block) {
+	table := tabwriter.NewWriter(writer, 0, 0, 2, ' ', 0)
+	header := false
+	for _, block := range blocks {
+		for _, option := range block.Options {
+			if !header {
+				fmt.Fprintln(table, "\nBLOCK\tOPTION\tVALUES\tDESCRIPTION")
+				header = true
+			}
+			fmt.Fprintf(table, "%s\t--%s\t%s\t%s\n", block.Id, option.Name, optionValuesText(option), option.Description)
+		}
+	}
+	_ = table.Flush()
+}
+
+func optionValuesText(option dto.BlockOption) string {
+	values := make([]string, 0, len(option.Values))
+	for _, value := range option.Values {
+		if value == option.Default {
+			value += " (default)"
+		}
+		values = append(values, value)
+	}
+	return strings.Join(values, ", ")
 }
 
 func generateText(response *dto.GenerateResponse) func(io.Writer) {

@@ -1,0 +1,33 @@
+package server
+
+import (
+	"net/http"
+	"sync"
+
+	"[[.Module]]/internal/infra/dependency/entrypoint"
+	"[[.Module]]/internal/infra/server/router"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/middleware"
+)
+
+var appOnce sync.Once
+var appInstance http.Handler
+
+func GetApp() http.Handler {
+	if appInstance == nil {
+		appOnce.Do(func() {
+			appInstance = router.GinRouter(
+				entrypoint.GetHealthController(),
+				entrypoint.GetItemController(),
+				entrypoint.GetAuthorizationValidator(),
+				entrypoint.GetPayloadValidator(),
+				entrypoint.GetPathValidator(),
+				[]adapter.Middleware{
+					middleware.NewTraceMiddleware(),
+					middleware.NewErrorHandlerMiddleware(entrypoint.GetErrorHandler()),
+				},
+			).Route()
+		})
+	}
+	return appInstance
+}

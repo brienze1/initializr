@@ -1,6 +1,9 @@
 package entity
 
-import "slices"
+import (
+	"maps"
+	"slices"
+)
 
 type GenerationPlan struct {
 	Files   []GeneratedFile
@@ -42,6 +45,7 @@ func (g GenerationPlan) ResultFor(target TargetState) GenerationResult {
 		Language:     g.Request.Language,
 		Entrypoint:   g.Request.Entrypoint,
 		Integrations: slices.Clone(g.Request.Integrations),
+		Options:      maps.Clone(g.Request.Options),
 		Created:      g.Creates(target),
 		Overwritten:  g.Overwrites(target),
 		DryRun:       g.Request.DryRun,

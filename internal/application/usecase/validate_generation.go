@@ -7,5 +7,5 @@ import (
 )
 
 type ValidateGeneration interface {
-	Validate(ctx context.Context, request entity.GenerationRequest) error
+	Validate(ctx context.Context, request entity.GenerationRequest) (entity.GenerationRequest, error)
 }

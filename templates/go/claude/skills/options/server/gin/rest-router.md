@@ -1,0 +1,1533 @@
+---
+name: REST Router & Server (Clean Architecture)
+description: This skill should be used when the user asks to "create a router", "add REST routes", "create an HTTP server", "add an endpoint", "create middleware", "create a context wrapper", "add route validation", or mentions anything about routers, HTTP servers, or gin setup in the internal/infra/server/ package.
+version: 1.0.0
+---
+
+# REST Router & Server — Golang Clean Architecture
+
+The REST router lives in the infrastructure layer and is responsible for framework-specific HTTP handling. Following Clean Architecture, the framework is fully decoupled from the integration layer through a custom context abstraction and middleware adapter pattern. If the framework is swapped, only the infra layer changes — the integration layer remains untouched.
+
+**Framework choice:** Any HTTP framework can be used (gin, Echo, Chi, etc.). The examples below use gin, but the pattern is identical for any framework — only the `infra/server/context/` and `infra/server/middleware/` wrappers change. The integration layer is always framework-free.
+
+---
+
+## Core Rules
+
+### Rule 1: Location & Structure
+
+The router and server infrastructure MUST live in `internal/infra/server/` organized by concern.
+
+```
+internal/
+└── infra/
+    └── server/
+        ├── context/                    ← Framework context wrapper (swap point)
+        │   └── gin.go                  ← Replace with echo.go, chi.go, etc.
+        ├── middleware/                 ← Framework middleware adapter (swap point)
+        │   └── gin_middleware.go       ← GinMiddleware, GinHandler, UnhandledErrors
+        └── router/                     ← Route definitions
+            ├── item_routes.go          ← Routes for item controller
+            ├── health_routes.go        ← Health route
+            └── router.go               ← Main router setup & app creation
+```
+
+---
+
+### Rule 2: Framework Decoupling — Custom Context
+
+The framework's context MUST be wrapped in a custom context that implements the `adapter.MiddlewareContext` interface. This interface lives in the integration layer and is framework-agnostic.
+
+**Integration adapter interface** — `internal/integration/adapter/middleware_context.go`:
+> **Note:** Code examples in this skill follow the comments skill — no comments inside function bodies (see `comments.md`). Explanations live in the prose around them.
+
+```go
+package adapter
+
+import "context"
+
+type MiddlewareContext interface {
+    Get(key string, defaultValue ...string) string
+    Locals(key any, value ...any) any
+    Next() error
+    Status(status int) MiddlewareContext
+    JSON(data any, cType ...string) error
+    Context() context.Context
+    SetContext(ctx context.Context)
+    Body() []byte
+    Method(override ...string) string
+    PathParam(s string) string
+    Set(header string, value string)
+    SendStatus(status int) error
+}
+```
+
+**Framework context wrapper** (gin example — replace with Echo, Chi, etc. as needed) — `internal/infra/server/context/gin.go`:
+```go
+package context
+
+import (
+    "bytes"
+    "context"
+    "io"
+    "net/http"
+
+    "github.com/gin-gonic/gin"
+
+    "myproject/internal/integration/adapter"
+)
+
+type ginCtx struct {
+    ctx    *gin.Context
+    status int
+}
+
+func Gin(ctx *gin.Context) adapter.MiddlewareContext {
+    return &ginCtx{ctx: ctx, status: http.StatusOK}
+}
+
+func (g *ginCtx) Get(key string, defaultValue ...string) string {
+    if value := g.ctx.GetHeader(key); value != "" {
+        return value
+    }
+    if len(defaultValue) > 0 {
+        return defaultValue[0]
+    }
+    return ""
+}
+
+func (g *ginCtx) Locals(key any, value ...any) any {
+    if len(value) > 0 {
+        g.ctx.Set(key, value[0])
+        return value[0]
+    }
+    stored, _ := g.ctx.Get(key)
+    return stored
+}
+
+func (g *ginCtx) Next() error {
+    pending := len(g.ctx.Errors)
+    g.ctx.Next()
+    if len(g.ctx.Errors) == pending {
+        return nil
+    }
+    err := g.ctx.Errors.Last().Err
+    g.ctx.Errors = g.ctx.Errors[:pending]
+    return err
+}
+
+func (g *ginCtx) Status(status int) adapter.MiddlewareContext {
+    g.status = status
+    return g
+}
+
+func (g *ginCtx) JSON(data any, cType ...string) error {
+    if len(cType) > 0 {
+        g.ctx.Header("Content-Type", cType[0])
+    }
+    g.ctx.JSON(g.status, data)
+    return nil
+}
+
+func (g *ginCtx) Context() context.Context        { return g.ctx.Request.Context() }
+func (g *ginCtx) SetContext(ctx context.Context)  { g.ctx.Request = g.ctx.Request.WithContext(ctx) }
+func (g *ginCtx) PathParam(s string) string       { return g.ctx.Param(s) }
+func (g *ginCtx) Set(header string, value string) { g.ctx.Header(header, value) }
+
+func (g *ginCtx) Body() []byte {
+    body, err := io.ReadAll(g.ctx.Request.Body)
+    if err != nil {
+        return nil
+    }
+    g.ctx.Request.Body = io.NopCloser(bytes.NewReader(body))
+    return body
+}
+
+func (g *ginCtx) Method(override ...string) string {
+    if len(override) > 0 {
+        g.ctx.Request.Method = override[0]
+    }
+    return g.ctx.Request.Method
+}
+
+func (g *ginCtx) SendStatus(status int) error {
+    g.ctx.AbortWithStatus(status)
+    return nil
+}
+```
+
+How the wrapper maps the contract onto `*gin.Context`:
+
+- **`Next()` returns only the errors raised further down the chain.** gin's own `c.Next()` returns nothing; errors travel in `c.Errors`. The wrapper remembers how many errors were already recorded, runs the rest of the chain, and returns the newest error only if one was added downstream — then removes it from `c.Errors`, so the caller now owns it (see Rule 3, *Error flow*).
+- **`Status()` stores the status; `JSON()` writes it.** gin sets the status at write time (`c.JSON(status, body)`), so `ctx.Status(code).JSON(body)` keeps the chained shape. `SendStatus()` writes a body-less status and aborts the chain.
+- **`Context()` / `SetContext()` use `c.Request.Context()`**, so values stored by a middleware (the correlation id from the trace middleware) reach every handler that reads `c.Request.Context()`.
+- **`Body()` restores the request body** after reading it, so the body can be read more than once along the chain.
+- **`Locals()` maps to `c.Set` / `c.Get`.**
+
+The query and form validators below also read `Query` and `FormParam` (and file uploads `FormFile`). When a route first needs one of them, add the method to `MiddlewareContext` and delegate it in `ginCtx` to `c.Query`, `c.PostForm` and `c.FormFile`.
+
+This way, swapping the framework means only replacing `infra/server/context/` and `infra/server/middleware/` — the entire integration layer (controllers, middlewares, validators) stays untouched. For example, an Echo wrapper would implement the same `MiddlewareContext` interface delegating to `echo.Context`.
+
+---
+
+### Rule 3: Framework Decoupling — Middleware Adapter
+
+Custom middleware (from the integration layer) must be converted to framework-specific handlers via a middleware adapter.
+
+**Integration middleware interface** — `internal/integration/adapter/middleware.go`:
+```go
+package adapter
+
+type Middleware interface {
+    Handle(ctx MiddlewareContext) error
+}
+```
+
+**gin middleware adapter** — `internal/infra/server/middleware/gin_middleware.go`:
+```go
+package middleware
+
+import (
+    "github.com/gin-gonic/gin"
+
+    "myproject/internal/infra/server/context"
+    "myproject/internal/integration/adapter"
+)
+
+func GinMiddleware(middleware adapter.Middleware) gin.HandlerFunc {
+    return GinHandler(func(ginCtx *gin.Context) error {
+        return middleware.Handle(context.Gin(ginCtx))
+    })
+}
+
+func GinHandler(handler func(ginCtx *gin.Context) error) gin.HandlerFunc {
+    return func(ginCtx *gin.Context) {
+        if err := handler(ginCtx); err != nil {
+            _ = ginCtx.Error(err)
+            ginCtx.Abort()
+        }
+    }
+}
+
+func UnhandledErrors() gin.HandlerFunc {
+    return func(ginCtx *gin.Context) {
+        ginCtx.Next()
+        if len(ginCtx.Errors) > 0 && !ginCtx.Writer.Written() {
+            ginCtx.String(500, ginCtx.Errors.Last().Error())
+        }
+    }
+}
+```
+
+All integration-layer middlewares (validators, authorization, CORS, trace, error handler) implement `adapter.Middleware` and are converted to gin handlers via `GinMiddleware()`. Route handlers are written as `func(c *gin.Context) error` and converted via `GinHandler()`.
+
+#### Error flow
+
+The integration contract is error-returning: `Handle(ctx) error`, `ctx.Next() error`. gin handlers (`gin.HandlerFunc`) return nothing. The adapter rebuilds the error-returning chain on top of gin:
+
+1. **Raising** — `GinHandler` runs a `func(*gin.Context) error`. A non-nil error is recorded with `c.Error(err)` and the chain is stopped with `c.Abort()`, so no later handler runs — exactly like returning an error from a handler stops the chain. `GinMiddleware` is `GinHandler` around `middleware.Handle(context.Gin(c))`, so middlewares and route handlers raise errors the same way.
+2. **Receiving** — a middleware calls `ctx.Next()`. `ginCtx.Next()` runs the rest of the chain and returns the error recorded downstream (if any), removing it from `c.Errors`. The middleware receives it as a plain return value, just as if the next handler had returned it.
+3. **Propagating** — a middleware that returns the error from `ctx.Next()` (trace, CORS, validators) has it recorded again by its own `GinHandler`, so it keeps travelling up to the next `ctx.Next()` caller.
+4. **Handling** — the error handler middleware is **unchanged**: it calls `ctx.Next()`, gets the error, maps it with the `ErrorHandler`, and writes `ctx.Status(code).JSON(dto)`. Because `ginCtx.Next()` already removed the error from `c.Errors`, a handled error never reaches anything above it.
+5. **Unhandled** — an error that nothing handled (raised outside the `/v1` group, or above the error handler) stays in `c.Errors`. `UnhandledErrors()` sits near the top of the chain and, after everything ran, writes `500` with the error text if no response was written yet. It plays the role of the framework's default error handler; gin has none of its own.
+
+Because the error handler only sees `adapter.MiddlewareContext`, the same integration code works unchanged on any framework whose adapter reproduces this flow.
+
+---
+
+### Rule 4: Router Must Be Broken Into Separate Route Files
+
+The router MUST be broken into separate files per controller/domain. A single monolithic router file is forbidden — it becomes unmanageable at scale.
+
+```
+internal/infra/server/router/
+├── router.go              ← Main setup: gin.New(), global middleware, group creation
+├── item_routes.go         ← func (r *router) registerItemRoutes(v1 *gin.RouterGroup)
+├── order_routes.go        ← func (r *router) registerOrderRoutes(v1 *gin.RouterGroup)
+└── health_routes.go       ← func (r *router) registerHealthRoutes(app *gin.Engine)
+```
+
+**Main router file** — creates the app, applies global middleware, calls route registrars:
+```go
+func (r *router) Route() http.Handler {
+    gin.SetMode(gin.ReleaseMode)
+    app := gin.New()
+    app.HandleMethodNotAllowed = true
+    app.Use(gin.RecoveryWithWriter(io.Discard))
+    app.Use(middleware.UnhandledErrors())
+    app.Use(middleware.GinMiddleware(integrationMiddleware.NewCorsMiddleware()))
+
+    r.registerHealthRoutes(app)
+
+    v1 := app.Group("/v1", r.middlewares...)
+
+    r.registerItemRoutes(v1)
+
+    return app
+}
+```
+
+- `gin.New()` (not `gin.Default()`) — no default logger or recovery; the chain is built explicitly.
+- `HandleMethodNotAllowed = true` — a known path with the wrong method answers `405`, not `404`.
+- `gin.RecoveryWithWriter(io.Discard)` — panic recovery without writing stack traces to stderr; logging goes through `pkg/logger`.
+- `Route()` returns `http.Handler` — the infra layer serves it with the standard `http.Server`.
+
+**Individual route file** — focused on one controller's routes:
+```go
+// File: internal/infra/server/router/item_routes.go
+func (r *router) registerItemRoutes(v1 *gin.RouterGroup) {
+    items := v1.Group("/items")
+
+    items.POST("",
+        r.validateScope(scopeItemsWrite),
+        r.validatePayload("ITM-01400", dto.CreateItem{}),
+        middleware.GinHandler(func(c *gin.Context) error {
+            request := c.MustGet("CreateItem").(*dto.CreateItem)
+            response, err := r.itemController.Create(c.Request.Context(), *request)
+            if err != nil {
+                return err
+            }
+            c.JSON(http.StatusCreated, response)
+            return nil
+        }))
+
+    items.GET("/:id",
+        r.validateScope(scopeItemsRead),
+        r.validatePath("ITM-02400", vartype.UUID, "id"),
+        middleware.GinHandler(func(c *gin.Context) error {
+            response, err := r.itemController.Get(c.Request.Context(), c.MustGet("id").(string))
+            if err != nil {
+                return err
+            }
+            c.JSON(http.StatusOK, response)
+            return nil
+        }))
+}
+```
+
+- Collection routes use `""`, not `"/"`: gin matches `/v1/items` exactly and would otherwise redirect it to `/v1/items/`.
+- Handlers pass `c.Request.Context()` to controllers — it carries what `SetContext` stored (correlation id).
+- Handlers respond with `c.JSON(status, body)` or `c.Status(status)` and return `nil`; failures are returned as errors and reach the error handler through `GinHandler`.
+
+---
+
+### Rule 5: Validation in Routes via Middleware Chain
+
+Routes validate input by chaining middleware before the handler. Validators parse and validate input, storing the result in `ctx.Locals()` for the handler to use (read in the handler with `c.MustGet()`).
+
+**Helper methods on the router** (delegate to `GinMiddleware`):
+```go
+func (r *router) validateScope(scope string) gin.HandlerFunc {
+    return middleware.GinMiddleware(r.authorizationValidator.Validate(scope))
+}
+
+func (r *router) validatePayload(errorCode string, entity any) gin.HandlerFunc {
+    return middleware.GinMiddleware(r.payloadValidator.Validate(errorCode, entity))
+}
+
+func (r *router) validatePath(errorCode string, varType enums.VarType, param string) gin.HandlerFunc {
+    return middleware.GinMiddleware(r.pathValidator.Validate(errorCode, varType, param))
+}
+
+func (r *router) validateQuery(errorCode string, varType enums.VarType, param string, defaultVal ...any) gin.HandlerFunc {
+    return middleware.GinMiddleware(r.queryValidator.Validate(errorCode, varType, param, defaultVal...))
+}
+```
+
+**Route chain**: scope → path/query validation → payload validation → handler
+```go
+items.PUT("/:id",
+    r.validateScope(scopeItemsWrite),
+    r.validatePath("ITM-03400", vartype.UUID, "id"),
+    r.validatePayload("ITM-04400", dto.UpdateItem{}),
+    middleware.GinHandler(func(c *gin.Context) error {
+        request := c.MustGet("UpdateItem").(*dto.UpdateItem)
+        response, err := r.itemController.Update(c.Request.Context(), c.MustGet("id").(string), *request)
+        if err != nil {
+            return err
+        }
+        c.JSON(http.StatusOK, response)
+        return nil
+    }))
+```
+
+---
+
+### Rule 6: Middlewares Live in Integration Layer
+
+Custom middlewares (CORS, trace, authorization, error handler) MUST live in `internal/integration/entrypoint/middleware/`. They implement `adapter.Middleware` and use `adapter.MiddlewareContext` — no framework imports.
+
+```
+internal/
+└── integration/
+    └── entrypoint/
+        └── middleware/
+            ├── cors.go              ← CORS headers
+            ├── trace.go             ← Correlation ID extraction/generation
+            ├── authorization.go     ← JWT validation & scope checking
+            └── error_handler.go     ← Error formatting
+```
+
+The infra layer converts them: `middleware.GinMiddleware(integrationMiddleware.NewCorsMiddleware())`
+
+---
+
+### Rule 7: Validator Adapter Interfaces Live in the Integration Layer
+
+The validators (authorization, payload, path, query, form, file type) are implemented in
+`internal/integration/entrypoint/middleware/`, so their adapter interfaces live in `internal/integration/adapter/` —
+the implementing layer owns the adapter (`adapters.md` Rule 2), and integration code never imports infrastructure
+(`architecture.md` dependency rule). The router in `infra/server/router/` depends on these integration adapters.
+
+```go
+// File: internal/integration/adapter/payload_validator.go
+package adapter
+
+type PayloadValidator interface {
+    Validate(errCode string, entity any) Middleware
+}
+```
+
+```go
+// File: internal/integration/adapter/query_validator.go
+package adapter
+
+import "myproject/internal/integration/entrypoint/enums"
+
+type QueryValidator interface {
+    Validate(errCode string, varType enums.VarType, param string, defaultVal ...any) Middleware
+}
+```
+
+The implementations live in `internal/integration/entrypoint/middleware/` and return `adapter.Middleware`.
+
+---
+
+### Rule 8: Global Middleware Pipeline
+
+Global middleware is applied in this order:
+
+1. **Framework-level (infra)**, on the engine:
+   - `gin.RecoveryWithWriter(io.Discard)` — gin panic recovery.
+   - `middleware.UnhandledErrors()` — answers `500` for errors nothing handled.
+   - `middleware.GinMiddleware(integrationMiddleware.NewCorsMiddleware())` — CORS.
+2. **Application-level (integration, converted to gin handlers)**, on the API version group:
+   - trace middleware — correlation IDs.
+   - error handler middleware — error formatting.
+3. **Route-level (per endpoint)**: authorization (`validateScope`) → path/query validation → payload validation → handler.
+
+```go
+app.Use(gin.RecoveryWithWriter(io.Discard))
+app.Use(middleware.UnhandledErrors())
+app.Use(middleware.GinMiddleware(integrationMiddleware.NewCorsMiddleware()))
+
+v1 := app.Group("/v1",
+    middleware.GinMiddleware(integrationMiddleware.NewTraceMiddleware()),
+    middleware.GinMiddleware(integrationMiddleware.NewErrorHandlerMiddleware(errorHandler)),
+)
+
+items.GET("/:id",
+    r.validateScope(scopeItemsRead),
+    r.validatePath("ITM-02400", vartype.UUID, "id"),
+    handler,
+)
+```
+
+In the router the group middlewares arrive already converted (`r.middlewares...`, see Example 1), in the order the dependency factory lists them (see Example 4).
+
+---
+
+## Pre-Built Validator Implementations
+
+These validators are ready to copy into any new project. They live in `internal/integration/entrypoint/middleware/` and implement `adapter.Middleware`.
+
+### VarType Enum (used by query, path, and form validators)
+
+```go
+// File: internal/integration/entrypoint/enums/var_type.go
+package enums
+
+type VarType string
+```
+
+```go
+// File: internal/integration/entrypoint/enums/vartype/value.go
+package vartype
+
+import "myproject/internal/integration/entrypoint/enums"
+
+const (
+    Date                      enums.VarType = "date"
+    String                    enums.VarType = "string"
+    UUID                      enums.VarType = "uuid"
+    CommaDelimitedStringArray enums.VarType = "comma_delimited_string_array"
+    Int                       enums.VarType = "int"
+    Bool                      enums.VarType = "bool"
+    Float64                   enums.VarType = "float64"
+    Any                       enums.VarType = "any"
+)
+```
+
+---
+
+### Validator Adapter Interfaces
+
+```go
+// File: internal/integration/adapter/authorization_validator.go
+package adapter
+
+type AuthorizationValidator interface {
+    Validate(scope string) Middleware
+}
+```
+
+```go
+// File: internal/integration/adapter/payload_validator.go
+package adapter
+
+type PayloadValidator interface {
+    Validate(errorCode string, entity any) Middleware
+}
+```
+
+```go
+// File: internal/integration/adapter/query_validator.go
+package adapter
+
+import "myproject/internal/integration/entrypoint/enums"
+
+type QueryValidator interface {
+    Validate(errorCode string, variable enums.VarType, name string, defaultVal ...any) Middleware
+}
+```
+
+```go
+// File: internal/integration/adapter/path_validator.go
+package adapter
+
+import "myproject/internal/integration/entrypoint/enums"
+
+type PathValidator interface {
+    Validate(errorCode string, variable enums.VarType, name string, defaultValOpt ...any) Middleware
+}
+```
+
+```go
+// File: internal/integration/adapter/form_validator.go
+package adapter
+
+import "myproject/internal/integration/entrypoint/enums"
+
+type FormValidator interface {
+    Validate(errorCode string, variable enums.VarType, name string, defaultValOpt ...any) Middleware
+}
+```
+
+```go
+// File: internal/integration/adapter/file_type_validator.go
+package adapter
+
+import "myproject/internal/integration/entrypoint/enums"
+
+type FileTypeValidator interface {
+    Validate(errorCode string, file string, fileType ...enums.FileType) Middleware
+}
+```
+
+The `usecase.ListJwk` contract returns the raw key set (`ListJwk(ctx context.Context) ([]byte, error)`) — use case
+signatures carry domain types and primitives only (`usecases.md` Rule 4), so parsing into `jwk.Set` happens here, in the
+integration layer.
+
+---
+
+### Payload Validator (JSON body parsing + struct validation)
+
+```go
+// File: internal/integration/entrypoint/middleware/payload_validator.go
+package middleware
+
+import (
+    "encoding/json"
+    "errors"
+    "reflect"
+
+    "myproject/internal/integration/adapter"
+    "myproject/internal/integration/entrypoint/validator"
+    "myproject/pkg/errs"
+)
+
+type payloadValidator struct {
+    validator validator.Validate
+}
+
+type payloadValidatorHandler struct {
+    validator validator.Validate
+    entity    reflect.Type
+    errorCode string
+}
+
+func PayloadValidator() adapter.PayloadValidator {
+    return &payloadValidator{
+        validator: validator.CustomValidator(),
+    }
+}
+
+func (p *payloadValidator) Validate(errorCode string, entity any) adapter.Middleware {
+    var entityType reflect.Type
+    if entity != nil {
+        entityType = reflect.TypeOf(entity)
+    }
+    return &payloadValidatorHandler{
+        validator: validator.CustomValidator(),
+        entity:    entityType,
+        errorCode: errorCode,
+    }
+}
+
+func (p *payloadValidatorHandler) Handle(ctx adapter.MiddlewareContext) error {
+    if p.entity == nil {
+        return ctx.Next()
+    }
+
+    entity := reflect.New(p.entity).Interface()
+    err := json.Unmarshal(ctx.Body(), entity)
+    if err != nil {
+        var mappedErr errs.BaseError
+        if errors.As(err, &mappedErr) {
+            return err
+        }
+        return errs.BadRequestError("Invalid request body", p.errorCode)
+    }
+
+    err = p.validator.Struct(p.errorCode, entity)
+    if err != nil {
+        return err
+    }
+
+    ctx.Locals(p.entity.Name(), entity)
+
+    return ctx.Next()
+}
+```
+
+---
+
+### Query Validator (query param parsing with type conversion)
+
+```go
+// File: internal/integration/entrypoint/middleware/query_validator.go
+package middleware
+
+import (
+    "encoding/json"
+    "fmt"
+    "reflect"
+    "strconv"
+    "strings"
+    "time"
+
+    "myproject/internal/integration/adapter"
+    "myproject/internal/integration/entrypoint/enums"
+    "myproject/internal/integration/entrypoint/enums/vartype"
+    "myproject/pkg/errs"
+    "github.com/google/uuid"
+)
+
+type queryValidator struct{}
+
+type queryValidatorHandler struct {
+    defaultVal   any
+    errorCode    string
+    variableType enums.VarType
+    name         string
+}
+
+func QueryValidator() adapter.QueryValidator {
+    return &queryValidator{}
+}
+
+func (q *queryValidator) Validate(errorCode string, variable enums.VarType, name string, defaultValOpt ...any) adapter.Middleware {
+    var defaultVal any
+    if len(defaultValOpt) > 0 {
+        defaultVal = defaultValOpt[0]
+    }
+
+    return &queryValidatorHandler{
+        errorCode:    errorCode,
+        variableType: variable,
+        name:         name,
+        defaultVal:   defaultVal,
+    }
+}
+
+func (q *queryValidatorHandler) Handle(ctx adapter.MiddlewareContext) error {
+    if q.name == "" {
+        return ctx.Next()
+    }
+
+    queryValue := ctx.Query(q.name)
+
+    if queryValue == "" {
+        ctx.Locals(q.name, typedValue(q.variableType, q.defaultVal))
+        return ctx.Next()
+    }
+
+    entity, err := q.parseAndValidateQueryValue(queryValue)
+    if err != nil {
+        return err
+    }
+
+    if isNilOrZero(entity) {
+        ctx.Locals(q.name, typedValue(q.variableType, q.defaultVal))
+    } else {
+        ctx.Locals(q.name, entity)
+    }
+
+    return ctx.Next()
+}
+
+func (q *queryValidatorHandler) parseAndValidateQueryValue(val string) (any, error) {
+    errorDetails := errs.ErrorDetails{
+        Attribute: q.name,
+        Messages:  []string{"INVALID_VALUE"},
+    }
+
+    switch q.variableType {
+    case vartype.String:
+        return &val, nil
+    case vartype.UUID:
+        if _, err := uuid.Parse(val); err != nil {
+            return nil, errs.BadRequestError(
+                fmt.Sprintf("Invalid value for query parameter '%s': must be a valid UUID", q.name),
+                q.errorCode, errorDetails,
+            )
+        }
+        return &val, nil
+    case vartype.CommaDelimitedStringArray:
+        if val == "" {
+            return []string{}, nil
+        }
+        return strings.Split(val, ","), nil
+    case vartype.Int:
+        parsed, err := strconv.Atoi(val)
+        if err != nil {
+            return nil, errs.BadRequestError(
+                fmt.Sprintf("Invalid value for query parameter '%s': must be a valid integer", q.name),
+                q.errorCode, errorDetails,
+            )
+        }
+        if q.name == "page" || q.name == "limit" {
+            if parsed < 1 {
+                return nil, errs.BadRequestError(
+                    fmt.Sprintf("Invalid value for query parameter '%s': must be greater than 0", q.name),
+                    q.errorCode, errorDetails,
+                )
+            }
+            if q.name == "limit" && parsed > 1000 {
+                return nil, errs.BadRequestError(
+                    fmt.Sprintf("Invalid value for query parameter '%s': must not exceed 1000", q.name),
+                    q.errorCode, errorDetails,
+                )
+            }
+        }
+        return &parsed, nil
+    case vartype.Bool:
+        parsed, err := strconv.ParseBool(val)
+        if err != nil {
+            return nil, errs.BadRequestError(
+                fmt.Sprintf("Invalid value for query parameter '%s': must be a valid boolean (true, false, 1, 0)", q.name),
+                q.errorCode, errorDetails,
+            )
+        }
+        return &parsed, nil
+    case vartype.Float64:
+        parsed, err := strconv.ParseFloat(val, 64)
+        if err != nil {
+            return nil, errs.BadRequestError(
+                fmt.Sprintf("Invalid value for query parameter '%s': must be a valid number", q.name),
+                q.errorCode, errorDetails,
+            )
+        }
+        return &parsed, nil
+    case vartype.Date:
+        parsed, err := time.Parse("2006-01-02", val)
+        if err != nil {
+            return nil, errs.BadRequestError(
+                fmt.Sprintf("Invalid value for query parameter '%s': must be a valid date (YYYY-MM-DD)", q.name),
+                q.errorCode, errorDetails,
+            )
+        }
+        return &parsed, nil
+    default:
+        var obj any
+        if err := json.Unmarshal([]byte(val), &obj); err != nil {
+            return nil, errs.BadRequestError(
+                fmt.Sprintf("Invalid value for query parameter '%s': must be valid JSON", q.name),
+                q.errorCode, errorDetails,
+            )
+        }
+        return obj, nil
+    }
+}
+
+func isNilOrZero(value any) bool {
+    return value == nil || reflect.ValueOf(value).IsZero()
+}
+
+func typedValue(t enums.VarType, val any) any {
+    if val != nil {
+        v := reflect.ValueOf(val)
+        ptr := reflect.New(v.Type())
+        ptr.Elem().Set(v)
+        return ptr.Interface()
+    }
+
+    switch t {
+    case vartype.String, vartype.UUID:
+        var v *string
+        return v
+    case vartype.Int:
+        var v *int
+        return v
+    case vartype.Bool:
+        var v *bool
+        return v
+    case vartype.Float64:
+        var v *float64
+        return v
+    case vartype.Date:
+        var v *time.Time
+        return v
+    default:
+        return nil
+    }
+}
+```
+
+---
+
+### Path Validator (path param parsing & validation)
+
+```go
+// File: internal/integration/entrypoint/middleware/path_validator.go
+package middleware
+
+import (
+    "encoding/json"
+    "reflect"
+    "strconv"
+    "time"
+
+    "myproject/internal/integration/adapter"
+    "myproject/internal/integration/entrypoint/enums"
+    "myproject/internal/integration/entrypoint/enums/vartype"
+    "myproject/pkg/errs"
+    "github.com/google/uuid"
+)
+
+type pathValidator struct{}
+
+type pathValidatorHandler struct {
+    defaultVal   any
+    variableType enums.VarType
+    name         string
+    errorCode    string
+}
+
+func PathValidator() adapter.PathValidator {
+    return &pathValidator{}
+}
+
+func (p *pathValidator) Validate(errorCode string, variable enums.VarType, name string, defaultValOpt ...any) adapter.Middleware {
+    var defaultVal any
+    if len(defaultValOpt) > 0 {
+        defaultVal = defaultValOpt[0]
+    }
+
+    return &pathValidatorHandler{
+        errorCode:    errorCode,
+        variableType: variable,
+        name:         name,
+        defaultVal:   defaultVal,
+    }
+}
+
+func (p *pathValidatorHandler) Handle(ctx adapter.MiddlewareContext) error {
+    if p.name == "" {
+        return ctx.Next()
+    }
+
+    pathValue := ctx.PathParam(p.name)
+    var entity any
+    switch p.variableType {
+    case vartype.Any:
+        entity = pathValue
+    case vartype.String, vartype.UUID:
+        _, err := uuid.Parse(pathValue)
+        if err != nil {
+            return errs.ClientError("invalid path variable", p.errorCode, 400)
+        }
+        entity = pathValue
+    case vartype.Int:
+        var err error
+        entity, err = strconv.Atoi(pathValue)
+        if err != nil {
+            entity = nil
+        }
+    case vartype.Bool:
+        var err error
+        entity, err = strconv.ParseBool(pathValue)
+        if err != nil {
+            entity = nil
+        }
+    case vartype.Float64:
+        var err error
+        entity, err = strconv.ParseFloat(pathValue, 64)
+        if err != nil {
+            entity = nil
+        }
+    case vartype.Date:
+        parsed, err := time.Parse("2006-01-02", pathValue)
+        if err != nil {
+            return errs.ClientError("invalid path variable", p.errorCode, 400)
+        }
+        entity = &parsed
+    default:
+        err := json.Unmarshal([]byte(pathValue), entity)
+        if err != nil {
+            entity = nil
+        }
+    }
+
+    if entity == nil || reflect.ValueOf(entity).IsZero() {
+        if p.defaultVal == nil {
+            return errs.ClientError("invalid path variable", p.errorCode, 400)
+        } else {
+            ctx.Locals(p.name, p.defaultVal)
+        }
+    } else {
+        ctx.Locals(p.name, entity)
+    }
+
+    return ctx.Next()
+}
+```
+
+---
+
+### Form Validator (form param parsing)
+
+```go
+// File: internal/integration/entrypoint/middleware/form_validator.go
+package middleware
+
+import (
+    "encoding/json"
+    "errors"
+    "reflect"
+    "strconv"
+    "strings"
+
+    "myproject/internal/integration/adapter"
+    "myproject/internal/integration/entrypoint/enums"
+    "myproject/internal/integration/entrypoint/enums/vartype"
+)
+
+type formValidator struct{}
+
+type formValidatorHandler struct {
+    defaultVal   any
+    variableType enums.VarType
+    name         string
+    errorCode    string
+}
+
+func FormValidator() adapter.FormValidator {
+    return &formValidator{}
+}
+
+func (f *formValidator) Validate(errorCode string, variable enums.VarType, name string, defaultValOpt ...any) adapter.Middleware {
+    var defaultVal any
+    if len(defaultValOpt) > 0 {
+        defaultVal = defaultValOpt[0]
+    }
+
+    return &formValidatorHandler{
+        errorCode:    errorCode,
+        variableType: variable,
+        name:         name,
+        defaultVal:   defaultVal,
+    }
+}
+
+func (f *formValidatorHandler) Handle(ctx adapter.MiddlewareContext) error {
+    if f.name == "" {
+        return ctx.Next()
+    }
+
+    formValue := ctx.FormParam(f.name)
+    var entity any
+    switch f.variableType {
+    case vartype.CommaDelimitedStringArray:
+        if formValue != "" {
+            entity = strings.Split(formValue, ",")
+        } else {
+            entity = []string{}
+        }
+    case vartype.String:
+        entity = formValue
+    case vartype.Int:
+        var err error
+        entity, err = strconv.Atoi(formValue)
+        if err != nil {
+            entity = nil
+        }
+    case vartype.Bool:
+        var err error
+        entity, err = strconv.ParseBool(formValue)
+        if err != nil {
+            entity = nil
+        }
+    case vartype.Float64:
+        var err error
+        entity, err = strconv.ParseFloat(formValue, 64)
+        if err != nil {
+            entity = nil
+        }
+    default:
+        err := json.Unmarshal([]byte(formValue), entity)
+        if err != nil {
+            entity = nil
+        }
+    }
+
+    if entity == nil || reflect.ValueOf(entity).IsZero() {
+        if f.defaultVal == nil {
+            return errors.New("invalid form variable")
+        } else {
+            ctx.Locals(f.name, f.defaultVal)
+        }
+    } else {
+        ctx.Locals(f.name, entity)
+    }
+
+    return ctx.Next()
+}
+```
+
+---
+
+### Authorization Validator (JWT + scope checking)
+
+```go
+// File: internal/integration/entrypoint/middleware/authorization.go
+package middleware
+
+import (
+    "strings"
+
+    "myproject/internal/application/usecase"
+    "myproject/internal/integration/adapter"
+    "myproject/pkg/errs"
+    "github.com/lestrrat-go/jwx/v2/jwk"
+    "github.com/lestrrat-go/jwx/v2/jwt"
+)
+
+type authorizationValidator struct {
+    listJwkUseCase usecase.ListJwk
+}
+
+type authorizationValidatorHandler struct {
+    listJwkUseCase usecase.ListJwk
+    scope          string
+}
+
+func Authorization(listJwkUseCase usecase.ListJwk) adapter.AuthorizationValidator {
+    return &authorizationValidator{
+        listJwkUseCase: listJwkUseCase,
+    }
+}
+
+func (a *authorizationValidator) Validate(scope string) adapter.Middleware {
+    return &authorizationValidatorHandler{
+        listJwkUseCase: a.listJwkUseCase,
+        scope:          scope,
+    }
+}
+
+func (a *authorizationValidatorHandler) Handle(ctx adapter.MiddlewareContext) error {
+    base64Jwt := extractToken(ctx.Get("Authorization"))
+
+    keySet, err := a.getKeySet(ctx)
+    if err != nil {
+        return err
+    }
+
+    token, err := a.parseToken(base64Jwt, keySet)
+    if err != nil {
+        return err
+    }
+
+    if !a.isAuthorized(token) {
+        return errs.ForbiddenError("forbidden", "FO-00403")
+    }
+
+    if clientId, ok := token.Get("client_id"); ok {
+        ctx.Locals("client_id", clientId)
+    } else {
+        return errs.ForbiddenError("forbidden", "FO-02403")
+    }
+    if userId, ok := token.Get("sub"); ok {
+        ctx.Locals("user_id", userId)
+    } else {
+        return errs.ForbiddenError("forbidden", "FO-03403")
+    }
+
+    if roleValue, ok := token.Get("role"); ok {
+        ctx.Locals("role", roleValue)
+    }
+
+    return ctx.Next()
+}
+
+func extractToken(authorizationHeader string) string {
+    return strings.Replace(authorizationHeader, "Bearer ", "", 1)
+}
+
+func (a *authorizationValidatorHandler) getKeySet(ctx adapter.MiddlewareContext) (jwk.Set, error) {
+    rawKeySet, err := a.listJwkUseCase.ListJwk(ctx.Context())
+    if err != nil {
+        return nil, err
+    }
+    keySet, err := jwk.Parse(rawKeySet)
+    if err != nil {
+        return nil, errs.ServerError("invalid key set", "FO-04503", 503)
+    }
+    return keySet, nil
+}
+
+func (a *authorizationValidatorHandler) parseToken(base64Jwt string, keySet jwk.Set) (jwt.Token, error) {
+    token, err := jwt.Parse([]byte(base64Jwt), jwt.WithKeySet(keySet))
+    if err != nil {
+        return nil, errs.UnauthorizedError(err.Error(), "FO-01401")
+    }
+    return token, nil
+}
+
+func (a *authorizationValidatorHandler) isAuthorized(token jwt.Token) bool {
+    if scopeObject, ok := token.Get("scope"); ok {
+        if scopes, ok := scopeObject.([]any); ok {
+            for _, scopeName := range scopes {
+                if a.scope == scopeName.(string) {
+                    return true
+                }
+            }
+            return false
+        }
+
+        if scopeStr, ok := scopeObject.(string); ok {
+            scopes := strings.Split(scopeStr, " ")
+            for _, scope := range scopes {
+                if a.scope == scope {
+                    return true
+                }
+            }
+            return false
+        }
+
+        return false
+    }
+    return false
+}
+```
+
+## Code Examples
+
+### Example 1 — Main router file (setup & delegation)
+
+```go
+// File: internal/infra/server/router/router.go
+package router
+
+import (
+    "io"
+    "net/http"
+
+    "github.com/gin-gonic/gin"
+
+    "myproject/internal/infra/server/middleware"
+    "myproject/internal/integration/adapter"
+    "myproject/internal/integration/entrypoint/enums"
+    integrationMiddleware "myproject/internal/integration/entrypoint/middleware"
+)
+
+type router struct {
+    authorizationValidator adapter.AuthorizationValidator
+    payloadValidator       adapter.PayloadValidator
+    pathValidator          adapter.PathValidator
+    healthController       adapter.HealthController
+    itemController         adapter.ItemController
+    middlewares            []gin.HandlerFunc
+}
+
+func GinRouter(
+    healthController adapter.HealthController,
+    itemController adapter.ItemController,
+    authorizationValidator adapter.AuthorizationValidator,
+    payloadValidator adapter.PayloadValidator,
+    pathValidator adapter.PathValidator,
+    middlewares []adapter.Middleware,
+) *router {
+    ginMiddlewares := make([]gin.HandlerFunc, 0, len(middlewares))
+    for _, groupMiddleware := range middlewares {
+        ginMiddlewares = append(ginMiddlewares, middleware.GinMiddleware(groupMiddleware))
+    }
+    return &router{
+        healthController:       healthController,
+        itemController:         itemController,
+        authorizationValidator: authorizationValidator,
+        payloadValidator:       payloadValidator,
+        pathValidator:          pathValidator,
+        middlewares:            ginMiddlewares,
+    }
+}
+
+func (r *router) Route() http.Handler {
+    gin.SetMode(gin.ReleaseMode)
+    app := gin.New()
+    app.HandleMethodNotAllowed = true
+    app.Use(gin.RecoveryWithWriter(io.Discard))
+    app.Use(middleware.UnhandledErrors())
+    app.Use(middleware.GinMiddleware(integrationMiddleware.NewCorsMiddleware()))
+
+    r.registerHealthRoutes(app)
+
+    v1 := app.Group("/v1", r.middlewares...)
+
+    r.registerItemRoutes(v1)
+
+    return app
+}
+
+func (r *router) validateScope(scope string) gin.HandlerFunc {
+    return middleware.GinMiddleware(r.authorizationValidator.Validate(scope))
+}
+
+func (r *router) validatePayload(errorCode string, entity any) gin.HandlerFunc {
+    return middleware.GinMiddleware(r.payloadValidator.Validate(errorCode, entity))
+}
+
+func (r *router) validatePath(errorCode string, varType enums.VarType, param string) gin.HandlerFunc {
+    return middleware.GinMiddleware(r.pathValidator.Validate(errorCode, varType, param))
+}
+```
+
+A router that also validates query parameters receives an `adapter.QueryValidator` in `GinRouter` and adds the `validateQuery` helper from Rule 5.
+
+---
+
+### Example 2 — Separate route file
+
+```go
+// File: internal/infra/server/router/item_routes.go
+package router
+
+import (
+    "net/http"
+
+    "github.com/gin-gonic/gin"
+
+    "myproject/internal/infra/server/middleware"
+    "myproject/internal/integration/entrypoint/dto"
+    "myproject/internal/integration/entrypoint/enums/vartype"
+)
+
+const (
+    scopeItemsRead  = "items:read"
+    scopeItemsWrite = "items:write"
+)
+
+func (r *router) registerItemRoutes(v1 *gin.RouterGroup) {
+    items := v1.Group("/items")
+
+    items.POST("",
+        r.validateScope(scopeItemsWrite),
+        r.validatePayload("ITM-01400", dto.CreateItem{}),
+        middleware.GinHandler(func(c *gin.Context) error {
+            request := c.MustGet("CreateItem").(*dto.CreateItem)
+            response, err := r.itemController.Create(c.Request.Context(), *request)
+            if err != nil {
+                return err
+            }
+            c.JSON(http.StatusCreated, response)
+            return nil
+        }))
+
+    items.GET("",
+        r.validateScope(scopeItemsRead),
+        middleware.GinHandler(func(c *gin.Context) error {
+            response, err := r.itemController.List(c.Request.Context())
+            if err != nil {
+                return err
+            }
+            c.JSON(http.StatusOK, response)
+            return nil
+        }))
+
+    items.GET("/:id",
+        r.validateScope(scopeItemsRead),
+        r.validatePath("ITM-02400", vartype.UUID, "id"),
+        middleware.GinHandler(func(c *gin.Context) error {
+            response, err := r.itemController.Get(c.Request.Context(), c.MustGet("id").(string))
+            if err != nil {
+                return err
+            }
+            c.JSON(http.StatusOK, response)
+            return nil
+        }))
+
+    items.PUT("/:id",
+        r.validateScope(scopeItemsWrite),
+        r.validatePath("ITM-03400", vartype.UUID, "id"),
+        r.validatePayload("ITM-04400", dto.UpdateItem{}),
+        middleware.GinHandler(func(c *gin.Context) error {
+            request := c.MustGet("UpdateItem").(*dto.UpdateItem)
+            response, err := r.itemController.Update(c.Request.Context(), c.MustGet("id").(string), *request)
+            if err != nil {
+                return err
+            }
+            c.JSON(http.StatusOK, response)
+            return nil
+        }))
+
+    items.DELETE("/:id",
+        r.validateScope(scopeItemsWrite),
+        r.validatePath("ITM-05400", vartype.UUID, "id"),
+        middleware.GinHandler(func(c *gin.Context) error {
+            if err := r.itemController.Delete(c.Request.Context(), c.MustGet("id").(string)); err != nil {
+                return err
+            }
+            c.Status(http.StatusNoContent)
+            return nil
+        }))
+}
+```
+
+---
+
+### Example 3 — Health route (separate file)
+
+```go
+// File: internal/infra/server/router/health_routes.go
+package router
+
+import (
+    "net/http"
+
+    "github.com/gin-gonic/gin"
+)
+
+func (r *router) registerHealthRoutes(app *gin.Engine) {
+    app.GET("/health", func(c *gin.Context) {
+        c.JSON(http.StatusOK, r.healthController.Check(c.Request.Context()))
+    })
+}
+```
+
+The health route is registered on the engine, outside `/v1`: it skips trace, error handling and authorization. `Check` cannot fail, so the handler is a plain `gin.HandlerFunc`.
+
+---
+
+### Example 4 — Dependency wiring & server start
+
+The router is built once by the infra dependency factory; the group middlewares are listed in pipeline order (trace, then error handler).
+
+```go
+// File: internal/infra/dependency/server/router.go
+package server
+
+import (
+    "net/http"
+    "sync"
+
+    "myproject/internal/infra/dependency/entrypoint"
+    "myproject/internal/infra/server/router"
+    "myproject/internal/integration/adapter"
+    "myproject/internal/integration/entrypoint/middleware"
+)
+
+var appOnce sync.Once
+var appInstance http.Handler
+
+func GetApp() http.Handler {
+    if appInstance == nil {
+        appOnce.Do(func() {
+            appInstance = router.GinRouter(
+                entrypoint.GetHealthController(),
+                entrypoint.GetItemController(),
+                entrypoint.GetAuthorizationValidator(),
+                entrypoint.GetPayloadValidator(),
+                entrypoint.GetPathValidator(),
+                []adapter.Middleware{
+                    middleware.NewTraceMiddleware(),
+                    middleware.NewErrorHandlerMiddleware(entrypoint.GetErrorHandler()),
+                },
+            ).Route()
+        })
+    }
+    return appInstance
+}
+```
+
+The application serves the handler with the standard library server:
+
+```go
+// File: internal/infra/application.go
+package application
+
+import (
+    "context"
+    "net/http"
+    "time"
+
+    "myproject/internal/infra/dependency/server"
+    "myproject/internal/infra/properties"
+    "myproject/pkg/logger"
+)
+
+func Start() error {
+    ctx := context.Background()
+    port := properties.Properties().Application.Port
+    logger.Info(ctx, "Starting application", map[string]any{"port": port})
+    httpServer := &http.Server{Addr: ":" + port, Handler: server.GetApp(), ReadHeaderTimeout: 10 * time.Second}
+    return httpServer.ListenAndServe()
+}
+```
+
+Because `GetApp()` returns `http.Handler`, nothing outside `internal/infra/server/` and its factory knows gin is in use — tests can drive the handler with `httptest`.
+
+---
+
+## Architecture Diagram
+
+```
+┌──────────────────────────────────────────────────────────┐
+│ Infrastructure Layer (infra/server/)                      │
+│                                                           │
+│  router/          → gin routes, validation chains         │
+│  context/gin.go   → Wraps gin.Context → MiddlewareContext │
+│  middleware/      → GinMiddleware(), GinHandler(),        │
+│                     UnhandledErrors()                     │
+│                                                           │
+│  ⬇ depends on (via GinMiddleware adapter)                 │
+├──────────────────────────────────────────────────────────┤
+│ Integration Layer (integration/entrypoint/)               │
+│                                                           │
+│  adapter/          → Middleware, MiddlewareContext and    │
+│                      validator interfaces                 │
+│  middleware/        → Authorization, CORS, Trace, etc.    │
+│  validator/         → Custom validation rules             │
+│  controller/        → Business endpoint handlers          │
+│                                                           │
+│  ⬇ depends on (via application adapters)                  │
+├──────────────────────────────────────────────────────────┤
+│ Application Layer                                         │
+│  Service → UseCase → Domain                               │
+└──────────────────────────────────────────────────────────┘
+
+Key: Integration layer has ZERO framework imports.
+     Only infra layer imports gin.
+```
+
+---
+
+## Anti-Patterns
+
+### Anti-Pattern 1 — Framework types in integration layer (FORBIDDEN)
+
+```go
+// BAD — middleware importing gin
+import "github.com/gin-gonic/gin"
+
+func (m *corsMiddleware) Handle(c *gin.Context) error { ... }
+
+// GOOD — uses framework-agnostic MiddlewareContext
+func (m *corsMiddleware) Handle(ctx adapter.MiddlewareContext) error { ... }
+```
+
+---
+
+### Anti-Pattern 2 — Monolithic router file (FORBIDDEN)
+
+```go
+// BAD — every controller's routes registered in router.go (split them into <name>_routes.go files)
+func (r *router) Route() http.Handler {
+    app := gin.New()
+    app.GET("/v1/items", ...)
+    app.POST("/v1/items", ...)
+    app.GET("/v1/orders", ...)
+    app.POST("/v1/orders", ...)
+    app.GET("/v1/payments", ...)
+    return app
+}
+```
+
+---
+
+### Anti-Pattern 3 — Validation in handler instead of middleware chain (FORBIDDEN)
+
+```go
+// BAD — inline binding and validation in the handler
+items.POST("", middleware.GinHandler(func(c *gin.Context) error {
+    var request dto.CreateItem
+    if err := c.ShouldBindJSON(&request); err != nil {
+        return err
+    }
+    if err := validate.Struct(&request); err != nil {
+        return err
+    }
+    ...
+}))
+
+// GOOD — validation via middleware chain; the handler reads the already-validated DTO
+items.POST("",
+    r.validateScope(scopeItemsWrite),
+    r.validatePayload("ITM-01400", dto.CreateItem{}),
+    middleware.GinHandler(func(c *gin.Context) error {
+        request := c.MustGet("CreateItem").(*dto.CreateItem)
+        ...
+    }))
+```
+
+---
+
+### Anti-Pattern 4 — Controllers importing gin (FORBIDDEN)
+
+```go
+// BAD — controller depends on framework
+import "github.com/gin-gonic/gin"
+
+func (c *itemController) Create(ctx *gin.Context) error { ... }
+
+// GOOD — controller uses context.Context, receives DTOs
+func (c *itemController) Create(ctx context.Context, request dto.CreateItem) (*dto.Item, error) { ... }
+```
+
+---
+
+## Quick Reference Checklist
+
+When creating or reviewing router infrastructure, verify every item:
+
+- [ ] Framework context wrapped in custom context implementing `adapter.MiddlewareContext`
+- [ ] `GinMiddleware()` adapter converts `adapter.Middleware` → `gin.HandlerFunc`; route handlers are `func(c *gin.Context) error` wrapped in `GinHandler()`
+- [ ] Integration layer has ZERO framework imports (no gin, echo, etc.)
+- [ ] Router split into separate files per controller/domain
+- [ ] Main router file only handles setup, global middleware, and delegation
+- [ ] Validation done via middleware chain helpers (`validateScope`, `validatePayload`, `validatePath`, `validateQuery`)
+- [ ] Validated data accessed via `c.MustGet()` in handlers
+- [ ] Custom middlewares live in `integration/entrypoint/middleware/`
+- [ ] Validator adapter interfaces live in `integration/adapter/` (the implementing layer)
+- [ ] Error codes passed to validators for consistent error responses
+- [ ] Global middleware order: recover → unhandled errors → CORS → trace → error handler → route-specific
+- [ ] Follows the comments skill — no inline comments, no unnecessary Go doc comments (see comments.md)

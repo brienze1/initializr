@@ -5,6 +5,7 @@ type GenerationResult struct {
 	Language     string
 	Entrypoint   string
 	Integrations []string
+	Options      map[string]string
 	Created      []string
 	Overwritten  []string
 	DryRun       bool

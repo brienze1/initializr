@@ -17,6 +17,7 @@ const (
 )
 
 type GenerationRequest struct {
+	Options      map[string]string
 	Name         ProjectName
 	Module       ModulePath
 	Language     string
@@ -45,6 +46,11 @@ func (g *GenerationRequest) Normalize() {
 	}
 	slices.Sort(integrations)
 	g.Integrations = integrations
+	options := map[string]string{}
+	for name, value := range g.Options {
+		options[strings.ToLower(strings.TrimSpace(name))] = strings.ToLower(strings.TrimSpace(value))
+	}
+	g.Options = options
 }
 
 func (g *GenerationRequest) Validate(catalog Catalog, moduleIsValid bool) []FieldError {
@@ -62,7 +68,27 @@ func (g *GenerationRequest) Validate(catalog Catalog, moduleIsValid bool) []Fiel
 	for _, integration := range g.Integrations {
 		fieldErrors = append(fieldErrors, g.validateBlock(language, FieldWith, integration, false)...)
 	}
-	return fieldErrors
+	if len(fieldErrors) > 0 {
+		return fieldErrors
+	}
+	return g.validateOptions(language)
+}
+
+func (g *GenerationRequest) ResolveOptions(language Language) {
+	options := map[string]string{}
+	for _, block := range g.selectedBlocks(language) {
+		for _, option := range block.Options {
+			options[option.Name] = option.Default
+		}
+	}
+	for name, value := range g.Options {
+		options[name] = value
+	}
+	g.Options = options
+}
+
+func (g *GenerationRequest) Option(name string) string {
+	return g.Options[name]
 }
 
 func (g *GenerationRequest) ConflictsWith(target TargetState) bool {
@@ -75,6 +101,44 @@ func (g *GenerationRequest) ShouldWrite() bool {
 
 func (g *GenerationRequest) HasIntegration(id string) bool {
 	return slices.Contains(g.Integrations, id)
+}
+
+func (g *GenerationRequest) validateOptions(language Language) []FieldError {
+	names := make([]string, 0, len(g.Options))
+	for name := range g.Options {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	fieldErrors := []FieldError{}
+	for _, name := range names {
+		option, found := g.findOption(language, name)
+		switch {
+		case !found:
+			fieldErrors = append(fieldErrors, FieldError{Field: name, Message: "option \"" + name + "\" is not offered by the selected blocks"})
+		case !option.Allows(g.Options[name]):
+			fieldErrors = append(fieldErrors, FieldError{Field: name, Message: "unknown " + name + " \"" + g.Options[name] + "\": use one of " + option.ValuesText()})
+		}
+	}
+	return fieldErrors
+}
+
+func (g *GenerationRequest) findOption(language Language, name string) (BlockOption, bool) {
+	for _, block := range g.selectedBlocks(language) {
+		if option, found := block.FindOption(name); found {
+			return option, true
+		}
+	}
+	return BlockOption{}, false
+}
+
+func (g *GenerationRequest) selectedBlocks(language Language) []Block {
+	blocks := []Block{}
+	for _, id := range append([]string{g.Entrypoint}, g.Integrations...) {
+		if block, found := language.FindBlock(id); found {
+			blocks = append(blocks, block)
+		}
+	}
+	return blocks
 }
 
 func (g *GenerationRequest) validateName() []FieldError {

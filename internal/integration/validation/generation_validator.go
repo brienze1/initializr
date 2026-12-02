@@ -19,21 +19,23 @@ func NewGenerationValidator(catalogPersistence adapter.CatalogPersistence) adapt
 	return &generationValidator{catalogPersistence: catalogPersistence}
 }
 
-func (g *generationValidator) Validate(ctx context.Context, request entity.GenerationRequest) error {
+func (g *generationValidator) Validate(ctx context.Context, request entity.GenerationRequest) (entity.GenerationRequest, error) {
 	logger.Debug(ctx, "Started", request)
 
 	catalog, err := g.catalogPersistence.Read(ctx)
 	if err != nil {
-		return err
+		return entity.GenerationRequest{}, err
 	}
 
 	moduleIsValid := module.CheckPath(request.Module.Value) == nil
 	if fieldErrors := request.Validate(catalog, moduleIsValid); len(fieldErrors) > 0 {
-		return errs.BadRequestError(fieldErrors[0].Message, "INIT-01400", toErrorDetails(fieldErrors)...)
+		return entity.GenerationRequest{}, errs.BadRequestError(fieldErrors[0].Message, "INIT-01400", toErrorDetails(fieldErrors)...)
 	}
+	language, _ := catalog.FindLanguage(request.Language)
+	request.ResolveOptions(language)
 
 	logger.Debug(ctx, "Finished", request)
-	return nil
+	return request, nil
 }
 
 func toErrorDetails(fieldErrors []entity.FieldError) []errs.ErrorDetails {

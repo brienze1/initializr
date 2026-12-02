@@ -1,0 +1,106 @@
+{
+  "api.server-fiber+http-client+postgres+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.server-fiber+http-client+postgres+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.server-fiber+http-client+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.server-fiber+http-client+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.server-fiber+postgres+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.server-fiber+postgres+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.server-fiber+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.server-fiber+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.server-gin+http-client+postgres": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.server-gin+http-client+postgres+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.server-gin+http-client+postgres+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.server-gin+http-client+postgres+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.server-gin+http-client+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.server-gin+http-client+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.server-gin+postgres": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.server-gin+postgres+redis": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.server-gin+postgres+redis+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew",
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.server-gin+postgres+sqs": {
+    "dropRequire": [
+      "github.com/davecgh/go-spew"
+    ]
+  },
+  "api.server-gin+redis": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  },
+  "api.server-gin+redis+sqs": {
+    "dropRequire": [
+      "github.com/stretchr/testify"
+    ]
+  }
+}

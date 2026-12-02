@@ -13,7 +13,7 @@ func catalog() entity.Catalog {
 	return entity.Catalog{Languages: []entity.Language{{
 		Id: "go",
 		Blocks: []entity.Block{
-			{Id: "api", Kind: blockkind.Entrypoint, Status: blockstatus.Available},
+			{Id: "api", Kind: blockkind.Entrypoint, Status: blockstatus.Available, Options: []entity.BlockOption{{Name: "server", Default: "fiber", Values: []string{"fiber", "gin"}}}},
 			{Id: "grpc", Kind: blockkind.Entrypoint, Status: blockstatus.Planned},
 			{Id: "redis", Kind: blockkind.Integration, Status: blockstatus.Available},
 		},
@@ -45,6 +45,9 @@ func TestGenerationRequestValidate(t *testing.T) {
 		{name: "missing name and module", request: entity.GenerationRequest{Language: "go", Entrypoint: "api"}, fields: []string{"name", "module"}},
 		{name: "planned entrypoint", request: entity.GenerationRequest{Language: "go", Name: entity.ProjectName{Value: "orders"}, Module: entity.ModulePath{Value: "x.com/o"}, Entrypoint: "grpc"}, fields: []string{"entrypoint"}},
 		{name: "entrypoint as integration", request: entity.GenerationRequest{Language: "go", Name: entity.ProjectName{Value: "orders"}, Module: entity.ModulePath{Value: "x.com/o"}, Entrypoint: "api", Integrations: []string{"api"}}, fields: []string{"with"}},
+		{name: "known option value", request: entity.GenerationRequest{Language: "go", Name: entity.ProjectName{Value: "orders"}, Module: entity.ModulePath{Value: "x.com/o"}, Entrypoint: "api", Options: map[string]string{"server": "gin"}}, fields: []string{}},
+		{name: "unknown option value", request: entity.GenerationRequest{Language: "go", Name: entity.ProjectName{Value: "orders"}, Module: entity.ModulePath{Value: "x.com/o"}, Entrypoint: "api", Options: map[string]string{"server": "echo"}}, fields: []string{"server"}},
+		{name: "option no selected block offers", request: entity.GenerationRequest{Language: "go", Name: entity.ProjectName{Value: "orders"}, Module: entity.ModulePath{Value: "x.com/o"}, Entrypoint: "api", Options: map[string]string{"auth": "none"}}, fields: []string{"auth"}},
 		{name: "unknown language", request: entity.GenerationRequest{Language: "java", Name: entity.ProjectName{Value: "orders"}, Module: entity.ModulePath{Value: "x.com/o"}}, fields: []string{"language"}},
 	}
 	for _, c := range cases {
@@ -78,5 +81,35 @@ func TestGenerationRequestConflictsWith(t *testing.T) {
 	}
 	if (&entity.GenerationRequest{}).ConflictsWith(entity.TargetState{}) {
 		t.Fatal("a missing target never conflicts")
+	}
+}
+
+func TestGenerationRequestOptionMessages(t *testing.T) {
+	request := entity.GenerationRequest{Language: "go", Name: entity.ProjectName{Value: "orders"}, Module: entity.ModulePath{Value: "x.com/o"}, Entrypoint: "api", Options: map[string]string{"server": "echo"}}
+	fieldErrors := request.Validate(catalog(), true)
+	if len(fieldErrors) != 1 || fieldErrors[0].Message != `unknown server "echo": use one of fiber, gin` {
+		t.Fatalf("field errors = %+v", fieldErrors)
+	}
+}
+
+func TestGenerationRequestNormalizesOptions(t *testing.T) {
+	request := entity.GenerationRequest{Name: entity.ProjectName{Value: "orders"}, Options: map[string]string{" Server ": " GIN "}}
+	request.Normalize()
+	if request.Option("server") != "gin" {
+		t.Fatalf("options = %v, want server=gin", request.Options)
+	}
+}
+
+func TestGenerationRequestResolveOptions(t *testing.T) {
+	language := catalog().Languages[0]
+	defaulted := entity.GenerationRequest{Entrypoint: "api"}
+	defaulted.ResolveOptions(language)
+	if defaulted.Option("server") != "fiber" {
+		t.Fatalf("default server = %q, want fiber", defaulted.Option("server"))
+	}
+	chosen := entity.GenerationRequest{Entrypoint: "api", Options: map[string]string{"server": "gin"}}
+	chosen.ResolveOptions(language)
+	if chosen.Option("server") != "gin" || len(chosen.Options) != 1 {
+		t.Fatalf("options = %v, want only server=gin", chosen.Options)
 	}
 }

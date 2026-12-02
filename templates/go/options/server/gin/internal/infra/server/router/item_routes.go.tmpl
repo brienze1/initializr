@@ -1,0 +1,81 @@
+package router
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+
+	"[[.Module]]/internal/infra/server/middleware"
+	"[[.Module]]/internal/integration/entrypoint/dto"
+	"[[.Module]]/internal/integration/entrypoint/enums/vartype"
+)
+
+const (
+	scopeItemsRead  = "items:read"
+	scopeItemsWrite = "items:write"
+)
+
+func (r *router) registerItemRoutes(v1 *gin.RouterGroup) {
+	items := v1.Group("/items")
+
+	items.POST("",
+		r.validateScope(scopeItemsWrite),
+		r.validatePayload("ITM-01400", dto.CreateItem{}),
+		middleware.GinHandler(func(c *gin.Context) error {
+			request := c.MustGet("CreateItem").(*dto.CreateItem)
+			response, err := r.itemController.Create(c.Request.Context(), *request)
+			if err != nil {
+				return err
+			}
+			c.JSON(http.StatusCreated, response)
+			return nil
+		}))
+
+	items.GET("",
+		r.validateScope(scopeItemsRead),
+		middleware.GinHandler(func(c *gin.Context) error {
+			response, err := r.itemController.List(c.Request.Context())
+			if err != nil {
+				return err
+			}
+			c.JSON(http.StatusOK, response)
+			return nil
+		}))
+
+	items.GET("/:id",
+		r.validateScope(scopeItemsRead),
+		r.validatePath("ITM-02400", vartype.UUID, "id"),
+		middleware.GinHandler(func(c *gin.Context) error {
+			response, err := r.itemController.Get(c.Request.Context(), c.MustGet("id").(string))
+			if err != nil {
+				return err
+			}
+			c.JSON(http.StatusOK, response)
+			return nil
+		}))
+
+	items.PUT("/:id",
+		r.validateScope(scopeItemsWrite),
+		r.validatePath("ITM-03400", vartype.UUID, "id"),
+		r.validatePayload("ITM-04400", dto.UpdateItem{}),
+		middleware.GinHandler(func(c *gin.Context) error {
+			request := c.MustGet("UpdateItem").(*dto.UpdateItem)
+			response, err := r.itemController.Update(c.Request.Context(), c.MustGet("id").(string), *request)
+			if err != nil {
+				return err
+			}
+			c.JSON(http.StatusOK, response)
+			return nil
+		}))
+
+	items.DELETE("/:id",
+		r.validateScope(scopeItemsWrite),
+		r.validatePath("ITM-05400", vartype.UUID, "id"),
+		middleware.GinHandler(func(c *gin.Context) error {
+			if err := r.itemController.Delete(c.Request.Context(), c.MustGet("id").(string)); err != nil {
+				return err
+			}
+			c.Status(http.StatusNoContent)
+			return nil
+		}))
+}

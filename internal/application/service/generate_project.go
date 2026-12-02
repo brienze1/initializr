@@ -34,7 +34,8 @@ func (g *generateProject) Generate(ctx context.Context, request entity.Generatio
 	logger.Info(ctx, "Started", request)
 
 	request.Normalize()
-	if err := g.validateGeneration.Validate(ctx, request); err != nil {
+	request, err := g.validateGeneration.Validate(ctx, request)
+	if err != nil {
 		return entity.GenerationResult{}, err
 	}
 

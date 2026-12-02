@@ -1,0 +1,73 @@
+package router
+
+import (
+	"io"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+
+	"[[.Module]]/internal/infra/server/middleware"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/enums"
+	integrationMiddleware "[[.Module]]/internal/integration/entrypoint/middleware"
+)
+
+type router struct {
+	authorizationValidator adapter.AuthorizationValidator
+	payloadValidator       adapter.PayloadValidator
+	pathValidator          adapter.PathValidator
+	healthController       adapter.HealthController
+	itemController         adapter.ItemController
+	middlewares            []gin.HandlerFunc
+}
+
+func GinRouter(
+	healthController adapter.HealthController,
+	itemController adapter.ItemController,
+	authorizationValidator adapter.AuthorizationValidator,
+	payloadValidator adapter.PayloadValidator,
+	pathValidator adapter.PathValidator,
+	middlewares []adapter.Middleware,
+) *router {
+	ginMiddlewares := make([]gin.HandlerFunc, 0, len(middlewares))
+	for _, groupMiddleware := range middlewares {
+		ginMiddlewares = append(ginMiddlewares, middleware.GinMiddleware(groupMiddleware))
+	}
+	return &router{
+		healthController:       healthController,
+		itemController:         itemController,
+		authorizationValidator: authorizationValidator,
+		payloadValidator:       payloadValidator,
+		pathValidator:          pathValidator,
+		middlewares:            ginMiddlewares,
+	}
+}
+
+func (r *router) Route() http.Handler {
+	gin.SetMode(gin.ReleaseMode)
+	app := gin.New()
+	app.HandleMethodNotAllowed = true
+	app.Use(gin.RecoveryWithWriter(io.Discard))
+	app.Use(middleware.UnhandledErrors())
+	app.Use(middleware.GinMiddleware(integrationMiddleware.NewCorsMiddleware()))
+
+	r.registerHealthRoutes(app)
+
+	v1 := app.Group("/v1", r.middlewares...)
+
+	r.registerItemRoutes(v1)
+
+	return app
+}
+
+func (r *router) validateScope(scope string) gin.HandlerFunc {
+	return middleware.GinMiddleware(r.authorizationValidator.Validate(scope))
+}
+
+func (r *router) validatePayload(errorCode string, entity any) gin.HandlerFunc {
+	return middleware.GinMiddleware(r.payloadValidator.Validate(errorCode, entity))
+}
+
+func (r *router) validatePath(errorCode string, varType enums.VarType, param string) gin.HandlerFunc {
+	return middleware.GinMiddleware(r.pathValidator.Validate(errorCode, varType, param))
+}
