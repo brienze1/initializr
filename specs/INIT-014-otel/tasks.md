@@ -147,7 +147,7 @@ the gate rows' own `make bdd`.
 - [x] T035 Regenerate the golden (`test/integration/testdata/golden/default.{sha256,files}`) from the default invocation. Confirm the diff touches exactly the checksums of `.claude/skills/pkg-http.md`, `internal/infra/dependency/http/client.go` and `test/integration/steps/step_definitions_test.go`, and that `default.files` is unchanged. Run `make bdd TAG=@golden` and get green.
 - [x] T036 Update CLAUDE.md "Working on templates": the lockfile bullet explains pair atoms (`"pairs": true`, `<base>+<pairing>+<X>` atoms locked by `make templates-gomod`, merged by the renderer, combinations still verified). Mention `otel` in the README blocks list if one exists.
 - [x] T037 Run `/refactor-diff` until clean, then `make validate`, `make bdd` and `make gate-full`, all green.
-- [ ] T038 Open the PR. Its body lists the 3 intentionally changed golden files, explains how pair atoms cover the cross terms, and ends with the Claude Code footer. Wait for the `validate` and `gate-full` checks, then `gh pr merge --merge`. Comment on #10 with the PR link and the merge commit.
+- [x] T038 Open the PR. Its body lists the 3 intentionally changed golden files, explains how pair atoms cover the cross terms, and ends with the Claude Code footer. Wait for the `validate` and `gate-full` checks, then `gh pr merge --merge`. Comment on #10 with the PR link and the merge commit.
 
 ---
 
