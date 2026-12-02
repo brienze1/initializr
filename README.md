@@ -60,6 +60,8 @@ initializr catalog                       # what can be generated
 initializr catalog -o json               # the same, for agents
 initializr new go --name orders --module github.com/acme/orders \
   --with postgres,redis,sqs,http-client  # generate ./orders
+initializr new go --name orders --module github.com/acme/orders \
+  --server gin                           # the API on gin instead of Fiber (default)
 initializr new go --name orders --module github.com/acme/orders --dry-run -o json
 initializr version
 ```

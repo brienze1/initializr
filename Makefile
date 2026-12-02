@@ -87,7 +87,7 @@ sync-skills:
 	./scripts/sync-skills.sh
 
 templates-gomod:
-	./scripts/templates-gomod.sh
+	go run ./scripts/lockfiles
 
 release-check:
 	goreleaser check

@@ -6,8 +6,15 @@
       "id": "api",
       "kind": "entrypoint",
       "status": "available",
-      "description": "REST API (Fiber) with JWT authentication, a health check and an item CRUD example",
-      "options": [],
+      "description": "REST API with JWT authentication, a health check and an item CRUD example",
+      "options": [
+        {
+          "name": "server",
+          "description": "HTTP server framework",
+          "default": "fiber",
+          "values": ["fiber", "gin"]
+        }
+      ],
       "skills": [
         "controllers.md",
         "error-handler.md",

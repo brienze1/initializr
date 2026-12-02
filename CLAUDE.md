@@ -36,14 +36,21 @@ initializr/
 ### Working on templates
 
 - Every Go file in a template is `*.go.tmpl` (rendered with `[[ ]]` delimiters; `has "<block>"` tests the
-  selection). A `.tmpl` that renders empty is not written. Overlays in `blocks/` add files; they never replace base
-  files.
-- After changing anything that affects imports, run `make templates-gomod` to regenerate the 16 lockfiles in
-  `templates/go/modules/`.
+  selection, `option "<name>"` returns a block option's value, e.g. `[[if eq (option "server") "gin"]]`). A `.tmpl`
+  that renders empty is not written. Overlays add files; they never replace base files.
+- Overlays: `blocks/<id>/` per selected block, `options/<option>/<value>/` per chosen option value (e.g.
+  `options/server/gin/`); skills likewise under `claude/skills/{blocks,options}/`.
+- Dependencies are locked per **atom** in `templates/go/modules/<atom>/{go.mod.lock,go.sum}`: the entrypoint with one
+  value per option (`api.server-gin`), and that base plus one integration (`api.server-gin+redis`). A generated
+  repo's `go.mod`/`go.sum` is the union of its atoms. After changing anything that affects imports or adding a
+  block/option, run `make templates-gomod` (`scripts/lockfiles`): it resolves every atom against one shared set of
+  versions so the union stays tidy — the gate's `go mod tidy` check proves it.
+- The default output is pinned by `test/integration/testdata/golden/` (checksums, `go.mod`/`go.sum` excluded). Change
+  it only on purpose, regenerating both files from a default `new go --name orders --module github.com/acme/orders`.
 - The Go skills' source of truth is `templates/go/claude/skills/`; run `make sync-skills` after editing them — the
-  `@skill_drift` scenarios fail when `.claude/skills/` differs.
+  `@skill_drift` scenarios fail when `.claude/skills/` differs (core, blocks and the default option variants).
 - `make bdd-fast` skips the generated-repo gates; `make bdd` runs the 6-combination `@gate`; `make gate-full` runs the
-  other 10 combinations and must pass before merging.
+  other combinations (incl. gin) and must pass before merging.
 
 ## Go — Clean Architecture (strict)
 

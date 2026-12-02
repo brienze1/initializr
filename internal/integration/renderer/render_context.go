@@ -1,6 +1,7 @@
 package renderer
 
 import (
+	"maps"
 	"slices"
 	"strings"
 
@@ -16,6 +17,7 @@ type renderContext struct {
 	RepoFlag     string
 	Entrypoint   string
 	Integrations []string
+	Options      map[string]string
 }
 
 func newRenderContext(request entity.GenerationRequest) renderContext {
@@ -33,6 +35,7 @@ func newRenderContext(request entity.GenerationRequest) renderContext {
 		RepoFlag:     repoFlag,
 		Entrypoint:   request.Entrypoint,
 		Integrations: slices.Clone(request.Integrations),
+		Options:      maps.Clone(request.Options),
 	}
 }
 
@@ -45,6 +48,27 @@ func (r renderContext) has(ids ...string) bool {
 	return false
 }
 
-func (r renderContext) lockKey() string {
-	return strings.Join(append([]string{r.Entrypoint}, r.Integrations...), "+")
+func (r renderContext) option(name string) string {
+	return r.Options[name]
+}
+
+func (r renderContext) optionNames() []string {
+	names := make([]string, 0, len(r.Options))
+	for name := range r.Options {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names
+}
+
+func (r renderContext) lockAtoms() []string {
+	base := r.Entrypoint
+	for _, name := range r.optionNames() {
+		base += "." + name + "-" + r.Options[name]
+	}
+	atoms := []string{base}
+	for _, integration := range r.Integrations {
+		atoms = append(atoms, base+"+"+integration)
+	}
+	return atoms
 }

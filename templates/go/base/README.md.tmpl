@@ -14,7 +14,7 @@ The `item` resource is an example: study it, then replace it with your own domai
 
 | Block | What it adds |
 |---|---|
-| `api` | REST API (Fiber) — `GET /health` (public) and `/v1/items` (JWT bearer token, scopes `items:read` / `items:write`) |
+| `api` | REST API ([[if eq (option "server") "gin"]]Gin[[else]]Fiber[[end]]) — `GET /health` (public) and `/v1/items` (JWT bearer token, scopes `items:read` / `items:write`) |
 [[- if has "postgres"]]
 | `postgres` | items stored in Postgres through GORM; schema managed by versioned SQL migrations in `migrations/` |
 [[- end]]

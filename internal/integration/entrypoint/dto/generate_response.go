@@ -3,14 +3,15 @@ package dto
 import "github.com/brienze1/initializr/internal/domain/entity"
 
 type GenerateResponse struct {
-	TargetDir    string   `json:"targetDir"`
-	Language     string   `json:"language"`
-	Entrypoint   string   `json:"entrypoint"`
-	Integrations []string `json:"integrations"`
-	Created      []string `json:"created"`
-	Overwritten  []string `json:"overwritten"`
-	DryRun       bool     `json:"dryRun"`
-	FileCount    int      `json:"-"`
+	TargetDir    string            `json:"targetDir"`
+	Language     string            `json:"language"`
+	Entrypoint   string            `json:"entrypoint"`
+	Integrations []string          `json:"integrations"`
+	Options      map[string]string `json:"options"`
+	Created      []string          `json:"created"`
+	Overwritten  []string          `json:"overwritten"`
+	DryRun       bool              `json:"dryRun"`
+	FileCount    int               `json:"-"`
 }
 
 func NewGenerateResponse(result entity.GenerationResult) GenerateResponse {
@@ -19,11 +20,19 @@ func NewGenerateResponse(result entity.GenerationResult) GenerateResponse {
 		Language:     result.Language,
 		Entrypoint:   result.Entrypoint,
 		Integrations: nonNil(result.Integrations),
+		Options:      nonNilOptions(result.Options),
 		Created:      nonNil(result.Created),
 		Overwritten:  nonNil(result.Overwritten),
 		DryRun:       result.DryRun,
 		FileCount:    result.FileCount(),
 	}
+}
+
+func nonNilOptions(options map[string]string) map[string]string {
+	if options == nil {
+		return map[string]string{}
+	}
+	return options
 }
 
 func nonNil(values []string) []string {

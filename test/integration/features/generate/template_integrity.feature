@@ -56,7 +56,7 @@ Feature: Template trees stay consistent with the catalog
 
   @template_lockfile_atoms
   Scenario Outline: The lockfile atom <atom> exists
-    Then the file "{{repo}}/templates/go/modules/<atom>/go.mod" should exist
+    Then the file "{{repo}}/templates/go/modules/<atom>/go.mod.lock" should exist
     And the file "{{repo}}/templates/go/modules/<atom>/go.sum" should exist
 
     Examples:

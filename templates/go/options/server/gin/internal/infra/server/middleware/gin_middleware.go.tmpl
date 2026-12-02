@@ -1,0 +1,32 @@
+package middleware
+
+import (
+	"github.com/gin-gonic/gin"
+
+	"[[.Module]]/internal/infra/server/context"
+	"[[.Module]]/internal/integration/adapter"
+)
+
+func GinMiddleware(middleware adapter.Middleware) gin.HandlerFunc {
+	return GinHandler(func(ginCtx *gin.Context) error {
+		return middleware.Handle(context.Gin(ginCtx))
+	})
+}
+
+func GinHandler(handler func(ginCtx *gin.Context) error) gin.HandlerFunc {
+	return func(ginCtx *gin.Context) {
+		if err := handler(ginCtx); err != nil {
+			_ = ginCtx.Error(err)
+			ginCtx.Abort()
+		}
+	}
+}
+
+func UnhandledErrors() gin.HandlerFunc {
+	return func(ginCtx *gin.Context) {
+		ginCtx.Next()
+		if len(ginCtx.Errors) > 0 && !ginCtx.Writer.Written() {
+			ginCtx.String(500, ginCtx.Errors.Last().Error())
+		}
+	}
+}

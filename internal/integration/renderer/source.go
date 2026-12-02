@@ -3,7 +3,6 @@ package renderer
 type source struct {
 	directory   string
 	destination string
-	overrides   bool
 }
 
 func sourcesFor(context renderContext, language string) []source {
@@ -18,11 +17,18 @@ func sourcesFor(context renderContext, language string) []source {
 		{directory: root + "/claude/skills/core", destination: ".claude/skills"},
 		{directory: root + "/claude/skills/blocks/" + context.Entrypoint, destination: ".claude/skills"},
 	}
+	for _, name := range context.optionNames() {
+		value := context.option(name)
+		sources = append(sources,
+			source{directory: root + "/options/" + name + "/" + value, destination: ""},
+			source{directory: root + "/claude/skills/options/" + name + "/" + value, destination: ".claude/skills"},
+		)
+	}
 	for _, integration := range context.Integrations {
 		sources = append(sources,
 			source{directory: root + "/blocks/" + integration, destination: ""},
 			source{directory: root + "/claude/skills/blocks/" + integration, destination: ".claude/skills"},
 		)
 	}
-	return append(sources, source{directory: root + "/modules/" + context.lockKey(), destination: "", overrides: true})
+	return sources
 }

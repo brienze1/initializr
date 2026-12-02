@@ -1,0 +1,90 @@
+package context
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+
+	"[[.Module]]/internal/integration/adapter"
+)
+
+type ginCtx struct {
+	ctx    *gin.Context
+	status int
+}
+
+func Gin(ctx *gin.Context) adapter.MiddlewareContext {
+	return &ginCtx{ctx: ctx, status: http.StatusOK}
+}
+
+func (g *ginCtx) Get(key string, defaultValue ...string) string {
+	if value := g.ctx.GetHeader(key); value != "" {
+		return value
+	}
+	if len(defaultValue) > 0 {
+		return defaultValue[0]
+	}
+	return ""
+}
+
+func (g *ginCtx) Locals(key any, value ...any) any {
+	if len(value) > 0 {
+		g.ctx.Set(key, value[0])
+		return value[0]
+	}
+	stored, _ := g.ctx.Get(key)
+	return stored
+}
+
+func (g *ginCtx) Next() error {
+	pending := len(g.ctx.Errors)
+	g.ctx.Next()
+	if len(g.ctx.Errors) == pending {
+		return nil
+	}
+	err := g.ctx.Errors.Last().Err
+	g.ctx.Errors = g.ctx.Errors[:pending]
+	return err
+}
+
+func (g *ginCtx) Status(status int) adapter.MiddlewareContext {
+	g.status = status
+	return g
+}
+
+func (g *ginCtx) JSON(data any, cType ...string) error {
+	if len(cType) > 0 {
+		g.ctx.Header("Content-Type", cType[0])
+	}
+	g.ctx.JSON(g.status, data)
+	return nil
+}
+
+func (g *ginCtx) Context() context.Context       { return g.ctx.Request.Context() }
+func (g *ginCtx) SetContext(ctx context.Context) { g.ctx.Request = g.ctx.Request.WithContext(ctx) }
+func (g *ginCtx) PathParam(s string) string      { return g.ctx.Param(s) }
+func (g *ginCtx) Set(header string, value string) { g.ctx.Header(header, value) }
+
+func (g *ginCtx) Body() []byte {
+	body, err := io.ReadAll(g.ctx.Request.Body)
+	if err != nil {
+		return nil
+	}
+	g.ctx.Request.Body = io.NopCloser(bytes.NewReader(body))
+	return body
+}
+
+func (g *ginCtx) Method(override ...string) string {
+	if len(override) > 0 {
+		g.ctx.Request.Method = override[0]
+	}
+	return g.ctx.Request.Method
+}
+
+func (g *ginCtx) SendStatus(status int) error {
+	g.ctx.AbortWithStatus(status)
+	return nil
+}

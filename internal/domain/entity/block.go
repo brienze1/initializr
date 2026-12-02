@@ -26,3 +26,12 @@ func (b Block) IsEntrypoint() bool {
 func (b Block) IsIntegration() bool {
 	return b.Kind == blockkind.Integration
 }
+
+func (b Block) FindOption(name string) (BlockOption, bool) {
+	for _, option := range b.Options {
+		if option.Name == name {
+			return option, true
+		}
+	}
+	return BlockOption{}, false
+}

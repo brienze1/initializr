@@ -36,6 +36,9 @@ func (p *projectRenderer) Render(ctx context.Context, request entity.GenerationR
 			return nil, err
 		}
 	}
+	if err := p.lockDependencies(request.Language, data, output); err != nil {
+		return nil, err
+	}
 	files := output.generatedFiles()
 
 	logger.Debug(ctx, "Finished", map[string]any{"files": len(files)})
@@ -52,7 +55,7 @@ func (p *projectRenderer) renderSource(source source, data renderContext, output
 			return errs.InternalServerError(err, "INIT-07500", "failed to read template "+file)
 		}
 		relative := strings.TrimPrefix(file, source.directory+"/")
-		return p.addFile(path.Join(source.destination, relative), content, data, source.overrides, output)
+		return p.addFile(path.Join(source.destination, relative), content, data, output)
 	})
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -60,7 +63,7 @@ func (p *projectRenderer) renderSource(source source, data renderContext, output
 	return err
 }
 
-func (p *projectRenderer) addFile(destination string, content []byte, data renderContext, overrides bool, output *renderOutput) error {
+func (p *projectRenderer) addFile(destination string, content []byte, data renderContext, output *renderOutput) error {
 	if strings.HasSuffix(destination, templateSuffix) {
 		destination = strings.TrimSuffix(destination, templateSuffix)
 		rendered, err := renderTemplate(destination, content, data)
@@ -72,10 +75,30 @@ func (p *projectRenderer) addFile(destination string, content []byte, data rende
 		}
 		content = rendered
 	}
-	if _, exists := output.files[destination]; exists && !overrides {
+	if _, exists := output.files[destination]; exists {
 		return errs.InternalServerError(errors.New(destination), "INIT-08500", "two templates produce the same file "+destination)
 	}
 	output.files[destination] = content
+	return nil
+}
+
+func (p *projectRenderer) lockDependencies(language string, data renderContext, output *renderOutput) error {
+	atoms := make([]lockfile, 0, len(data.lockAtoms()))
+	for _, atom := range data.lockAtoms() {
+		directory := "templates/" + language + "/modules/" + atom
+		goMod, modErr := fs.ReadFile(p.templates, directory+"/go.mod.lock")
+		goSum, sumErr := fs.ReadFile(p.templates, directory+"/go.sum")
+		if modErr != nil || sumErr != nil {
+			return nil
+		}
+		atoms = append(atoms, lockfile{goMod: goMod, goSum: goSum})
+	}
+	goMod, goSum, err := mergeLockfiles(output.files["go.mod"], atoms)
+	if err != nil {
+		return err
+	}
+	output.files["go.mod"] = goMod
+	output.files["go.sum"] = goSum
 	return nil
 }
 
@@ -83,7 +106,7 @@ func renderTemplate(name string, content []byte, data renderContext) ([]byte, er
 	parsed, err := template.New(name).
 		Delims("[[", "]]").
 		Option("missingkey=error").
-		Funcs(template.FuncMap{"has": data.has}).
+		Funcs(template.FuncMap{"has": data.has, "option": data.option}).
 		Parse(string(content))
 	if err != nil {
 		return nil, errs.InternalServerError(err, "INIT-09500", "failed to parse template "+name)
