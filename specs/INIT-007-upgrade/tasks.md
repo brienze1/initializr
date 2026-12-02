@@ -91,8 +91,8 @@ touching anything else.
 
 - [x] T037 [P] Document `initializr upgrade` and `.initializr.json` in README.md (usage block, managed set, `--force`, the CLAUDE.md markers)
 - [x] T038 MCP `upgrade` tool (PR #24, INIT-005, merged into `origin/main` before implementation started): add internal/infra/server/mcp/upgrade_tool.go wired to `entrypoint.GetUpgradeController()` (input schema from `dto.UpgradeRequest`, unknown arguments → `INIT-05400`), register it in server.go, add test/integration/features/mcp/mcp_upgrade.feature and the third tool in mcp_server.feature
-- [ ] T039 Run `/refactor-diff` until clean, then `make validate` (coverage ≥ 65%) and `make gate-full`
-- [ ] T040 Rebase onto a freshly fetched `origin/main` (modules → take main + `make templates-gomod`; golden → regenerate), rerun `make validate`, push, open the PR (golden regeneration called out), wait for `validate` and `gate-full`, `gh pr merge --merge`, comment on #17
+- [x] T039 Run `/refactor-diff` until clean, then `make validate` (coverage ≥ 65%) and `make gate-full`
+- [x] T040 Rebase onto a freshly fetched `origin/main` (modules → take main + `make templates-gomod`; golden → regenerate), rerun `make validate`, push, open the PR (golden regeneration called out), wait for `validate` and `gate-full`, `gh pr merge --merge`, comment on #17
 
 ## Dependencies & execution order
 
