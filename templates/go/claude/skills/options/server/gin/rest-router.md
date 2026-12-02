@@ -28,6 +28,7 @@ internal/
         │   └── gin_middleware.go       ← GinMiddleware, GinHandler, UnhandledErrors
         └── router/                     ← Route definitions
             ├── item_routes.go          ← Routes for item controller
+            ├── internal_routes.go      ← Routes for the internal group
             ├── health_routes.go        ← Health route
             └── router.go               ← Main router setup & app creation
 ```
@@ -244,10 +245,12 @@ internal/infra/server/router/
 ├── router.go              ← Main setup: gin.New(), global middleware, group creation
 ├── item_routes.go         ← func (r *router) registerItemRoutes(v1 *gin.RouterGroup)
 ├── order_routes.go        ← func (r *router) registerOrderRoutes(v1 *gin.RouterGroup)
-└── health_routes.go       ← func (r *router) registerHealthRoutes(app *gin.Engine)
+├── internal_routes.go     ← func (r *router) registerInternalRoutes(internal *gin.RouterGroup)
+└── health_routes.go       ← func (r *router) registerHealthRoutes(public *gin.RouterGroup)
 ```
 
-**Main router file** — creates the app, applies global middleware, calls route registrars:
+**Main router file** — creates the app, applies global middleware, creates the groups (Rule 9) and calls route
+registrars:
 ```go
 func (r *router) Route() http.Handler {
     gin.SetMode(gin.ReleaseMode)
@@ -257,11 +260,15 @@ func (r *router) Route() http.Handler {
     app.Use(middleware.UnhandledErrors())
     app.Use(middleware.GinMiddleware(integrationMiddleware.NewCorsMiddleware()))
 
-    r.registerHealthRoutes(app)
+    public := app.Group("")
+    r.registerHealthRoutes(public)
 
-    v1 := app.Group("/v1", r.middlewares...)
+    authenticated := app.Group("/v1", r.middlewares...)
+    r.registerItemRoutes(authenticated)
+    r.registerOrderRoutes(authenticated)
 
-    r.registerItemRoutes(v1)
+    internal := app.Group("/internal/v1", append(slices.Clone(r.middlewares), r.internalAuthentication)...)
+    r.registerInternalRoutes(internal)
 
     return app
 }
@@ -328,7 +335,12 @@ func (r *router) validatePayload(errorCode string, entity any) gin.HandlerFunc {
 func (r *router) validatePath(errorCode string, varType enums.VarType, param string) gin.HandlerFunc {
     return middleware.GinMiddleware(r.pathValidator.Validate(errorCode, varType, param))
 }
+```
 
+A router that also validates query parameters receives an `adapter.QueryValidator` (Rule 7) in `GinRouter` and adds a
+`validateQuery` helper the same way:
+
+```go
 func (r *router) validateQuery(errorCode string, varType enums.VarType, param string, defaultVal ...any) gin.HandlerFunc {
     return middleware.GinMiddleware(r.queryValidator.Validate(errorCode, varType, param, defaultVal...))
 }
@@ -483,7 +495,7 @@ func (r *router) Route() http.Handler {
 
 ## Pre-Built Validator Implementations
 
-These validators are ready to copy into any new project. They live in `internal/integration/entrypoint/middleware/` and implement `adapter.Middleware`.
+These validators are ready to copy into any new project. They live in `internal/integration/entrypoint/middleware/` and implement `adapter.Middleware`. A generated repo ships the payload and path validators; the query, form and file type validators are added when a route first needs them, together with their adapter interface, the router helper (Rule 5) and the `MiddlewareContext` methods they read (Rule 2).
 
 ### VarType Enum (used by query, path, and form validators)
 
@@ -552,7 +564,7 @@ package adapter
 import "myproject/internal/integration/entrypoint/enums"
 
 type PathValidator interface {
-    Validate(errorCode string, variable enums.VarType, name string, defaultValOpt ...any) Middleware
+    Validate(errorCode string, variable enums.VarType, name string) Middleware
 }
 ```
 
@@ -857,22 +869,17 @@ func typedValue(t enums.VarType, val any) any {
 package middleware
 
 import (
-    "encoding/json"
-    "reflect"
-    "strconv"
-    "time"
+    "github.com/google/uuid"
 
     "myproject/internal/integration/adapter"
     "myproject/internal/integration/entrypoint/enums"
     "myproject/internal/integration/entrypoint/enums/vartype"
     "myproject/pkg/errs"
-    "github.com/google/uuid"
 )
 
 type pathValidator struct{}
 
 type pathValidatorHandler struct {
-    defaultVal   any
     variableType enums.VarType
     name         string
     errorCode    string
@@ -882,80 +889,24 @@ func PathValidator() adapter.PathValidator {
     return &pathValidator{}
 }
 
-func (p *pathValidator) Validate(errorCode string, variable enums.VarType, name string, defaultValOpt ...any) adapter.Middleware {
-    var defaultVal any
-    if len(defaultValOpt) > 0 {
-        defaultVal = defaultValOpt[0]
-    }
-
-    return &pathValidatorHandler{
-        errorCode:    errorCode,
-        variableType: variable,
-        name:         name,
-        defaultVal:   defaultVal,
-    }
+func (p *pathValidator) Validate(errorCode string, variable enums.VarType, name string) adapter.Middleware {
+    return &pathValidatorHandler{errorCode: errorCode, variableType: variable, name: name}
 }
 
 func (p *pathValidatorHandler) Handle(ctx adapter.MiddlewareContext) error {
-    if p.name == "" {
-        return ctx.Next()
-    }
-
-    pathValue := ctx.PathParam(p.name)
-    var entity any
-    switch p.variableType {
-    case vartype.Any:
-        entity = pathValue
-    case vartype.String, vartype.UUID:
-        _, err := uuid.Parse(pathValue)
-        if err != nil {
-            return errs.ClientError("invalid path variable", p.errorCode, 400)
-        }
-        entity = pathValue
-    case vartype.Int:
-        var err error
-        entity, err = strconv.Atoi(pathValue)
-        if err != nil {
-            entity = nil
-        }
-    case vartype.Bool:
-        var err error
-        entity, err = strconv.ParseBool(pathValue)
-        if err != nil {
-            entity = nil
-        }
-    case vartype.Float64:
-        var err error
-        entity, err = strconv.ParseFloat(pathValue, 64)
-        if err != nil {
-            entity = nil
-        }
-    case vartype.Date:
-        parsed, err := time.Parse("2006-01-02", pathValue)
-        if err != nil {
-            return errs.ClientError("invalid path variable", p.errorCode, 400)
-        }
-        entity = &parsed
-    default:
-        err := json.Unmarshal([]byte(pathValue), entity)
-        if err != nil {
-            entity = nil
+    value := ctx.PathParam(p.name)
+    if p.variableType == vartype.UUID {
+        if _, err := uuid.Parse(value); err != nil {
+            return errs.BadRequestError("invalid path variable "+p.name, p.errorCode, errs.ErrorDetails{Attribute: p.name, Messages: []string{"must be a valid UUID"}})
         }
     }
-
-    if entity == nil || reflect.ValueOf(entity).IsZero() {
-        if p.defaultVal == nil {
-            return errs.ClientError("invalid path variable", p.errorCode, 400)
-        } else {
-            ctx.Locals(p.name, p.defaultVal)
-        }
-    } else {
-        ctx.Locals(p.name, entity)
-    }
-
+    ctx.Locals(p.name, value)
     return ctx.Next()
 }
 ```
+
+The path value is stored as a plain `string` (handlers read `c.MustGet("id").(string)`). To validate another
+`vartype`, add its check before `ctx.Locals`.
 
 ---
 
@@ -1196,11 +1147,13 @@ package router
 import (
     "io"
     "net/http"
+    "slices"
 
     "github.com/gin-gonic/gin"
 
     "myproject/internal/infra/server/middleware"
     "myproject/internal/integration/adapter"
+    "myproject/internal/integration/entrypoint/dto"
     "myproject/internal/integration/entrypoint/enums"
     integrationMiddleware "myproject/internal/integration/entrypoint/middleware"
 )
@@ -1211,6 +1164,7 @@ type router struct {
     pathValidator          adapter.PathValidator
     healthController       adapter.HealthController
     itemController         adapter.ItemController
+    internalAuthentication gin.HandlerFunc
     middlewares            []gin.HandlerFunc
 }
 
@@ -1220,6 +1174,7 @@ func GinRouter(
     authorizationValidator adapter.AuthorizationValidator,
     payloadValidator adapter.PayloadValidator,
     pathValidator adapter.PathValidator,
+    internalAuthentication adapter.Middleware,
     middlewares []adapter.Middleware,
 ) *router {
     ginMiddlewares := make([]gin.HandlerFunc, 0, len(middlewares))
@@ -1232,6 +1187,7 @@ func GinRouter(
         authorizationValidator: authorizationValidator,
         payloadValidator:       payloadValidator,
         pathValidator:          pathValidator,
+        internalAuthentication: middleware.GinMiddleware(internalAuthentication),
         middlewares:            ginMiddlewares,
     }
 }
@@ -1244,11 +1200,14 @@ func (r *router) Route() http.Handler {
     app.Use(middleware.UnhandledErrors())
     app.Use(middleware.GinMiddleware(integrationMiddleware.NewCorsMiddleware()))
 
-    r.registerHealthRoutes(app)
+    public := app.Group("")
+    r.registerHealthRoutes(public)
 
-    v1 := app.Group("/v1", r.middlewares...)
+    authenticated := app.Group("/v1", r.middlewares...)
+    r.registerItemRoutes(authenticated)
 
-    r.registerItemRoutes(v1)
+    internal := app.Group("/internal/v1", append(slices.Clone(r.middlewares), r.internalAuthentication)...)
+    r.registerInternalRoutes(internal)
 
     return app
 }
@@ -1371,14 +1330,14 @@ import (
     "github.com/gin-gonic/gin"
 )
 
-func (r *router) registerHealthRoutes(app *gin.Engine) {
-    app.GET("/health", func(c *gin.Context) {
+func (r *router) registerHealthRoutes(public *gin.RouterGroup) {
+    public.GET("/health", func(c *gin.Context) {
         c.JSON(http.StatusOK, r.healthController.Check(c.Request.Context()))
     })
 }
 ```
 
-The health route is registered on the engine, outside `/v1`: it skips trace, error handling and authorization. `Check` cannot fail, so the handler is a plain `gin.HandlerFunc`.
+The health route is registered on the `public` group, outside `/v1`: it skips trace, error handling and authorization. `Check` cannot fail, so the handler is a plain `gin.HandlerFunc`.
 
 ---
 
@@ -1412,6 +1371,7 @@ func GetApp() http.Handler {
                 entrypoint.GetAuthorizationValidator(),
                 entrypoint.GetPayloadValidator(),
                 entrypoint.GetPathValidator(),
+                entrypoint.GetInternalAuthentication(),
                 []adapter.Middleware{
                     middleware.NewTraceMiddleware(),
                     middleware.NewErrorHandlerMiddleware(entrypoint.GetErrorHandler()),
@@ -1569,7 +1529,7 @@ When creating or reviewing router infrastructure, verify every item:
 - [ ] Router split into separate files per controller/domain
 - [ ] Main router file only handles setup, global middleware, and delegation
 - [ ] Router has the `public`, `authenticated` and `internal` groups; authenticated routes declare a `dto.RouteRequirement`
-- [ ] Validation done via middleware chain helpers (`authenticate`, `validatePayload`, `validatePath`, `validateQuery`)
+- [ ] Validation done via middleware chain helpers (`authenticate`, `validatePayload`, `validatePath`; `validateQuery` once a route needs it)
 - [ ] Validated data accessed via `c.MustGet()` in handlers
 - [ ] Custom middlewares live in `integration/entrypoint/middleware/`
 - [ ] Validator adapter interfaces live in `integration/adapter/` (the implementing layer)
