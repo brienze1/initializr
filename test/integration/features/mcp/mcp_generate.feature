@@ -1,0 +1,84 @@
+#language: en
+#utf-8
+
+@all @agent @mcp @mcp_generate
+Feature: Generate a project through the MCP new tool
+
+  @mcp_generate_default
+  Scenario: The new tool generates the same repository as the CLI
+    Given I start the MCP server
+    When I call the MCP tool "new" with arguments:
+      """
+      {"language": "go", "name": "orders", "module": "github.com/acme/orders", "dir": "{{root}}/mcp"}
+      """
+    Then the response JSON field "result.isError" should not exist
+    And the response JSON field "result.structuredContent.schemaVersion" should be "1"
+    And the response JSON field "result.structuredContent.command" should be "new"
+    And the response JSON field "result.structuredContent.result.targetDir" should be "{{root}}/mcp"
+    And the response JSON field "result.structuredContent.result.language" should be "go"
+    And the response JSON field "result.structuredContent.result.entrypoint" should be "api"
+    And the response JSON field "result.structuredContent.result.options.server" should be "fiber"
+    And the response JSON field "result.structuredContent.result.options.auth" should be "jwt"
+    And the response JSON field "result.structuredContent.result.dryRun" should be "false"
+    And the response JSON field "result.content.0.text" should hold the JSON of the field "result.structuredContent"
+    And the file "mcp/go.mod" should contain "module github.com/acme/orders"
+    And the file "mcp/cmd/server/main.go" should exist
+    When I run initializr with args "new go --name orders --module github.com/acme/orders --dir cli -o json"
+    Then the exit code should be 0
+    And I compare the files under "mcp" with the files of the same relative path under "cli"
+    And the comparison should report no differences
+    And I compare the files under "cli" with the files of the same relative path under "mcp"
+    And the comparison should report no differences
+
+  @mcp_generate_with
+  Scenario: Integration blocks are passed with "with"
+    Given I start the MCP server
+    When I call the MCP tool "new" with arguments:
+      """
+      {"language": "go", "name": "orders", "module": "github.com/acme/orders", "dir": "{{root}}/out", "with": ["postgres", "redis"]}
+      """
+    Then the response JSON field "result.isError" should not exist
+    And the response JSON array "result.structuredContent.result.integrations" should contain "postgres"
+    And the response JSON array "result.structuredContent.result.integrations" should contain "redis"
+    And the file "out/go.mod" should contain "module github.com/acme/orders"
+
+  @mcp_generate_options
+  Scenario: Block options are passed through the options map
+    Given I start the MCP server
+    When I call the MCP tool "new" with arguments:
+      """
+      {"language": "go", "name": "orders", "module": "github.com/acme/orders", "dir": "{{root}}/out", "options": {"server": "gin", "auth": "none"}}
+      """
+    Then the response JSON field "result.isError" should not exist
+    And the response JSON field "result.structuredContent.result.options.server" should be "gin"
+    And the response JSON field "result.structuredContent.result.options.auth" should be "none"
+    And the file "out/go.mod" should contain "github.com/gin-gonic/gin"
+    And the file "out/go.mod" should not contain "jwx"
+
+  @mcp_generate_dry_run
+  Scenario: A dry run lists the files and writes nothing
+    Given I start the MCP server
+    When I call the MCP tool "new" with arguments:
+      """
+      {"language": "go", "name": "orders", "module": "github.com/acme/orders", "dir": "{{root}}/out", "dryRun": true}
+      """
+    Then the response JSON field "result.isError" should not exist
+    And the response JSON field "result.structuredContent.result.dryRun" should be "true"
+    And the response JSON array "result.structuredContent.result.created" should contain "go.mod"
+    And the path "out" should not exist
+
+  @mcp_generate_force
+  Scenario: force generates into a non-empty directory and keeps unrelated files
+    Given the file "existing/notes.txt" exists with content
+      """
+      keep me
+      """
+    And I save the content of the file "existing/notes.txt" as "notes"
+    And I start the MCP server
+    When I call the MCP tool "new" with arguments:
+      """
+      {"language": "go", "name": "orders", "module": "github.com/acme/orders", "dir": "{{root}}/existing", "force": true}
+      """
+    Then the response JSON field "result.isError" should not exist
+    And the file "existing/go.mod" should contain "module github.com/acme/orders"
+    And the file "existing/notes.txt" should have the saved content "notes"

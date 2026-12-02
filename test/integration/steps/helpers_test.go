@@ -30,6 +30,12 @@ func (t *testUtils) requireResult() (*commandResult, error) {
 }
 
 func (t *testUtils) stream(name string) (string, error) {
+	if name == "response" {
+		if t.response == "" {
+			return "", fmt.Errorf("no MCP response has been received in this scenario")
+		}
+		return t.response, nil
+	}
 	result, err := t.requireResult()
 	if err != nil {
 		return "", err

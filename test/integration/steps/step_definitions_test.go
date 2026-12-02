@@ -28,7 +28,9 @@ type testUtils struct {
 	filesystem *mock.Filesystem
 	env        map[string]string
 	result     *commandResult
+	mcp        *mcpSession
 	saved      map[string]string
+	response   string
 	comparison []string
 }
 
@@ -47,6 +49,9 @@ func TestFeatures(t *testing.T) {
 	filesystem := mock.NewFilesystem()
 	defer filesystem.Cleanup()
 	binaryPath, binaryErr = buildBinary(repo)
+	if binaryErr == nil {
+		defer os.RemoveAll(filepath.Dir(binaryPath))
+	}
 
 	suite := godog.TestSuite{
 		ScenarioInitializer: func(s *godog.ScenarioContext) {
@@ -67,7 +72,11 @@ func TestFeatures(t *testing.T) {
 }
 
 func buildBinary(repo string) (string, error) {
-	output := filepath.Join(os.TempDir(), "initializr-bdd-bin", "initializr")
+	directory, err := os.MkdirTemp("", "initializr-bdd-bin-")
+	if err != nil {
+		return "", err
+	}
+	output := filepath.Join(directory, "initializr")
 	args := []string{"build", "-o", output}
 	if coverPkgs := os.Getenv("INITIALIZR_COVER_PKGS"); coverPkgs != "" {
 		args = append(args, "-cover", "-coverpkg="+coverPkgs)
@@ -101,9 +110,15 @@ func InitializeScenario(ctx *godog.ScenarioContext, repo string, filesystem *moc
 		return ctx, test.before()
 	})
 
+	ctx.After(func(ctx context.Context, sc *godog.Scenario, err error) (context.Context, error) {
+		test.stopLeftoverMcpServer()
+		return ctx, nil
+	})
+
 	registerGivenFilesystemSteps(ctx, test)
 	registerGivenEnvSteps(ctx, test)
 	registerWhenCommandSteps(ctx, test)
+	registerWhenMcpSteps(ctx, test)
 	registerThenOutputSteps(ctx, test)
 	registerThenJSONSteps(ctx, test)
 	registerThenFileSteps(ctx, test)
@@ -114,6 +129,7 @@ func (t *testUtils) before() error {
 	t.env = make(map[string]string)
 	t.saved = make(map[string]string)
 	t.result = nil
+	t.response = ""
 	t.comparison = nil
 	return t.filesystem.Reset()
 }
