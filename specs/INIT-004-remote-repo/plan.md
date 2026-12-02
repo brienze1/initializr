@@ -122,7 +122,8 @@ internal/integration/validation/publication_validator.go NEW
 
 # Infrastructure (dependency-injection.md, properties.md, rest-router.md)
 internal/infra/properties/properties.go                 + GitHub{ApiURL, Token()}
-internal/infra/dependency/http/client.go                NEW (*http.Client, 30 s timeout)
+internal/infra/dependency/http/client.go                NEW (*http.Client, 30 s timeout; no setter — the BDD runs the
+                                                        binary as a subprocess and fakes GitHub by URL, like assets/)
 internal/infra/dependency/integration/github_webservice.go NEW
 internal/infra/dependency/integration/git_persistence.go   NEW
 internal/infra/dependency/integration/publication_validator.go NEW

@@ -42,7 +42,8 @@ Methods:
 | `FullName` | string | `owner/name` as GitHub returned it |
 | `URL` | string | web URL (`html_url`) |
 | `CloneURL` | string | push URL (`clone_url`): HTTPS on GitHub, a local bare path in the BDD fake |
-| `Visibility` | enums.Visibility | |
+
+Method: `IsCreated() bool` (`FullName != ""`).
 
 ### entity.PublicationRequest (`entity/publication_request.go`)
 
@@ -51,7 +52,6 @@ Methods:
 | `Repository` | RepositoryName | `--github` |
 | `Visibility` | string | raw `--visibility`; `""` = not given |
 | `Git` | bool | `--git` |
-| `DryRun` | bool | copied from `--dry-run` |
 
 Constants: `FieldGit = "git"`, `FieldGitHub = "github"`, `FieldVisibility = "visibility"`, `DefaultBranch = "main"`,
 `CommitMessage = "Initial commit from initializr"`.
@@ -65,10 +65,10 @@ Methods:
 - `ShouldPublish() bool`: `!Repository.IsEmpty()`
 - `RequestedVisibility() enums.Visibility`: private when `""`
 - `ConflictsWith(target TargetState) bool`: `ShouldCommit() && target.IsRepository()`
-- `PlannedResult() PublicationResult`: the dry-run result (branch, plus repository, visibility and the URL
-  `https://github.com/<owner>/<name>` when publishing; no commit; not pushed)
-- `CommittedResult(commit string) PublicationResult` and `PublishedResult(commit string, remote RemoteRepository)
-  PublicationResult`
+- `IsPrivate() bool`
+- `ResultFor(commit string, remote RemoteRepository) PublicationResult`: empty without `--git`; branch `main` +
+  commit; with `--github` also repository, visibility and URL — `remote.URL` and `pushed: true` once the repository
+  was created and pushed, otherwise `https://github.com/<owner>/<name>` and `pushed: false` (dry run)
 
 ### entity.PublicationResult (`entity/publication_result.go`)
 
@@ -81,12 +81,11 @@ Methods:
 | `URL` | string | |
 | `Pushed` | bool | |
 
-Methods: `HasGit() bool` (`Branch != ""`), `HasGitHub() bool` (`Repository != ""`), `ShortCommit() string` (first
-7 characters).
+Methods: `HasGit() bool` (`Branch != ""`), `HasGitHub() bool` (`Repository != ""`).
 
 ### Additive changes to existing entities
 
-- `entity.GenerationResult` gets `Publication PublicationResult`.
+- `entity.GenerationResult` gets `Publication PublicationResult` and `WithPublication(PublicationResult)`.
 - `entity.TargetState` gets `IsRepository() bool`: true when any entry is `.git` or starts with `.git/`.
 
 ## Application (`internal/application/`)
@@ -102,7 +101,7 @@ New use cases, one file each, domain types only:
 | `DeleteRepository` | `Delete(ctx, RemoteRepository, cause error) error` (returns `cause` enriched with the cleanup outcome) | `webservice.githubWebservice` |
 | `CommitProject` | `Commit(ctx, TargetState, []GeneratedFile) (string, error)` | `persistence.gitPersistence` |
 | `PushProject` | `Push(ctx, TargetState, RemoteRepository) error` | `persistence.gitPersistence` |
-| `RestoreTarget` | `Restore(ctx, TargetState, []GeneratedFile)` | `persistence.targetPersistence` |
+| `RestoreTarget` | `Restore(ctx, TargetState, []GeneratedFile, cause error) error` (returns `cause` enriched with `dir: rolled back`) | `persistence.targetPersistence` |
 
 `adapter.GenerateProjectService.Generate(ctx, GenerationRequest, PublicationRequest) (GenerationResult, error)`.
 
@@ -114,13 +113,12 @@ New use cases, one file each, domain types only:
 - `adapter/publication_validator.go`: `PublicationValidator` embeds ValidatePublication.
 - `adapter/target_persistence.go`: also embeds `usecase.RestoreTarget`.
 - `webservice/dto/account.go`: `Account{Login string \`json:"login"\`}` + `ToEntity()`.
-- `webservice/dto/repository.go`: `Repository{FullName, HTMLURL, CloneURL, Private}` (json `full_name`,
-  `html_url`, `clone_url`, `private`) + `ToEntity()`.
+- `webservice/dto/repository.go`: `Repository{FullName, HTMLURL, CloneURL}` (json `full_name`, `html_url`,
+  `clone_url`) + `ToEntity()`.
 - `webservice/dto/create_repository_request.go`: `CreateRepositoryRequest{Name, Private, AutoInit=false}` +
   `NewCreateRepositoryRequest(PublicationRequest)`.
 - `webservice/dto/error_response.go`: `ErrorResponse{Message, Errors[]{Message, Code, Field}}` +
-  `IsNameTaken() bool` (422 with an error whose message contains "already exists" or field `name` code
-  `already_exists`).
+  `IsNameTaken() bool` (an error with code `already_exists`, or field `name` whose message contains "already exists").
 - `entrypoint/dto/generate_request.go`: new fields `Git bool \`json:"git"\``, `GitHub string \`json:"github"\``,
   `Visibility string \`json:"visibility"\``. New method `WithPublication(git bool, github, visibility string)
   GenerateRequest` (the positional `NewGenerateRequest` stays unchanged for other callers, e.g. the MCP entrypoint),
@@ -138,7 +136,8 @@ New use cases, one file each, domain types only:
 - `pkg/errs/remote_error.go`: `RemoteError(err error, description, code string, details ...ErrorDetails) BaseError`,
   status 502, `Unwrap()`.
 - `pkg/errs/detailed_error.go`: `WithDetails(err BaseError, details ...ErrorDetails) BaseError`, which keeps code,
-  status and description and appends details.
+  status and description and appends details; `AsBaseError(err, code, description) BaseError` returns `err` when it
+  is already coded, else an internal error with the caller's code.
 
 ## State transitions of one `new` run with `--github`
 

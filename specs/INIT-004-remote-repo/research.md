@@ -11,7 +11,8 @@ constitution, or the user's answers in `spec.md` → Clarifications. Nothing is 
   HTTPS pushes need no `git` binary, so the Homebrew binary stays self-contained (constitution I). A spike
   (2026-12-02) confirmed `PlainInitWithOptions` with `DefaultBranch: refs/heads/main`, `Worktree.Add`/`Commit`
   and `Push` with an explicit refspec all work. `config.LoadConfig(config.GlobalScope)` reads the user's global
-  identity (FR-015).
+  identity (FR-015). Files are staged with `AddOptions{Path, SkipStatus: true}`; a plain `Add` recomputes the
+  worktree status for every file (O(n²), measured ~2 s for the default repo vs ~0.2 s).
 - **Spike finding**: a push to a **local path** remote (`file` transport) runs the `git-receive-pack` binary. Only the
   BDD fake remote (a local bare repo) uses that path; `git` is installed on dev machines and on the CI runner
   (`ubuntu-latest`). The production path (HTTPS to github.com) is pure Go.
@@ -42,7 +43,7 @@ constitution, or the user's answers in `spec.md` → Clarifications. Nothing is 
 
 - **Decision**: a new `entity.PublicationRequest` (own file) carries `Git`, `Repository` (`RepositoryName`),
   `Visibility` and `DryRun`, and owns `Normalize`, `Validate`, `ShouldCommit`, `ShouldPublish`,
-  `ConflictsWith(target)` and `PlannedResult()`. `GenerateProjectService.Generate(ctx, request, publication)`
+  `ConflictsWith(target)` and `ResultFor(commit, remote)`. `GenerateProjectService.Generate(ctx, request, publication)`
   takes it as a second parameter. Field-name constants `FieldGit`, `FieldGitHub` and `FieldVisibility` live in the
   new file.
 - **Rationale**: The user put `generation_request.go` off-limits (INIT-011 is reworking it). A separate entity keeps
@@ -77,19 +78,26 @@ constitution, or the user's answers in `spec.md` → Clarifications. Nothing is 
 | INIT-43502 | remote | `webservice/github.go` (`Create`) | transport error / unexpected status (403 → message names the missing permission) |
 | INIT-44502 | remote | `persistence/git.go` (`Commit`) | init/add/commit failed |
 | INIT-45502 | remote | `persistence/git.go` (`Push`) | remote add / push failed |
-| INIT-40500 | internal | `webservice/github.go` | request could not be built (bad API URL) |
+| INIT-46502 | remote | `webservice/github.go` (`Find`) | 200 with an unreadable body |
+| INIT-47502 | remote | `webservice/github.go` (`Create`) | 201 with an unreadable body |
+| INIT-41500 | internal | `webservice/github.go` (`Create`) | request body could not be encoded |
+| INIT-42500 / INIT-43500 | internal | `webservice/github.go` (`Delete`) / `persistence/target.go` (`Restore`) | the cause handed to the cleanup is not a coded error (never expected) |
 
-The cleanup outcome is reported as a detail on the original error, not as an error of its own:
+A malformed `INITIALIZR_GITHUB_API_URL` surfaces as the calling step's transport failure (`remote`).
+
+The rollback and cleanup outcomes are reported as details on the original error, not as errors of their own — each
+added by the integration component that performed it (`RestoreTarget.Restore(…, cause) error` adds `dir`,
+`DeleteRepository.Delete(…, cause) error` adds `remoteCleanup`, both via `errs.WithDetails`):
 `{"field": "remoteCleanup", "message": "deleted acme/orders"}` or `"failed: delete acme/orders by hand"`. Local
 rollback adds `{"field": "dir", "message": "rolled back"}`.
 
 ## R7. Local rollback after a successful write
 
-- **Decision**: a new use case `RestoreTarget.Restore(ctx, target TargetState, files []GeneratedFile)`, implemented
+- **Decision**: a new use case `RestoreTarget.Restore(ctx, target TargetState, files []GeneratedFile, cause error) error`, implemented
   by `targetPersistence`. It removes every generated file the target did not contain, then `.git` when the target
   had no `.git` entries, then generated directories that are now empty, bottom-up, and finally the target
-  directory itself when `!target.Exists`. Pre-existing files are never touched. It is best-effort and returns no
-  error, like `trackingWriter.rollback`.
+  directory itself when `!target.Exists`. Pre-existing files are never touched. Removal is best-effort (like
+  `trackingWriter.rollback`); it returns `cause` enriched with `dir: rolled back`.
 - **Rationale**: `TargetState.Entries` (captured before writing) tells which paths pre-existed, so the restore is
   deterministic and needs no state from the writer. The existing write rollback (`INIT-03507`) stays as it is.
   Files that `--force` overwrote can't be restored; this is the same documented limit as today.
@@ -99,7 +107,7 @@ rollback adds `{"field": "dir", "message": "rolled back"}`.
 1. Normalize and validate the generation request (existing) and the publication request (`ValidatePublication.Validate`).
 2. Inspect the target (existing), then `ValidatePublication.CheckTarget` (a `.git` conflict).
 3. When `--github` is given: `FindAccount` (token present and accepted), then `EnsureAvailable` (repo name free).
-4. Render (existing). Dry run → return the plan plus `publication.PlannedResult(account)`.
+4. Render (existing). Dry run → return the plan plus `publication.ResultFor("", RemoteRepository{})`.
 5. Write (existing). Then `Commit` → `Create` → `Push`. Each failure runs `Restore`. Failures after `Create` also
    run `Delete`, which returns the cause enriched with the cleanup outcome.
 
