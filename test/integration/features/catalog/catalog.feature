@@ -43,7 +43,24 @@ Feature: List the catalog of languages and blocks
     When I run initializr with args "catalog -o json"
     Then the exit code should be 0
     And the stdout JSON field "result.languages.0.blocks.0.description" should exist
-    And the stdout JSON array "result.languages.0.blocks.0.options" should have 0 items
+    And the stdout JSON array "result.languages.0.blocks.1.options" should have 0 items
+
+  @catalog_server_option
+  Scenario: The api block offers the server option
+    When I run initializr with args "catalog -o json"
+    Then the exit code should be 0
+    And the stdout JSON field "result.languages.0.blocks.0.id" should be "api"
+    And the stdout JSON array "result.languages.0.blocks.0.options" should have 1 items
+    And the stdout JSON field "result.languages.0.blocks.0.options.0.name" should be "server"
+    And the stdout JSON field "result.languages.0.blocks.0.options.0.default" should be "fiber"
+    And the stdout JSON array "result.languages.0.blocks.0.options.0.values" should contain "fiber"
+    And the stdout JSON array "result.languages.0.blocks.0.options.0.values" should contain "gin"
+
+  @catalog_server_option_text
+  Scenario: The text catalog shows the server option with its values
+    When I run initializr with args "catalog"
+    Then the exit code should be 0
+    And the stdout should match "--server\s+fiber \(default\), gin"
 
   @catalog_text
   Scenario: The text catalog is a plain table without colours

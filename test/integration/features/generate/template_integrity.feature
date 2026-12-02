@@ -41,3 +41,33 @@ Feature: Template trees stay consistent with the catalog
     And the directory "{{repo}}/templates/go/blocks/redis" should exist
     And the directory "{{repo}}/templates/go/blocks/sqs" should exist
     And the directory "{{repo}}/templates/go/blocks/http-client" should exist
+
+  @template_option_overlays
+  Scenario Outline: The server option <value> has an overlay and its rest-router skill
+    Then the directory "{{repo}}/templates/go/options/server/<value>" should exist
+    And no file under "{{repo}}/templates/go/options/server/<value>" has the same relative path as a file under "{{repo}}/templates/go/base"
+    And no file under "{{repo}}/templates/go/options/server/<value>" has the same relative path as a file under "{{repo}}/templates/go/blocks/api"
+    And the file "{{repo}}/templates/go/claude/skills/options/server/<value>/rest-router.md" should exist
+
+    Examples:
+      | value |
+      | fiber |
+      | gin   |
+
+  @template_lockfile_atoms
+  Scenario Outline: The lockfile atom <atom> exists
+    Then the file "{{repo}}/templates/go/modules/<atom>/go.mod" should exist
+    And the file "{{repo}}/templates/go/modules/<atom>/go.sum" should exist
+
+    Examples:
+      | atom                          |
+      | api.server-fiber              |
+      | api.server-fiber+postgres     |
+      | api.server-fiber+redis        |
+      | api.server-fiber+sqs          |
+      | api.server-fiber+http-client  |
+      | api.server-gin                |
+      | api.server-gin+postgres       |
+      | api.server-gin+redis          |
+      | api.server-gin+sqs            |
+      | api.server-gin+http-client    |

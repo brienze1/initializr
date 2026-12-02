@@ -5,9 +5,15 @@
 Feature: initializr's own skills never drift from the shipped ones
 
   @skill_drift_go
-  Scenario: Every shipped Go skill is identical to the one this repository uses
-    When I compare the files under "{{repo}}/templates/go/claude/skills" with the files of the same name under "{{repo}}/.claude/skills"
+  Scenario Outline: Every shipped Go skill under <set> is identical to the one this repository uses
+    When I compare the files under "{{repo}}/templates/go/claude/skills/<set>" with the files of the same name under "{{repo}}/.claude/skills"
     Then the comparison should report no differences
+
+    Examples:
+      | set                  |
+      | core                 |
+      | blocks               |
+      | options/server/fiber |
 
   @skill_drift_shared
   Scenario: Every shipped language-neutral skill is identical to the one this repository uses
