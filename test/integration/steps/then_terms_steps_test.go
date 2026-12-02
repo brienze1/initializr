@@ -20,8 +20,9 @@ type termFixture struct {
 }
 
 type fixtureTerm struct {
-	Term      string   `json:"term"`
-	AllowedBy []string `json:"allowedBy"`
+	expression *regexp.Regexp
+	Term       string   `json:"term"`
+	AllowedBy  []string `json:"allowedBy"`
 }
 
 type fixtureExemption struct {
@@ -73,6 +74,9 @@ func (t *testUtils) loadTermFixture(name string) (*termFixture, error) {
 	if err := json.Unmarshal(content, &fixture); err != nil {
 		return nil, fmt.Errorf("fixture %q is not valid JSON: %w", name, err)
 	}
+	for i := range fixture.Terms {
+		fixture.Terms[i].expression = regexp.MustCompile(`\b` + regexp.QuoteMeta(fixture.Terms[i].Term) + `\b`)
+	}
 	return &fixture, nil
 }
 
@@ -82,9 +86,8 @@ func (f *termFixture) findings(file, content string, tokens []string) []string {
 		if term.allowed(tokens) || f.exempt(file, term.Term) {
 			continue
 		}
-		expression := regexp.MustCompile(`\b` + regexp.QuoteMeta(term.Term) + `\b`)
 		for number, line := range strings.Split(content, "\n") {
-			if expression.MatchString(line) {
+			if term.expression.MatchString(line) {
 				findings = append(findings, fmt.Sprintf("%s:%d: %s", file, number+1, term.Term))
 			}
 		}
