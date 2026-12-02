@@ -23,6 +23,7 @@ func GetApp() *fiber.App {
 				entrypoint.GetAuthorizationValidator(),
 				entrypoint.GetPayloadValidator(),
 				entrypoint.GetPathValidator(),
+				entrypoint.GetInternalAuthentication(),
 				[]adapter.Middleware{
 					middleware.NewTraceMiddleware(),
 					middleware.NewErrorHandlerMiddleware(entrypoint.GetErrorHandler()),

@@ -9,7 +9,11 @@ import (
 	"time"
 )
 
+const internalApiKey = "test-internal-key"
+[[- if eq (option "auth") "jwt"]]
+
 const jwksPath = "/.well-known/jwks.json"
+[[- end]]
 [[- if has "sqs"]]
 
 const itemsQueueUrl = "https://sqs.local/000000000000/items"

@@ -1,0 +1,25 @@
+package middleware
+
+import (
+	"crypto/subtle"
+
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/pkg/errs"
+)
+
+type apiKeyMiddleware struct {
+	header string
+	key    string
+}
+
+func NewApiKeyMiddleware(header, key string) adapter.Middleware {
+	return &apiKeyMiddleware{header: header, key: key}
+}
+
+func (a *apiKeyMiddleware) Handle(ctx adapter.MiddlewareContext) error {
+	provided := ctx.Get(a.header)
+	if a.key == "" || subtle.ConstantTimeCompare([]byte(provided), []byte(a.key)) != 1 {
+		return errs.UnauthorizedError("invalid api key", "AUT-05401")
+	}
+	return ctx.Next()
+}

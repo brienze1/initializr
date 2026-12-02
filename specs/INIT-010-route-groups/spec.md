@@ -29,8 +29,9 @@ Issue: #6 (part of #4) · Branch: `init-010`
 ## Requirements
 
 - **FR-001** Every generated API (both servers, both auth modes) exposes the three groups; `/health` answers without
-  credentials; `/v1/items` behaves as today; `GET /internal/v1/items/{id}` answers 200 with the right key, 401
-  without or with a wrong key, and 401 when no key is configured.
+  credentials; `/v1/items` behaves as today; `GET /internal/v1/items/{id}` answers 200 with the right key and 401
+  without or with a wrong key (BDD); an empty configured key rejects every call (middleware rule, documented in the
+  skill — the in-process suite starts the app once, so it is not a scenario).
 - **FR-002** `--auth none`: no `jwx` module, no JWK/JWT/JWKS file or env var, no token steps or auth feature; CRUD
   works without a token; the authorization getter carries the attachment-point doc comment.
 - **FR-003** `catalog` lists `auth` (`jwt` default, `none`); unknown values fail with `invalid_input` on field `auth`.

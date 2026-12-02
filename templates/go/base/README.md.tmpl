@@ -14,7 +14,7 @@ The `item` resource is an example: study it, then replace it with your own domai
 
 | Block | What it adds |
 |---|---|
-| `api` | REST API ([[if eq (option "server") "gin"]]Gin[[else]]Fiber[[end]]) — `GET /health` (public) and `/v1/items` (JWT bearer token, scopes `items:read` / `items:write`) |
+| `api` | REST API ([[if eq (option "server") "gin"]]Gin[[else]]Fiber[[end]]) — three route groups: `GET /health` (public), `/v1/items` (authenticated[[if eq (option "auth") "jwt"]]: JWT bearer token, scopes `items:read` / `items:write`[[else]]: attach your middleware in `GetAuthorizationValidator`[[end]]) and `GET /internal/v1/items/{id}` (internal: API key header) |
 [[- if has "postgres"]]
 | `postgres` | items stored in Postgres through GORM; schema managed by versioned SQL migrations in `migrations/` |
 [[- end]]
@@ -46,9 +46,12 @@ All configuration comes from environment variables; `.env.example` lists them wi
 | `PORT` | `8080` | HTTP port |
 | `SERVICE_NAME` | `[[.Name]]` | service name in logs[[if has "redis"]] and cache keys[[end]] |
 | `LOG_LEVEL` | `INFO` | `OFF`, `ERROR`, `INFO` or `DEBUG` |
+| `INTERNAL_API_KEY_HEADER` / `INTERNAL_API_KEY` | `X-Api-Key` / empty | header and key the internal route group requires (empty key: every internal call is rejected) |
+[[- if eq (option "auth") "jwt"]]
 | `JWKS_URL` | `http://localhost:9000/.well-known/jwks.json` | where the JSON Web Key Set of your identity provider is served |
 | `JWT_ISSUER` / `JWT_AUDIENCE` | empty | when set, tokens must carry this `iss` / `aud` |
 | `JWKS_CACHE_TTL` | `10m` | how long fetched keys are cached |
+[[- end]]
 [[- if has "postgres"]]
 | `DATABASE_URL` | `postgres://app:app@localhost:5432/[[.Name]]?sslmode=disable` | Postgres connection (local default only) |
 [[- end]]
@@ -62,8 +65,15 @@ All configuration comes from environment variables; `.env.example` lists them wi
 | `OUTBOUND_API_URL` / `OUTBOUND_API_TIMEOUT` | `http://localhost:9001` / `2s` | the validation API and its timeout |
 [[- end]]
 
+[[if eq (option "auth") "jwt" -]]
 Authentication: this service only **validates** tokens. Issue them with your identity provider and point `JWKS_URL`
 at its key set. Tokens must be signed with RS256 or ES256 and carry the scopes in a space-delimited `scope` claim.
+[[- else -]]
+Authentication: the authenticated group has no authentication yet. Return your middleware from
+`GetAuthorizationValidator` in `internal/infra/dependency/entrypoint/`; each route passes its requirement (scope and
+tags such as `step-up`) to it.
+[[- end]]
+Internal routes require the `INTERNAL_API_KEY_HEADER` header to carry `INTERNAL_API_KEY`.
 Never commit real credentials; `.env` is git-ignored.
 
 ## Run

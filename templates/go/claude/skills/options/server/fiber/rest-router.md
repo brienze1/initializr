@@ -216,7 +216,7 @@ func (r *router) registerUserRoutes(v1 fiber.Router) {
     users := v1.Group("/users")
 
     users.Get("/",
-        r.validateScope("users:read"),
+        r.authenticate(dto.RouteRequirement{Scope: "users:read"}),
         r.validateQuery("USR-01400", vartype.String, "name"),
         r.validateQuery("USR-02400", vartype.Int, "page", 1),
         r.validateQuery("USR-03400", vartype.Int, "limit", 10),
@@ -233,7 +233,7 @@ func (r *router) registerUserRoutes(v1 fiber.Router) {
         })
 
     users.Post("/",
-        r.validateScope("users:write"),
+        r.authenticate(dto.RouteRequirement{Scope: "users:write"}),
         r.validatePayload("USR-04400", dto.CreateUser{}),
         func(c *fiber.Ctx) error {
             user := c.Locals("CreateUser").(*dto.CreateUser)
@@ -246,7 +246,7 @@ func (r *router) registerUserRoutes(v1 fiber.Router) {
         })
 
     users.Get("/:id",
-        r.validateScope("users:read"),
+        r.authenticate(dto.RouteRequirement{Scope: "users:read"}),
         r.validatePath("USR-05400", vartype.UUID, "id"),
         func(c *fiber.Ctx) error {
             id := c.Locals("id").(*string)
@@ -268,8 +268,8 @@ Routes validate input by chaining middleware before the handler. Validators pars
 
 **Helper methods on the router** (delegate to `FiberMiddleware`):
 ```go
-func (r *router) validateScope(scope string) fiber.Handler {
-    return middleware.FiberMiddleware(r.authorizationMiddleware.Validate(scope))
+func (r *router) authenticate(requirement dto.RouteRequirement) fiber.Handler {
+    return middleware.FiberMiddleware(r.authorizationMiddleware.Validate(requirement))
 }
 
 func (r *router) validatePayload(errCode string, entity any) fiber.Handler {
@@ -288,7 +288,7 @@ func (r *router) validateQuery(errCode string, varType enums.VarType, param stri
 **Route chain**: scope → path/query validation → payload validation → handler
 ```go
 users.Put("/:id",
-    r.validateScope("users:write"),
+    r.authenticate(dto.RouteRequirement{Scope: "users:write"}),
     r.validatePath("USR-06400", vartype.UUID, "id"),
     r.validatePayload("USR-07400", dto.UpdateUser{}),
     func(c *fiber.Ctx) error {
@@ -366,13 +366,61 @@ v1.Use(middleware.FiberMiddleware(errorHandlerMiddleware)) // Error formatting
 
 // 3. Route-level (per endpoint)
 users.Get("/:id",
-    r.validateScope("users:read"),                         // Authorization
+    r.authenticate(dto.RouteRequirement{Scope: "users:read"}),                         // Authorization
     r.validatePath("USR-01400", vartype.UUID, "id"),       // Path validation
     handler,                                                // Business logic
 )
 ```
 
 ---
+
+### Rule 9: Three Route Groups With Attachment Points
+
+Every router exposes exactly three groups, created in `Route()`, so a team can plug in its own authentication
+without touching controllers, DTOs or routes:
+
+| Group | Prefix | Authentication | Attachment point |
+|---|---|---|---|
+| `public` | none | none | — (health checks, nothing that reads or writes data) |
+| `authenticated` | `/v1` | per route, from `entrypoint.GetAuthorizationValidator()` | the getter: return your `adapter.AuthorizationValidator` |
+| `internal` | `/internal/v1` | API-key header (`INTERNAL_API_KEY_HEADER` / `INTERNAL_API_KEY`), from `entrypoint.GetInternalAuthentication()` | the getter: return your `adapter.Middleware` |
+
+```go
+func (r *router) Route() *fiber.App {
+    app := fiber.New(fiber.Config{DisableStartupMessage: true})
+    app.Use(recover.New())
+    app.Use(middleware.FiberMiddleware(integrationMiddleware.NewCorsMiddleware()))
+
+    public := app.Group("")
+    r.registerHealthRoutes(public)
+
+    authenticated := app.Group("/v1")
+    for _, groupMiddleware := range r.middlewares {
+        authenticated.Use(groupMiddleware)
+    }
+    r.registerItemRoutes(authenticated)
+
+    internal := app.Group("/internal/v1")
+    for _, groupMiddleware := range r.middlewares {
+        internal.Use(groupMiddleware)
+    }
+    internal.Use(r.internalAuthentication)
+    r.registerInternalRoutes(internal)
+
+    return app
+}
+```
+
+- **Route requirements.** Every authenticated route declares a `dto.RouteRequirement{Scope, Tags}` and the router
+  passes it to the group's middleware: `r.authenticate(dto.RouteRequirement{Scope: scopeItemsWrite, Tags:
+  []string{"step-up"}})`. The default JWT validator enforces `Scope` and ignores `Tags`; a stricter middleware reads
+  `Tags` to enforce extra rules on specific routes. Never branch on tags in a controller.
+- **Replacing authentication is a getter change.** The middleware is built in exactly one dependency getter and the
+  router only sees the adapter interface. With `--auth none` the getter returns a pass-through and is documented as
+  the slot to fill; no route, controller or test changes when you fill it.
+- **The internal key is compared in constant time** and an empty configured key rejects every call (secure default).
+- Group middlewares (trace, error handler) apply to `authenticated` and `internal` alike; the internal guard runs
+  after them so its errors get the standard error DTO.
 
 ## Pre-Built Validator Implementations
 
@@ -414,7 +462,7 @@ const (
 package adapter
 
 type AuthorizationValidator interface {
-    Validate(scope string) Middleware
+    Validate(requirement dto.RouteRequirement) Middleware
 }
 ```
 
@@ -985,10 +1033,10 @@ func Authorization(listJwkUseCase usecase.ListJwk) adapter.AuthorizationValidato
     }
 }
 
-func (a *authorizationValidator) Validate(scope string) adapter.Middleware {
+func (a *authorizationValidator) Validate(requirement dto.RouteRequirement) adapter.Middleware {
     return &authorizationValidatorHandler{
         listJwkUseCase: a.listJwkUseCase,
-        scope:          scope,
+        scope:          requirement.Scope,
     }
 }
 
@@ -1157,8 +1205,8 @@ func (r *router) Route() *fiber.App {
 }
 
 // Validation helpers
-func (r *router) validateScope(scope string) fiber.Handler {
-    return middleware.FiberMiddleware(r.authorizationMiddleware.Validate(scope))
+func (r *router) authenticate(requirement dto.RouteRequirement) fiber.Handler {
+    return middleware.FiberMiddleware(r.authorizationMiddleware.Validate(requirement))
 }
 
 func (r *router) validatePayload(errCode string, entity any) fiber.Handler {
@@ -1192,7 +1240,7 @@ func (r *router) registerUserRoutes(v1 fiber.Router) {
     users := v1.Group("/users")
 
     users.Get("/",
-        r.validateScope("users:read"),
+        r.authenticate(dto.RouteRequirement{Scope: "users:read"}),
         r.validateQuery("USR-01400", vartype.Int, "page", 1),
         r.validateQuery("USR-02400", vartype.Int, "limit", 10),
         func(c *fiber.Ctx) error {
@@ -1207,7 +1255,7 @@ func (r *router) registerUserRoutes(v1 fiber.Router) {
         })
 
     users.Post("/",
-        r.validateScope("users:write"),
+        r.authenticate(dto.RouteRequirement{Scope: "users:write"}),
         r.validatePayload("USR-03400", dto.CreateUser{}),
         func(c *fiber.Ctx) error {
             user := c.Locals("CreateUser").(*dto.CreateUser)
@@ -1220,7 +1268,7 @@ func (r *router) registerUserRoutes(v1 fiber.Router) {
         })
 
     users.Get("/:id",
-        r.validateScope("users:read"),
+        r.authenticate(dto.RouteRequirement{Scope: "users:read"}),
         r.validatePath("USR-04400", vartype.UUID, "id"),
         func(c *fiber.Ctx) error {
             id := c.Locals("id").(*string)
@@ -1233,7 +1281,7 @@ func (r *router) registerUserRoutes(v1 fiber.Router) {
         })
 
     users.Put("/:id",
-        r.validateScope("users:write"),
+        r.authenticate(dto.RouteRequirement{Scope: "users:write"}),
         r.validatePath("USR-05400", vartype.UUID, "id"),
         r.validatePayload("USR-06400", dto.UpdateUser{}),
         func(c *fiber.Ctx) error {
@@ -1248,7 +1296,7 @@ func (r *router) registerUserRoutes(v1 fiber.Router) {
         })
 
     users.Delete("/:id",
-        r.validateScope("users:write"),
+        r.authenticate(dto.RouteRequirement{Scope: "users:write"}),
         r.validatePath("USR-07400", vartype.UUID, "id"),
         func(c *fiber.Ctx) error {
             id := c.Locals("id").(*string)
@@ -1357,7 +1405,7 @@ users.Post("/", func(c *fiber.Ctx) error {
 
 // GOOD — validation via middleware chain
 users.Post("/",
-    r.validateScope("users:write"),
+    r.authenticate(dto.RouteRequirement{Scope: "users:write"}),
     r.validatePayload("USR-01400", dto.CreateUser{}),
     func(c *fiber.Ctx) error {
         user := c.Locals("CreateUser").(*dto.CreateUser)  // Already validated
@@ -1390,7 +1438,8 @@ When creating or reviewing router infrastructure, verify every item:
 - [ ] Integration layer has ZERO framework imports (no fiber, gin, etc.)
 - [ ] Router split into separate files per controller/domain
 - [ ] Main router file only handles setup, global middleware, and delegation
-- [ ] Validation done via middleware chain helpers (`validateScope`, `validatePayload`, `validatePath`, `validateQuery`)
+- [ ] Router has the `public`, `authenticated` and `internal` groups; authenticated routes declare a `dto.RouteRequirement`
+- [ ] Validation done via middleware chain helpers (`authenticate`, `validatePayload`, `validatePath`, `validateQuery`)
 - [ ] Validated data accessed via `c.Locals()` in handlers
 - [ ] Custom middlewares live in `integration/entrypoint/middleware/`
 - [ ] Validator adapter interfaces live in `integration/adapter/` (the implementing layer)

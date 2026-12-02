@@ -31,10 +31,12 @@ func NewApiServer() *ApiMock {
 	return m
 }
 
+[[ if or (eq (option "auth") "jwt") (has "http-client") -]]
 func (m *ApiMock) URL() string {
 	return m.server.URL
 }
 
+[[ end -]]
 func (m *ApiMock) Start() {
 	m.mu.Lock()
 	defer m.mu.Unlock()

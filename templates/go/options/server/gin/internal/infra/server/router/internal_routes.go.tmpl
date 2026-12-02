@@ -1,0 +1,25 @@
+package router
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+
+	"[[.Module]]/internal/infra/server/middleware"
+	"[[.Module]]/internal/integration/entrypoint/enums/vartype"
+)
+
+func (r *router) registerInternalRoutes(internal *gin.RouterGroup) {
+	items := internal.Group("/items")
+
+	items.GET("/:id",
+		r.validatePath("ITM-06400", vartype.UUID, "id"),
+		middleware.GinHandler(func(c *gin.Context) error {
+			response, err := r.itemController.Get(c.Request.Context(), c.MustGet("id").(string))
+			if err != nil {
+				return err
+			}
+			c.JSON(http.StatusOK, response)
+			return nil
+		}))
+}

@@ -1,0 +1,21 @@
+package router
+
+import (
+	"github.com/gofiber/fiber/v2"
+
+	"[[.Module]]/internal/integration/entrypoint/enums/vartype"
+)
+
+func (r *router) registerInternalRoutes(internal fiber.Router) {
+	items := internal.Group("/items")
+
+	items.Get("/:id",
+		r.validatePath("ITM-06400", vartype.UUID, "id"),
+		func(c *fiber.Ctx) error {
+			response, err := r.itemController.Get(c.UserContext(), c.Locals("id").(string))
+			if err != nil {
+				return err
+			}
+			return c.Status(fiber.StatusOK).JSON(response)
+		})
+}

@@ -1,0 +1,22 @@
+package entrypoint
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/infra/properties"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/middleware"
+)
+
+var internalAuthenticationOnce sync.Once
+var internalAuthenticationInstance adapter.Middleware
+
+func GetInternalAuthentication() adapter.Middleware {
+	if internalAuthenticationInstance == nil {
+		internalAuthenticationOnce.Do(func() {
+			internal := properties.Properties().Internal
+			internalAuthenticationInstance = middleware.NewApiKeyMiddleware(internal.ApiKeyHeader, internal.ApiKey)
+		})
+	}
+	return internalAuthenticationInstance
+}

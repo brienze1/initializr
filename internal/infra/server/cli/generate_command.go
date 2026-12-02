@@ -7,7 +7,10 @@ import (
 	"github.com/brienze1/initializr/internal/integration/entrypoint/dto"
 )
 
-const optionServer = "server"
+const (
+	optionAuth   = "auth"
+	optionServer = "server"
+)
 
 type generateFlags struct {
 	name       string
@@ -15,6 +18,7 @@ type generateFlags struct {
 	dir        string
 	entrypoint string
 	server     string
+	auth       string
 	with       []string
 	dryRun     bool
 	force      bool
@@ -41,6 +45,7 @@ func newGenerateCommand(root *rootCommand) *cobra.Command {
 	command.Flags().StringVar(&flags.dir, "dir", "", "target directory (default ./<name>)")
 	command.Flags().StringVar(&flags.entrypoint, "entrypoint", "", "entrypoint block (default api)")
 	command.Flags().StringSliceVar(&flags.with, "with", nil, "integration blocks, comma-separated or repeated")
+	command.Flags().StringVar(&flags.auth, optionAuth, "", "authentication of the api's authenticated route group: jwt or none (default jwt)")
 	command.Flags().StringVar(&flags.server, optionServer, "", "HTTP server of the api entrypoint: fiber or gin (default fiber)")
 	command.Flags().BoolVar(&flags.dryRun, "dry-run", false, "list the files without writing anything")
 	command.Flags().BoolVar(&flags.force, "force", false, "generate into a non-empty directory")
@@ -49,8 +54,10 @@ func newGenerateCommand(root *rootCommand) *cobra.Command {
 
 func (g *generateFlags) options(cmd *cobra.Command) map[string]string {
 	options := map[string]string{}
-	if cmd.Flags().Changed(optionServer) {
-		options[optionServer] = g.server
+	for name, value := range map[string]string{optionAuth: g.auth, optionServer: g.server} {
+		if cmd.Flags().Changed(name) {
+			options[name] = value
+		}
 	}
 	return options
 }

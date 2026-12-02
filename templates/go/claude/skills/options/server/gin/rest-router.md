@@ -279,7 +279,7 @@ func (r *router) registerItemRoutes(v1 *gin.RouterGroup) {
     items := v1.Group("/items")
 
     items.POST("",
-        r.validateScope(scopeItemsWrite),
+        r.authenticate(dto.RouteRequirement{Scope: scopeItemsWrite}),
         r.validatePayload("ITM-01400", dto.CreateItem{}),
         middleware.GinHandler(func(c *gin.Context) error {
             request := c.MustGet("CreateItem").(*dto.CreateItem)
@@ -292,7 +292,7 @@ func (r *router) registerItemRoutes(v1 *gin.RouterGroup) {
         }))
 
     items.GET("/:id",
-        r.validateScope(scopeItemsRead),
+        r.authenticate(dto.RouteRequirement{Scope: scopeItemsRead}),
         r.validatePath("ITM-02400", vartype.UUID, "id"),
         middleware.GinHandler(func(c *gin.Context) error {
             response, err := r.itemController.Get(c.Request.Context(), c.MustGet("id").(string))
@@ -317,8 +317,8 @@ Routes validate input by chaining middleware before the handler. Validators pars
 
 **Helper methods on the router** (delegate to `GinMiddleware`):
 ```go
-func (r *router) validateScope(scope string) gin.HandlerFunc {
-    return middleware.GinMiddleware(r.authorizationValidator.Validate(scope))
+func (r *router) authenticate(requirement dto.RouteRequirement) gin.HandlerFunc {
+    return middleware.GinMiddleware(r.authorizationValidator.Validate(requirement))
 }
 
 func (r *router) validatePayload(errorCode string, entity any) gin.HandlerFunc {
@@ -337,7 +337,7 @@ func (r *router) validateQuery(errorCode string, varType enums.VarType, param st
 **Route chain**: scope → path/query validation → payload validation → handler
 ```go
 items.PUT("/:id",
-    r.validateScope(scopeItemsWrite),
+    r.authenticate(dto.RouteRequirement{Scope: scopeItemsWrite}),
     r.validatePath("ITM-03400", vartype.UUID, "id"),
     r.validatePayload("ITM-04400", dto.UpdateItem{}),
     middleware.GinHandler(func(c *gin.Context) error {
@@ -414,7 +414,7 @@ Global middleware is applied in this order:
 2. **Application-level (integration, converted to gin handlers)**, on the API version group:
    - trace middleware — correlation IDs.
    - error handler middleware — error formatting.
-3. **Route-level (per endpoint)**: authorization (`validateScope`) → path/query validation → payload validation → handler.
+3. **Route-level (per endpoint)**: authorization (`authenticate`) → path/query validation → payload validation → handler.
 
 ```go
 app.Use(gin.RecoveryWithWriter(io.Discard))
@@ -427,7 +427,7 @@ v1 := app.Group("/v1",
 )
 
 items.GET("/:id",
-    r.validateScope(scopeItemsRead),
+    r.authenticate(dto.RouteRequirement{Scope: scopeItemsRead}),
     r.validatePath("ITM-02400", vartype.UUID, "id"),
     handler,
 )
@@ -436,6 +436,50 @@ items.GET("/:id",
 In the router the group middlewares arrive already converted (`r.middlewares...`, see Example 1), in the order the dependency factory lists them (see Example 4).
 
 ---
+
+### Rule 9: Three Route Groups With Attachment Points
+
+Every router exposes exactly three groups, created in `Route()`, so a team can plug in its own authentication
+without touching controllers, DTOs or routes:
+
+| Group | Prefix | Authentication | Attachment point |
+|---|---|---|---|
+| `public` | none | none | — (health checks, nothing that reads or writes data) |
+| `authenticated` | `/v1` | per route, from `entrypoint.GetAuthorizationValidator()` | the getter: return your `adapter.AuthorizationValidator` |
+| `internal` | `/internal/v1` | API-key header (`INTERNAL_API_KEY_HEADER` / `INTERNAL_API_KEY`), from `entrypoint.GetInternalAuthentication()` | the getter: return your `adapter.Middleware` |
+
+```go
+func (r *router) Route() http.Handler {
+    gin.SetMode(gin.ReleaseMode)
+    app := gin.New()
+    app.HandleMethodNotAllowed = true
+    app.Use(gin.RecoveryWithWriter(io.Discard))
+    app.Use(middleware.UnhandledErrors())
+    app.Use(middleware.GinMiddleware(integrationMiddleware.NewCorsMiddleware()))
+
+    public := app.Group("")
+    r.registerHealthRoutes(public)
+
+    authenticated := app.Group("/v1", r.middlewares...)
+    r.registerItemRoutes(authenticated)
+
+    internal := app.Group("/internal/v1", append(slices.Clone(r.middlewares), r.internalAuthentication)...)
+    r.registerInternalRoutes(internal)
+
+    return app
+}
+```
+
+- **Route requirements.** Every authenticated route declares a `dto.RouteRequirement{Scope, Tags}` and the router
+  passes it to the group's middleware: `r.authenticate(dto.RouteRequirement{Scope: scopeItemsWrite, Tags:
+  []string{"step-up"}})`. The default JWT validator enforces `Scope` and ignores `Tags`; a stricter middleware reads
+  `Tags` to enforce extra rules on specific routes. Never branch on tags in a controller.
+- **Replacing authentication is a getter change.** The middleware is built in exactly one dependency getter and the
+  router only sees the adapter interface. With `--auth none` the getter returns a pass-through and is documented as
+  the slot to fill; no route, controller or test changes when you fill it.
+- **The internal key is compared in constant time** and an empty configured key rejects every call (secure default).
+- Group middlewares (trace, error handler) apply to `authenticated` and `internal` alike; the internal guard runs
+  after them so its errors get the standard error DTO.
 
 ## Pre-Built Validator Implementations
 
@@ -477,7 +521,7 @@ const (
 package adapter
 
 type AuthorizationValidator interface {
-    Validate(scope string) Middleware
+    Validate(requirement dto.RouteRequirement) Middleware
 }
 ```
 
@@ -1048,10 +1092,10 @@ func Authorization(listJwkUseCase usecase.ListJwk) adapter.AuthorizationValidato
     }
 }
 
-func (a *authorizationValidator) Validate(scope string) adapter.Middleware {
+func (a *authorizationValidator) Validate(requirement dto.RouteRequirement) adapter.Middleware {
     return &authorizationValidatorHandler{
         listJwkUseCase: a.listJwkUseCase,
-        scope:          scope,
+        scope:          requirement.Scope,
     }
 }
 
@@ -1209,8 +1253,8 @@ func (r *router) Route() http.Handler {
     return app
 }
 
-func (r *router) validateScope(scope string) gin.HandlerFunc {
-    return middleware.GinMiddleware(r.authorizationValidator.Validate(scope))
+func (r *router) authenticate(requirement dto.RouteRequirement) gin.HandlerFunc {
+    return middleware.GinMiddleware(r.authorizationValidator.Validate(requirement))
 }
 
 func (r *router) validatePayload(errorCode string, entity any) gin.HandlerFunc {
@@ -1251,7 +1295,7 @@ func (r *router) registerItemRoutes(v1 *gin.RouterGroup) {
     items := v1.Group("/items")
 
     items.POST("",
-        r.validateScope(scopeItemsWrite),
+        r.authenticate(dto.RouteRequirement{Scope: scopeItemsWrite}),
         r.validatePayload("ITM-01400", dto.CreateItem{}),
         middleware.GinHandler(func(c *gin.Context) error {
             request := c.MustGet("CreateItem").(*dto.CreateItem)
@@ -1264,7 +1308,7 @@ func (r *router) registerItemRoutes(v1 *gin.RouterGroup) {
         }))
 
     items.GET("",
-        r.validateScope(scopeItemsRead),
+        r.authenticate(dto.RouteRequirement{Scope: scopeItemsRead}),
         middleware.GinHandler(func(c *gin.Context) error {
             response, err := r.itemController.List(c.Request.Context())
             if err != nil {
@@ -1275,7 +1319,7 @@ func (r *router) registerItemRoutes(v1 *gin.RouterGroup) {
         }))
 
     items.GET("/:id",
-        r.validateScope(scopeItemsRead),
+        r.authenticate(dto.RouteRequirement{Scope: scopeItemsRead}),
         r.validatePath("ITM-02400", vartype.UUID, "id"),
         middleware.GinHandler(func(c *gin.Context) error {
             response, err := r.itemController.Get(c.Request.Context(), c.MustGet("id").(string))
@@ -1287,7 +1331,7 @@ func (r *router) registerItemRoutes(v1 *gin.RouterGroup) {
         }))
 
     items.PUT("/:id",
-        r.validateScope(scopeItemsWrite),
+        r.authenticate(dto.RouteRequirement{Scope: scopeItemsWrite}),
         r.validatePath("ITM-03400", vartype.UUID, "id"),
         r.validatePayload("ITM-04400", dto.UpdateItem{}),
         middleware.GinHandler(func(c *gin.Context) error {
@@ -1301,7 +1345,7 @@ func (r *router) registerItemRoutes(v1 *gin.RouterGroup) {
         }))
 
     items.DELETE("/:id",
-        r.validateScope(scopeItemsWrite),
+        r.authenticate(dto.RouteRequirement{Scope: scopeItemsWrite}),
         r.validatePath("ITM-05400", vartype.UUID, "id"),
         middleware.GinHandler(func(c *gin.Context) error {
             if err := r.itemController.Delete(c.Request.Context(), c.MustGet("id").(string)); err != nil {
@@ -1491,7 +1535,7 @@ items.POST("", middleware.GinHandler(func(c *gin.Context) error {
 
 // GOOD — validation via middleware chain; the handler reads the already-validated DTO
 items.POST("",
-    r.validateScope(scopeItemsWrite),
+    r.authenticate(dto.RouteRequirement{Scope: scopeItemsWrite}),
     r.validatePayload("ITM-01400", dto.CreateItem{}),
     middleware.GinHandler(func(c *gin.Context) error {
         request := c.MustGet("CreateItem").(*dto.CreateItem)
@@ -1524,7 +1568,8 @@ When creating or reviewing router infrastructure, verify every item:
 - [ ] Integration layer has ZERO framework imports (no gin, echo, etc.)
 - [ ] Router split into separate files per controller/domain
 - [ ] Main router file only handles setup, global middleware, and delegation
-- [ ] Validation done via middleware chain helpers (`validateScope`, `validatePayload`, `validatePath`, `validateQuery`)
+- [ ] Router has the `public`, `authenticated` and `internal` groups; authenticated routes declare a `dto.RouteRequirement`
+- [ ] Validation done via middleware chain helpers (`authenticate`, `validatePayload`, `validatePath`, `validateQuery`)
 - [ ] Validated data accessed via `c.MustGet()` in handlers
 - [ ] Custom middlewares live in `integration/entrypoint/middleware/`
 - [ ] Validator adapter interfaces live in `integration/adapter/` (the implementing layer)
