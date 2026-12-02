@@ -35,6 +35,7 @@ Feature: List the catalog of languages and blocks
       | http-client    | integration | available |
       | rabbitmq       | integration | available |
       | worker         | entrypoint  | available |
+      | otel           | integration | available |
       | kafka-consumer | entrypoint  | planned   |
       | sqs-consumer   | entrypoint  | planned   |
       | grpc           | entrypoint  | planned   |
@@ -109,3 +110,6 @@ Feature: List the catalog of languages and blocks
     And the stdout JSON array "result.languages.0.blocks.7.options" should have 0 items
     And the stdout JSON field "result.languages.0.blocks.0.requires" should not exist
     And the stdout JSON field "result.languages.0.blocks.6.requires" should not exist
+    And the stdout JSON field "result.languages.0.blocks.8.id" should be "otel"
+    And the stdout JSON field "result.languages.0.blocks.8.requires" should not exist
+    And the stdout JSON field "result.languages.0.blocks.8.pairs" should not exist

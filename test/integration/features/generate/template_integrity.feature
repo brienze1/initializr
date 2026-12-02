@@ -18,6 +18,7 @@ Feature: Template trees stay consistent with the catalog
       | redis       |
       | sqs         |
       | http-client |
+      | otel        |
 
   @template_block_skills
   Scenario Outline: The <block> block ships its skill set
@@ -38,12 +39,13 @@ Feature: Template trees stay consistent with the catalog
       | rabbitmq  | mock-broker.md   |
       | worker    | consumers.md     |
       | worker    | jobs.md          |
+      | otel      | telemetry.md     |
 
   @template_catalog_overlays
   Scenario: Every available block in the catalog has an overlay folder
     When I run initializr with args "catalog -o json"
     Then the exit code should be 0
-    And the stdout JSON array "result.languages.0.blocks" should have 8 items where "status" is "available"
+    And the stdout JSON array "result.languages.0.blocks" should have 9 items where "status" is "available"
     And the directory "{{repo}}/templates/go/blocks/api" should exist
     And the directory "{{repo}}/templates/go/blocks/postgres" should exist
     And the directory "{{repo}}/templates/go/blocks/mysql" should exist
@@ -52,6 +54,7 @@ Feature: Template trees stay consistent with the catalog
     And the directory "{{repo}}/templates/go/blocks/worker" should exist
     And the directory "{{repo}}/templates/go/blocks/sqs" should exist
     And the directory "{{repo}}/templates/go/blocks/http-client" should exist
+    And the directory "{{repo}}/templates/go/blocks/otel" should exist
 
   @template_option_overlays
   Scenario Outline: The server option <value> has an overlay and its rest-router skill
