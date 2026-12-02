@@ -42,8 +42,8 @@ check on the PR, and the v0.1.0 release itself.
 
 ## Tasks
 
-- [ ] T001 `.goreleaser.yaml` (FR-001, FR-002)
-- [ ] T002 `release.yml` workflow (FR-003)
-- [ ] T003 Make targets + CI `goreleaser check` (FR-004)
-- [ ] T004 README (FR-005)
+- [x] T001 `.goreleaser.yaml` (FR-001, FR-002)
+- [x] T002 `release.yml` workflow (FR-003)
+- [x] T003 Make targets + CI `goreleaser check` (FR-004)
+- [x] T004 README (FR-005)
 - [ ] T005 Merge, tag `v0.1.0`, verify the brew install (FR-006)
