@@ -2,11 +2,13 @@ package database
 
 import (
 	"context"
+	"net/http"
 	"sync"
 
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/sqs"
 
+	"[[.Module]]/internal/infra/dependency/lifecycle"
 	"[[.Module]]/internal/infra/properties"
 	"[[.Module]]/pkg/aws"
 )
@@ -17,13 +19,22 @@ var sqsInstance aws.SqsApi
 func GetSqs() aws.SqsApi {
 	if sqsInstance == nil {
 		sqsOnce.Do(func() {
-			awsConfig, err := config.LoadDefaultConfig(context.Background(), config.WithRegion(properties.Properties().Aws.Region))
+			transport := http.DefaultTransport.(*http.Transport).Clone()
+			awsConfig, err := config.LoadDefaultConfig(
+				context.Background(),
+				config.WithRegion(properties.Properties().Aws.Region),
+				config.WithHTTPClient(&http.Client{Transport: transport}),
+			)
 			if err != nil {
 				panic("failed to load aws config: " + err.Error())
 			}
 			endpoint := properties.Properties().Aws.EndpointUrl
 			sqsInstance = sqs.NewFromConfig(awsConfig, func(options *sqs.Options) {
 				options.BaseEndpoint = &endpoint
+			})
+			lifecycle.GetRegistry().Register("sqs", func(context.Context) error {
+				transport.CloseIdleConnections()
+				return nil
 			})
 		})
 	}

@@ -11,6 +11,7 @@ import (
 
 type Client interface {
 	Do(ctx context.Context, req *http.Request) (*http.Response, error)
+	CloseIdleConnections()
 }
 
 type loggerAdapter interface {
@@ -43,6 +44,10 @@ func (c *customHttp) Do(ctx context.Context, req *http.Request) (*http.Response,
 	response.Body = io.NopCloser(bytes.NewBuffer(body))
 	c.logger.Debug(ctx, "http request finished", request, map[string]any{"status": response.StatusCode, "body": string(body)})
 	return response, nil
+}
+
+func (c *customHttp) CloseIdleConnections() {
+	c.client.CloseIdleConnections()
 }
 
 func maskHeaders(headers http.Header) map[string][]string {

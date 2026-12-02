@@ -2,9 +2,11 @@
 package http
 
 import (
+	"context"
 	"sync"
 	"time"
 
+	"[[.Module]]/internal/infra/dependency/lifecycle"
 	httpClient "[[.Module]]/pkg/http"
 	"[[.Module]]/pkg/logger"
 )
@@ -17,7 +19,12 @@ var httpClientInstance httpClient.Client
 func GetHttpClient() httpClient.Client {
 	if httpClientInstance == nil {
 		httpClientOnce.Do(func() {
-			httpClientInstance = httpClient.HttpClient(clientTimeout, logger.LoggerWrapper())
+			client := httpClient.HttpClient(clientTimeout, logger.LoggerWrapper())
+			httpClientInstance = client
+			lifecycle.GetRegistry().Register("http client", func(context.Context) error {
+				client.CloseIdleConnections()
+				return nil
+			})
 		})
 	}
 	return httpClientInstance

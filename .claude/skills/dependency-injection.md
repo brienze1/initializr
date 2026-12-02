@@ -63,6 +63,8 @@ internal/
         │   └── validator_factory.go  ← application.GetValidatorFactory()
         ├── http/
         │   └── client.go            ← httpclient.GetHttpClient()
+        ├── lifecycle/
+        │   └── registry.go          ← lifecycle.GetRegistry() (shutdown registry, see Rule 9)
         └── storage/
             └── cloud_storage.go     ← storage.GetCloudStorage()
 ```
@@ -100,7 +102,11 @@ var redisConn redis.UniversalClient
 func GetRedis() redis.UniversalClient {
     if redisConn == nil {
         redisConnOnce.Do(func() {
-            redisConn = openRedisConn()
+            client := openRedisConn()
+            redisConn = client
+            lifecycle.GetRegistry().Register("redis", func(context.Context) error {
+                return client.Close()
+            })
         })
     }
     return redisConn
@@ -239,41 +245,48 @@ func GetUserPersistence() adapter.UserPersistence {
 
 ### Rule 8: Application Startup (application.go)
 
-The `internal/infra/application.go` file is the entry point called by `cmd/` main files. It retrieves the top-level factory (which triggers the full dependency cascade) and starts the application.
+The `internal/infra/application.go` file is the entry point called by `cmd/` main files. `Start(ctx)` retrieves the
+top-level factory (which triggers the full dependency cascade), registers the intake it opens (the HTTP server) in the
+shutdown registry, serves until `ctx` is cancelled, then runs the registry within the shutdown timeout (Rule 9).
 
 ```go
 // File: internal/infra/application.go
 package application
 
-import (
-    "context"
-    "log"
-
-    "myproject/internal/infra/dependency/integration"
-    "myproject/pkg/logger"
-)
-
-func Start() {
-    logger.Info(context.TODO(), "Starting application")
-
-    handler := integration.GetHandler()
-    err := handler.Start(context.Background())
-    if err != nil {
-        log.Fatalf("Error starting application: %v", err)
+func Start(ctx context.Context) error {
+    app := server.GetApp()                                          // cascade: every client registers its closer
+    lifecycle.GetRegistry().Register("http server", app.ShutdownWithContext) // intake registers last → stops first
+    serveErr := make(chan error, 1)
+    go func() { serveErr <- app.Listen(":" + properties.Properties().Application.Port) }()
+    var err error
+    select {
+    case err = <-serveErr:
+    case <-ctx.Done():
     }
+    return errors.Join(err, shutdown())
+}
+
+func shutdown() error {
+    ctx, cancel := context.WithTimeout(context.Background(), properties.Properties().Application.ShutdownTimeout)
+    defer cancel()
+    return lifecycle.GetRegistry().Shutdown(ctx)
 }
 ```
 
-Multiple `cmd/` files share the same `application.Start()`:
+`cmd/` owns the process signals and passes them in as a context; every `cmd/` file shares the same
+`application.Start(ctx)`:
 
 ```go
 // File: cmd/server/main.go
 package main
 
-import application "myproject/internal/infra"
-
 func main() {
-    application.Start()
+    ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+    err := application.Start(ctx)
+    stop()
+    if err != nil {
+        log.Fatal(err)
+    }
 }
 ```
 
@@ -281,18 +294,46 @@ func main() {
 // File: cmd/local/main.go
 package main
 
-import (
-    "myproject/internal/infra/dependency/database"
-    application "myproject/internal/infra"
-)
-
 func main() {
     // Local overrides for development
     database.SetRedis(localRedisClient)
-    application.Start()
+    ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+    defer stop()
+    _ = application.Start(ctx)
 }
 ```
 
+---
+
+### Rule 9: Shutdown — Every Factory That Opens Something Registers Its Closer
+
+The service stops gracefully: on SIGTERM/SIGINT it stops intake, waits for in-flight work within
+`SHUTDOWN_TIMEOUT`, then closes everything it opened. This runs through ONE shutdown registry (`pkg/lifecycle`, see
+`pkg-lifecycle.md`) whose single instance is built by `lifecycle.GetRegistry()` in
+`internal/infra/dependency/lifecycle/registry.go`. Nothing else constructs a registry.
+
+1. **Register where you open.** A factory that opens a connection, pool, client, consumer, job runner or telemetry
+   provider registers how to close it **inside its `sync.Once`, right after building it**, in the same getter:
+
+   ```go
+   lifecycle.GetRegistry().Register("orders database", func(context.Context) error {
+       return sqlDb.Close()
+   })
+   ```
+
+2. **Setters never register.** An instance injected through `Set{Name}()` (BDD fakes, local overrides) is owned by
+   whoever injected it — the app never closes it.
+3. **Reverse order.** Shutdown runs the closers last-registered-first. Clients are registered during the cascade,
+   intake (the HTTP server, message consumers, background jobs) registers after the clients it uses — so intake stops
+   and drains first, then clients close. Every closer receives the shutdown context; closers that wait (draining a
+   server, a consumer or a job, flushing telemetry) must honour it.
+4. **Failures don't stop the others.** Every closer runs; the errors are returned joined and labelled with the
+   closer's name.
+5. **Replacing a factory keeps the contract.** A team swapping the body of a getter for its own construction (a
+   different driver setup, its own client library) keeps the `Register` line for whatever it builds. Nothing outside
+   the getter changes.
+6. **Neutral names.** Name closers after what they close: `"<instance> database"`, `"redis"`, `"sqs"`,
+   `"http client"`, `"http server"`.
 ---
 
 ## Code Examples
@@ -304,9 +345,11 @@ func main() {
 package database
 
 import (
+    "context"
     "fmt"
     "sync"
 
+    "myproject/internal/infra/dependency/lifecycle"
     "myproject/internal/infra/properties"
     "gorm.io/driver/mysql"
     "gorm.io/gorm"
@@ -325,6 +368,13 @@ func GetMainDb() *gorm.DB {
             if err != nil {
                 panic("failed to connect to main database: " + err.Error())
             }
+            sqlDb, err := db.DB()
+            if err != nil {
+                panic("failed to configure the main database pool: " + err.Error())
+            }
+            lifecycle.GetRegistry().Register("main database", func(context.Context) error {
+                return sqlDb.Close()
+            })
             mainDbConn = db
         })
     }
@@ -350,6 +400,7 @@ import (
     "sync"
     "time"
 
+    "myproject/internal/infra/dependency/lifecycle"
     "myproject/internal/infra/properties"
     "github.com/redis/go-redis/v9"
 )
@@ -360,7 +411,11 @@ var redisConn redis.UniversalClient
 func GetRedis() redis.UniversalClient {
     if redisConn == nil {
         redisConnOnce.Do(func() {
-            redisConn = openRedisConn()
+            client := openRedisConn()
+            redisConn = client
+            lifecycle.GetRegistry().Register("redis", func(context.Context) error {
+                return client.Close()
+            })
         })
     }
     return redisConn
@@ -400,9 +455,11 @@ func openRedisConn() redis.UniversalClient {
 package httpclient
 
 import (
+    "context"
     "sync"
     "time"
 
+    "myproject/internal/infra/dependency/lifecycle"
     httpPkg "myproject/pkg/http"
     "myproject/pkg/logger"
 )
@@ -413,7 +470,12 @@ var httpClientInstance httpPkg.Client
 func GetHttpClient() httpPkg.Client {
     if httpClientInstance == nil {
         httpClientOnce.Do(func() {
-            httpClientInstance = httpPkg.HttpClient(20*time.Second, logger.LoggerWrapper())
+            client := httpPkg.HttpClient(20*time.Second, logger.LoggerWrapper())
+            httpClientInstance = client
+            lifecycle.GetRegistry().Register("http client", func(context.Context) error {
+                client.CloseIdleConnections()
+                return nil
+            })
         })
     }
     return httpClientInstance
@@ -531,20 +593,39 @@ package application
 
 import (
     "context"
-    "log"
+    "errors"
 
-    "myproject/internal/infra/dependency/integration"
+    "myproject/internal/infra/dependency/lifecycle"
+    "myproject/internal/infra/dependency/server"
+    "myproject/internal/infra/properties"
     "myproject/pkg/logger"
 )
 
-func Start() {
-    logger.Info(context.TODO(), "Starting application")
-
-    handler := integration.GetHandler()  // This triggers the full cascade
-    err := handler.Start(context.Background())
-    if err != nil {
-        log.Fatalf("Error starting application: %v", err)
+func Start(ctx context.Context) error {
+    port := properties.Properties().Application.Port
+    app := server.GetApp()  // This triggers the full cascade
+    lifecycle.GetRegistry().Register("http server", app.ShutdownWithContext)
+    serveErr := make(chan error, 1)
+    logger.Info(ctx, "Starting application", map[string]any{"port": port})
+    go func() {
+        serveErr <- app.Listen(":" + port)
+    }()
+    var err error
+    select {
+    case err = <-serveErr:
+    case <-ctx.Done():
     }
+    return errors.Join(err, shutdown())
+}
+
+func shutdown() error {
+    timeout := properties.Properties().Application.ShutdownTimeout
+    ctx, cancel := context.WithTimeout(context.Background(), timeout)
+    defer cancel()
+    logger.Info(ctx, "Shutting down application", map[string]any{"timeout": timeout.String()})
+    err := lifecycle.GetRegistry().Shutdown(ctx)
+    logger.Info(ctx, "Application stopped")
+    return err
 }
 ```
 
@@ -556,12 +637,54 @@ func Start() {
 // File: cmd/server/main.go
 package main
 
-import application "myproject/internal/infra"
+import (
+    "context"
+    "log"
+    "os"
+    "os/signal"
+    "syscall"
+
+    application "myproject/internal/infra"
+)
 
 func main() {
-    application.Start()
+    ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+    err := application.Start(ctx)
+    stop()
+    if err != nil {
+        log.Fatal(err)
+    }
 }
 ```
+
+---
+
+### Example 9 — The shutdown registry factory
+
+```go
+// File: internal/infra/dependency/lifecycle/registry.go
+package lifecycle
+
+import (
+    "sync"
+
+    registry "myproject/pkg/lifecycle"
+)
+
+var registryOnce sync.Once
+var registryInstance registry.Registry
+
+func GetRegistry() registry.Registry {
+    if registryInstance == nil {
+        registryOnce.Do(func() {
+            registryInstance = registry.NewRegistry()
+        })
+    }
+    return registryInstance
+}
+```
+
+No setter: the registry is not an external dependency, and this is the only place one is constructed.
 
 ---
 
@@ -768,6 +891,28 @@ func GetMainDb() *gorm.DB {
 
 ---
 
+### Anti-Pattern 9 — Closing clients outside their factory (FORBIDDEN)
+
+```go
+// BAD — application.go (or main.go) knows every client and closes them by hand
+func shutdown() {
+    sqlDb, _ := database.GetMainDb().DB()
+    _ = sqlDb.Close()                // WRONG — a replaced getter silently stops being closed
+    _ = database.GetRedis().Close()  // WRONG — opens Redis at shutdown if it was never used
+}
+
+// BAD — registering from a setter (the injected fake belongs to the test)
+func SetRedis(client redis.UniversalClient) {
+    redisConnOnce.Do(func() {})
+    redisConn = client
+    lifecycle.GetRegistry().Register("redis", func(context.Context) error { return client.Close() })  // WRONG
+}
+
+// GOOD — the getter that opens the client registers its closer (Rule 9)
+```
+
+---
+
 ## Quick Reference Checklist
 
 When creating or reviewing a factory, verify every item:
@@ -784,6 +929,9 @@ When creating or reviewing a factory, verify every item:
 - [ ] Returns an adapter interface (or common lib interface if available)
 - [ ] Infra adapters only created when the library has no suitable interface
 - [ ] `application.go` calls the top-level factory to trigger the cascade
+- [ ] A factory that opens something registers its closer with `lifecycle.GetRegistry().Register(...)` inside its `sync.Once` (Rule 9)
+- [ ] Setters never register closers; nothing outside the getters closes clients
+- [ ] Intake (server, consumers, jobs) registers after the clients it uses, so it stops first
 - [ ] No centralized injector/facade file — each dependency owns its own factory
 - [ ] No test-only code in `internal/` — mock state reset belongs in `before()` hook
 - [ ] Follows the comments skill — no inline comments, no unnecessary Go doc comments (see comments.md)

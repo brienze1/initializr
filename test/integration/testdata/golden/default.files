@@ -25,6 +25,7 @@
 ./.claude/skills/pkg-errs.md
 ./.claude/skills/pkg-generic.md
 ./.claude/skills/pkg-http.md
+./.claude/skills/pkg-lifecycle.md
 ./.claude/skills/pkg-logger.md
 ./.claude/skills/pkg-timeutils.md
 ./.claude/skills/properties.md
@@ -101,6 +102,7 @@
 ./internal/infra/dependency/http/client.go
 ./internal/infra/dependency/integration/item_persistence.go
 ./internal/infra/dependency/integration/jwk_webservice.go
+./internal/infra/dependency/lifecycle/registry.go
 ./internal/infra/dependency/server/router.go
 ./internal/infra/properties/properties.go
 ./internal/infra/server/context/fiber.go
@@ -147,6 +149,7 @@
 ./pkg/errs/error.go
 ./pkg/errs/factories.go
 ./pkg/http/client.go
+./pkg/lifecycle/lifecycle.go
 ./pkg/logger/context.go
 ./pkg/logger/logger.go
 ./pkg/logger/wrapper.go
@@ -171,3 +174,4 @@
 ./test/integration/steps/when_http_steps_test.go
 ./test/unit/domain/item_test.go
 ./test/unit/pkg/errs_test.go
+./test/unit/pkg/lifecycle_test.go

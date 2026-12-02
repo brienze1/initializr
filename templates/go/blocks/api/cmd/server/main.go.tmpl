@@ -1,13 +1,20 @@
 package main
 
 import (
+	"context"
 	"log"
+	"os"
+	"os/signal"
+	"syscall"
 
 	application "[[.Module]]/internal/infra"
 )
 
 func main() {
-	if err := application.Start(); err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	err := application.Start(ctx)
+	stop()
+	if err != nil {
 		log.Fatal(err)
 	}
 }
