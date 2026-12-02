@@ -9,8 +9,14 @@ type GenerationResult struct {
 	Created      []string
 	Overwritten  []string
 	DryRun       bool
+	Publication  PublicationResult
 }
 
 func (g GenerationResult) FileCount() int {
 	return len(g.Created) + len(g.Overwritten)
+}
+
+func (g GenerationResult) WithPublication(publication PublicationResult) GenerationResult {
+	g.Publication = publication
+	return g
 }

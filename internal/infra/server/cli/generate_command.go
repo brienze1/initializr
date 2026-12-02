@@ -19,9 +19,12 @@ type generateFlags struct {
 	entrypoint string
 	server     string
 	auth       string
+	github     string
+	visibility string
 	with       []string
 	dryRun     bool
 	force      bool
+	git        bool
 }
 
 func newGenerateCommand(root *rootCommand) *cobra.Command {
@@ -31,7 +34,8 @@ func newGenerateCommand(root *rootCommand) *cobra.Command {
 		Short: "Generate a new repository",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			request := dto.NewGenerateRequest(languageArg(args), flags.name, flags.module, flags.dir, flags.entrypoint, flags.with, flags.options(cmd), flags.dryRun, flags.force)
+			request := dto.NewGenerateRequest(languageArg(args), flags.name, flags.module, flags.dir, flags.entrypoint, flags.with, flags.options(cmd), flags.dryRun, flags.force).
+				WithPublication(flags.git, flags.github, flags.visibility)
 			response, err := entrypoint.GetGenerateController().Handle(cmd.Context(), request)
 			if err != nil {
 				return err
@@ -49,6 +53,9 @@ func newGenerateCommand(root *rootCommand) *cobra.Command {
 	command.Flags().StringVar(&flags.server, optionServer, "", "HTTP server of the api entrypoint: fiber or gin (default fiber)")
 	command.Flags().BoolVar(&flags.dryRun, "dry-run", false, "list the files without writing anything")
 	command.Flags().BoolVar(&flags.force, "force", false, "generate into a non-empty directory")
+	command.Flags().BoolVar(&flags.git, "git", false, "initialize a git repository on main with one commit of the generated files")
+	command.Flags().StringVar(&flags.github, "github", "", "create the GitHub repository owner/name and push main (implies --git; token from GH_TOKEN or GITHUB_TOKEN)")
+	command.Flags().StringVar(&flags.visibility, "visibility", "", "visibility of the --github repository: private or public (default private)")
 	return command
 }
 

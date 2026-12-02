@@ -1,6 +1,9 @@
 package entity
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 type TargetState struct {
 	Path        string
@@ -19,4 +22,10 @@ func (t TargetState) IsEmpty() bool {
 
 func (t TargetState) Contains(path string) bool {
 	return slices.Contains(t.Entries, path)
+}
+
+func (t TargetState) IsRepository() bool {
+	return slices.ContainsFunc(t.Entries, func(entry string) bool {
+		return entry == ".git" || strings.HasPrefix(entry, ".git/")
+	})
 }

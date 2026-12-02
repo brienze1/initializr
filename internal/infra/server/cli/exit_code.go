@@ -15,6 +15,8 @@ func exitCodeFor(class enums.ErrorClass) int {
 		return 3
 	case errorclass.Filesystem:
 		return 4
+	case errorclass.Remote:
+		return 5
 	default:
 		return 1
 	}

@@ -14,8 +14,11 @@ type GenerateRequest struct {
 	Dir        string            `json:"dir"`
 	Entrypoint string            `json:"entrypoint"`
 	With       []string          `json:"with"`
+	GitHub     string            `json:"github"`
+	Visibility string            `json:"visibility"`
 	DryRun     bool              `json:"dryRun"`
 	Force      bool              `json:"force"`
+	Git        bool              `json:"git"`
 }
 
 func NewGenerateRequest(language, name, module, dir, entrypoint string, with []string, options map[string]string, dryRun, force bool) GenerateRequest {
@@ -32,6 +35,13 @@ func NewGenerateRequest(language, name, module, dir, entrypoint string, with []s
 	}
 }
 
+func (g GenerateRequest) WithPublication(git bool, github, visibility string) GenerateRequest {
+	g.Git = git
+	g.GitHub = github
+	g.Visibility = visibility
+	return g
+}
+
 func (g GenerateRequest) ToEntity() entity.GenerationRequest {
 	return entity.GenerationRequest{
 		Name:         entity.ProjectName{Value: g.Name},
@@ -43,5 +53,13 @@ func (g GenerateRequest) ToEntity() entity.GenerationRequest {
 		Options:      maps.Clone(g.Options),
 		DryRun:       g.DryRun,
 		Force:        g.Force,
+	}
+}
+
+func (g GenerateRequest) ToPublicationEntity() entity.PublicationRequest {
+	return entity.PublicationRequest{
+		Repository: entity.RepositoryName{Value: g.GitHub},
+		Visibility: g.Visibility,
+		Git:        g.Git,
 	}
 }

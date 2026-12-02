@@ -12,6 +12,8 @@ import (
 	"github.com/brienze1/initializr/pkg/errs"
 )
 
+const shortCommitLength = 7
+
 const (
 	outputText = "text"
 	outputJSON = "json"
@@ -103,11 +105,32 @@ func generateText(response *dto.GenerateResponse) func(io.Writer) {
 			if len(response.Overwritten) > 0 {
 				fmt.Fprintf(writer, "Would overwrite %d files\n", len(response.Overwritten))
 			}
+			publicationText(writer, response)
 			return
 		}
 		fmt.Fprintf(writer, "Created %d files in %s\n", response.FileCount, response.TargetDir)
+		publicationText(writer, response)
 		fmt.Fprintf(writer, "\nNext steps:\n  cd %s\n  make setup\n  make bdd\n", response.TargetDir)
 	}
+}
+
+func publicationText(writer io.Writer, response *dto.GenerateResponse) {
+	if response.Git != nil && response.DryRun {
+		fmt.Fprintf(writer, "Would commit on %s\n", response.Git.Branch)
+	}
+	if response.Git != nil && !response.DryRun {
+		fmt.Fprintf(writer, "Committed %s on %s\n", shortCommit(response.Git.Commit), response.Git.Branch)
+	}
+	if response.GitHub != nil && response.DryRun {
+		fmt.Fprintf(writer, "Would create %s repository %s\n", response.GitHub.Visibility, response.GitHub.Repository)
+	}
+	if response.GitHub != nil && response.GitHub.Pushed {
+		fmt.Fprintf(writer, "Pushed to %s\n", response.GitHub.URL)
+	}
+}
+
+func shortCommit(commit string) string {
+	return commit[:min(len(commit), shortCommitLength)]
 }
 
 func versionText(response dto.VersionResponse) func(io.Writer) {

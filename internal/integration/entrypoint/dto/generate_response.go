@@ -10,6 +10,8 @@ type GenerateResponse struct {
 	Options      map[string]string `json:"options"`
 	Created      []string          `json:"created"`
 	Overwritten  []string          `json:"overwritten"`
+	Git          *GitResult        `json:"git,omitempty"`
+	GitHub       *GitHubResult     `json:"github,omitempty"`
 	DryRun       bool              `json:"dryRun"`
 	FileCount    int               `json:"-"`
 }
@@ -24,6 +26,8 @@ func NewGenerateResponse(result entity.GenerationResult) GenerateResponse {
 		Created:      nonNil(result.Created),
 		Overwritten:  nonNil(result.Overwritten),
 		DryRun:       result.DryRun,
+		Git:          NewGitResult(result.Publication),
+		GitHub:       NewGitHubResult(result.Publication),
 		FileCount:    result.FileCount(),
 	}
 }
