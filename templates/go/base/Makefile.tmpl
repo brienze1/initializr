@@ -9,7 +9,7 @@ ifeq ($(GOBIN_DIR),)
 GOBIN_DIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: setup run[[if has "otel"]] build[[end]] validate sort-imports fix-struct-alignment vet check-dead-code dependency-check tests validate-coverage bdd unit[[if has "postgres" "mysql" "redis" "sqs" "rabbitmq"]] compose-up compose-down[[end]][[range .OwnedDatabases]] migrate-up[[if not .Primary]]-[[.Name]][[end]] migrate-down[[if not .Primary]]-[[.Name]][[end]][[end]]
+.PHONY: setup run[[if has "otel"]] build[[end]] validate sort-imports fix-struct-alignment vet check-imports check-dead-code dependency-check tests validate-coverage bdd unit[[if has "postgres" "mysql" "redis" "sqs" "rabbitmq"]] compose-up compose-down[[end]][[range .OwnedDatabases]] migrate-up[[if not .Primary]]-[[.Name]][[end]] migrate-down[[if not .Primary]]-[[.Name]][[end]][[end]]
 
 setup:
 	go install golang.org/x/tools/cmd/goimports@v0.52.0
@@ -30,6 +30,7 @@ validate:
 	$(MAKE) sort-imports
 	$(MAKE) fix-struct-alignment
 	$(MAKE) vet
+	$(MAKE) check-imports
 	$(MAKE) check-dead-code
 	$(MAKE) dependency-check
 	$(MAKE) tests
@@ -48,6 +49,10 @@ fix-struct-alignment:
 
 vet:
 	go vet ./...
+
+check-imports:
+	@packages=$$(go list -f '{{.ImportPath}}{{range .Imports}} {{.}}{{end}}' ./internal/... ./pkg/...) || exit 1; \
+	echo "$$packages" | awk -v module=$(shell go list -m) -f scripts/check-imports.awk import-allowlist.txt -
 
 check-dead-code:
 	@output=$$($(GOBIN_DIR)/deadcode -test ./... 2>&1); \
