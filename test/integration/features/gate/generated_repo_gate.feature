@@ -54,3 +54,7 @@ Feature: Generated repositories are green on arrival
       | --with postgres:orders,mysql:catalog,redis --db-schema orders=owned |
       | --server gin --with mysql,redis,sqs |
       | --auth none --server gin --with postgres,redis,sqs,http-client |
+      | --entrypoint api,worker           |
+      | --with sqs,rabbitmq               |
+      | --server gin --entrypoint api,worker --with postgres,rabbitmq,redis |
+      | --auth none --entrypoint api,worker --with mysql,sqs,rabbitmq |

@@ -13,8 +13,8 @@ Feature: List the catalog of languages and blocks
     And the stdout JSON field "command" should be "catalog"
     And the stdout JSON array "result.languages" should have 1 items
     And the stdout JSON field "result.languages.0.id" should be "go"
-    And the stdout JSON array "result.languages.0.blocks" should have 11 items
-    And the stdout JSON array "result.languages.0.blocks" should have 6 items where "status" is "available"
+    And the stdout JSON array "result.languages.0.blocks" should have 13 items
+    And the stdout JSON array "result.languages.0.blocks" should have 8 items where "status" is "available"
     And the stdout JSON array "result.languages.0.blocks" should have 5 items where "status" is "planned"
     And the stderr should be empty
 
@@ -33,6 +33,8 @@ Feature: List the catalog of languages and blocks
       | redis          | integration | available |
       | sqs            | integration | available |
       | http-client    | integration | available |
+      | rabbitmq       | integration | available |
+      | worker         | entrypoint  | available |
       | kafka-consumer | entrypoint  | planned   |
       | sqs-consumer   | entrypoint  | planned   |
       | grpc           | entrypoint  | planned   |
@@ -95,3 +97,15 @@ Feature: List the catalog of languages and blocks
     And the stdout should contain "planned"
     And the stdout should match "ID\s+KIND\s+STATUS\s+DESCRIPTION"
     And the stdout should not match "\x1b\["
+
+  @catalog_requires
+  Scenario: The worker entrypoint requires the api and other blocks require nothing
+    When I run initializr with args "catalog -o json"
+    Then the exit code should be 0
+    And the stdout JSON field "result.languages.0.blocks.6.id" should be "rabbitmq"
+    And the stdout JSON field "result.languages.0.blocks.7.id" should be "worker"
+    And the stdout JSON array "result.languages.0.blocks.7.requires" should have 1 items
+    And the stdout JSON array "result.languages.0.blocks.7.requires" should contain "api"
+    And the stdout JSON array "result.languages.0.blocks.7.options" should have 0 items
+    And the stdout JSON field "result.languages.0.blocks.0.requires" should not exist
+    And the stdout JSON field "result.languages.0.blocks.6.requires" should not exist
