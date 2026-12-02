@@ -6,6 +6,7 @@ import (
 	appAdapter "github.com/brienze1/initializr/internal/application/adapter"
 	"github.com/brienze1/initializr/internal/integration/adapter"
 	"github.com/brienze1/initializr/internal/integration/entrypoint/dto"
+	"github.com/brienze1/initializr/internal/integration/entrypoint/validator"
 	"github.com/brienze1/initializr/pkg/logger"
 )
 
@@ -29,6 +30,10 @@ func (u *upgrade) Handle(ctx context.Context, request dto.UpgradeRequest) (respo
 			response, err = nil, u.errorHandler.Handle(ctx, err, request)
 		}
 	}(ctx, request)
+
+	if err = validator.CustomValidator().Struct("INIT-02400", &request); err != nil {
+		return nil, err
+	}
 
 	result, err := u.upgradeProject.Upgrade(ctx, request.ToEntity())
 	if err != nil {

@@ -7,10 +7,14 @@ type SkippedFile struct {
 	Reason string `json:"reason"`
 }
 
+func NewSkippedFile(skipped entity.SkippedFile) SkippedFile {
+	return SkippedFile{Path: skipped.Path, Reason: skipped.Reason}
+}
+
 func NewSkippedFiles(skipped []entity.SkippedFile) []SkippedFile {
 	files := make([]SkippedFile, 0, len(skipped))
 	for _, file := range skipped {
-		files = append(files, SkippedFile{Path: file.Path, Reason: file.Reason})
+		files = append(files, NewSkippedFile(file))
 	}
 	return files
 }
