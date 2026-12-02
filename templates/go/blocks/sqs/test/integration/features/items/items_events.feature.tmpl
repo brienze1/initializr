@@ -4,10 +4,14 @@
 @all @items_events
 Feature: Item changes publish events
 
+[[ if or (eq (option "auth") "jwt") (has "http-client") -]]
   Background:
+[[ end -]]
+[[ if eq (option "auth") "jwt" -]]
     Given the header contains a token with the scopes "items:read items:write"
+[[ end -]]
 [[ if has "http-client" -]]
-    And the "POST" request to "/v1/validate-item" returns status 200 with the following response
+    [[if eq (option "auth") "jwt"]]And[[else]]Given[[end]] the "POST" request to "/v1/validate-item" returns status 200 with the following response
       """
       {"valid": true}
       """

@@ -5,14 +5,16 @@
 Feature: Item reads go through the cache
 
   Background:
+[[ if eq (option "auth") "jwt" -]]
     Given the header contains a token with the scopes "items:read items:write"
+[[ end -]]
 [[ if has "http-client" -]]
-    And the "POST" request to "/v1/validate-item" returns status 200 with the following response
+    [[if eq (option "auth") "jwt"]]And[[else]]Given[[end]] the "POST" request to "/v1/validate-item" returns status 200 with the following response
       """
       {"valid": true}
       """
 [[ end -]]
-    And I call "POST" "/v1/items" with the following payload
+    [[if or (eq (option "auth") "jwt") (has "http-client")]]And[[else]]Given[[end]] I call "POST" "/v1/items" with the following payload
       """
       {"name": "Cached"}
       """

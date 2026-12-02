@@ -32,6 +32,12 @@ Feature: Route groups and the authentication of the authenticated group
     And the file "out/test/integration/features/items/items_crud.feature" should not contain "token"
     And no file under "out/internal" should match "jwk|jwt|Jwk|Jwt"
 
+  @auth_none_features
+  Scenario: With --auth none no generated scenario asks for a token, whatever the integrations
+    When I run initializr with args "new go --name orders --module github.com/acme/orders --auth none --with postgres,redis,sqs,http-client --dir out -o json"
+    Then the exit code should be 0
+    And no file under "out/test/integration/features" should match "contains a token"
+
   @auth_none_keeps_http_client
   Scenario: --auth none still ships the HTTP client when the http-client block needs it
     When I run initializr with args "new go --name orders --module github.com/acme/orders --auth none --with http-client --dir out -o json"

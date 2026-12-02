@@ -4,9 +4,11 @@
 @all @items_enrichment
 Feature: Items are validated by the outbound API before they are stored
 
+[[ if eq (option "auth") "jwt" -]]
   Background:
     Given the header contains a token with the scopes "items:read items:write"
 
+[[ end -]]
   @enrichment_ok
   Scenario: The outbound API receives the item and approves it
     Given the "POST" request to "/v1/validate-item" returns status 200 with the following response
