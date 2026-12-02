@@ -14,8 +14,8 @@ type generateFlags struct {
 	module     string
 	dir        string
 	entrypoint string
-	with       []string
 	server     string
+	with       []string
 	dryRun     bool
 	force      bool
 }

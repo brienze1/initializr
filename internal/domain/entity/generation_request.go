@@ -17,13 +17,13 @@ const (
 )
 
 type GenerationRequest struct {
+	Options      map[string]string
 	Name         ProjectName
 	Module       ModulePath
 	Language     string
 	TargetDir    string
 	Entrypoint   string
 	Integrations []string
-	Options      map[string]string
 	DryRun       bool
 	Force        bool
 }

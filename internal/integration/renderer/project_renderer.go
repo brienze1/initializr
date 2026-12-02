@@ -3,6 +3,7 @@ package renderer
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"path"
@@ -93,13 +94,29 @@ func (p *projectRenderer) lockDependencies(language string, data renderContext, 
 		}
 		atoms = append(atoms, lockfile{goMod: goMod, goSum: goSum})
 	}
-	goMod, goSum, err := mergeLockfiles(output.files["go.mod"], atoms)
+	correction, err := p.lockCorrection(language, data)
+	if err != nil {
+		return err
+	}
+	goMod, goSum, err := mergeLockfiles(output.files["go.mod"], atoms, correction)
 	if err != nil {
 		return err
 	}
 	output.files["go.mod"] = goMod
 	output.files["go.sum"] = goSum
 	return nil
+}
+
+func (p *projectRenderer) lockCorrection(language string, data renderContext) (lockCorrection, error) {
+	content, err := fs.ReadFile(p.templates, "templates/"+language+"/modules/corrections.json")
+	if err != nil {
+		return lockCorrection{}, nil
+	}
+	corrections := map[string]lockCorrection{}
+	if err := json.Unmarshal(content, &corrections); err != nil {
+		return lockCorrection{}, errs.InternalServerError(err, "INIT-15500", "failed to parse lockfile corrections")
+	}
+	return corrections[data.lockKey()], nil
 }
 
 func renderTemplate(name string, content []byte, data renderContext) ([]byte, error) {

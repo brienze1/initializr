@@ -31,8 +31,22 @@ type option struct {
 }
 
 type atom struct {
-	key  string
-	args []string
+	key          string
+	args         []string
+	integrations []string
+}
+
+type correction struct {
+	DropRequire []string           `json:"dropRequire,omitempty"`
+	SetRequire  []correctedRequire `json:"setRequire,omitempty"`
+	DropSum     []string           `json:"dropSum,omitempty"`
+	AddSum      []string           `json:"addSum,omitempty"`
+}
+
+type correctedRequire struct {
+	Path     string `json:"path"`
+	Version  string `json:"version"`
+	Indirect bool   `json:"indirect"`
 }
 
 const maxRounds = 5
@@ -81,7 +95,96 @@ func main() {
 		copyFile(filepath.Join(work, atom.key, "go.sum"), filepath.Join(target, "go.sum"))
 		fmt.Println("locked", atom.key)
 	}
+	run(repo, "go", "build", "-o", binary, "./cmd/initializr")
+	corrections := map[string]correction{}
+	for _, combination := range combinations(atoms) {
+		directory := filepath.Join(work, "combination", combination.key)
+		args := append([]string{"new", "go", "--name", "lockfile", "--module", "example.com/lockfile", "--dir", directory, "-o", "json"}, combination.args...)
+		run(repo, binary, args...)
+		merged := readLockfile(directory)
+		run(directory, "go", "mod", "tidy")
+		if fix, needed := diffLockfiles(merged, readLockfile(directory)); needed {
+			corrections[combination.key] = fix
+			fmt.Println("corrected", combination.key)
+		}
+	}
+	content, err := json.MarshalIndent(corrections, "", "  ")
+	check(err)
+	check(os.WriteFile(filepath.Join(modules, "corrections.json"), append(content, '\n'), 0o644))
+	fmt.Printf("verified %d combinations, %d need corrections\n", len(combinations(atoms)), len(corrections))
 	fmt.Println("previous lockfiles (if any) were moved to", filepath.Join(work, "previous-modules"))
+}
+
+type lockfile struct {
+	requires map[string]correctedRequire
+	sums     []string
+}
+
+func readLockfile(directory string) lockfile {
+	parsed := parse(filepath.Join(directory, "go.mod"))
+	requires := map[string]correctedRequire{}
+	for _, require := range parsed.Require {
+		requires[require.Mod.Path] = correctedRequire{Path: require.Mod.Path, Version: require.Mod.Version, Indirect: require.Indirect}
+	}
+	content, err := os.ReadFile(filepath.Join(directory, "go.sum"))
+	check(err)
+	return lockfile{requires: requires, sums: strings.Split(strings.TrimSpace(string(content)), "\n")}
+}
+
+func diffLockfiles(merged, tidy lockfile) (correction, bool) {
+	fix := correction{}
+	for path := range merged.requires {
+		if _, kept := tidy.requires[path]; !kept {
+			fix.DropRequire = append(fix.DropRequire, path)
+		}
+	}
+	for path, require := range tidy.requires {
+		if merged.requires[path] != require {
+			fix.SetRequire = append(fix.SetRequire, require)
+		}
+	}
+	for _, line := range merged.sums {
+		if !slices.Contains(tidy.sums, line) {
+			fix.DropSum = append(fix.DropSum, line)
+		}
+	}
+	for _, line := range tidy.sums {
+		if !slices.Contains(merged.sums, line) {
+			fix.AddSum = append(fix.AddSum, line)
+		}
+	}
+	slices.Sort(fix.DropRequire)
+	slices.SortFunc(fix.SetRequire, func(a, b correctedRequire) int { return strings.Compare(a.Path, b.Path) })
+	slices.Sort(fix.DropSum)
+	slices.Sort(fix.AddSum)
+	return fix, len(fix.DropRequire)+len(fix.SetRequire)+len(fix.DropSum)+len(fix.AddSum) > 0
+}
+
+func combinations(atoms []atom) []atom {
+	combined := []atom{}
+	for _, base := range atoms {
+		if len(base.integrations) > 0 {
+			continue
+		}
+		subsets := [][]string{{}}
+		for _, candidate := range atoms {
+			if len(candidate.integrations) != 1 || !strings.HasPrefix(candidate.key, base.key+"+") {
+				continue
+			}
+			for _, subset := range slices.Clone(subsets) {
+				subsets = append(subsets, append(slices.Clone(subset), candidate.integrations[0]))
+			}
+		}
+		for _, subset := range subsets[1:] {
+			slices.Sort(subset)
+			combined = append(combined, atom{
+				key:          base.key + "+" + strings.Join(subset, "+"),
+				args:         append(slices.Clone(base.args), "--with", strings.Join(subset, ",")),
+				integrations: subset,
+			})
+		}
+	}
+	return combined
 }
 
 func catalogAtoms(path string) []atom {
@@ -104,7 +207,7 @@ func catalogAtoms(path string) []atom {
 		for _, base := range optionAssignments(entrypoint) {
 			atoms = append(atoms, base)
 			for _, integration := range integrations {
-				atoms = append(atoms, atom{key: base.key + "+" + integration, args: append(slices.Clone(base.args), "--with", integration)})
+				atoms = append(atoms, atom{key: base.key + "+" + integration, args: append(slices.Clone(base.args), "--with", integration), integrations: []string{integration}})
 			}
 		}
 	}

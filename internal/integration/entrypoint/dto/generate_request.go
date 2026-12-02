@@ -7,13 +7,13 @@ import (
 )
 
 type GenerateRequest struct {
+	Options    map[string]string `json:"options"`
 	Language   string            `json:"language" validate:"required"`
 	Name       string            `json:"name" validate:"required"`
 	Module     string            `json:"module" validate:"required"`
 	Dir        string            `json:"dir"`
 	Entrypoint string            `json:"entrypoint"`
 	With       []string          `json:"with"`
-	Options    map[string]string `json:"options"`
 	DryRun     bool              `json:"dryRun"`
 	Force      bool              `json:"force"`
 }

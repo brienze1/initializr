@@ -9,6 +9,7 @@ import (
 )
 
 type renderContext struct {
+	Options      map[string]string
 	Name         string
 	Module       string
 	Prefix       string
@@ -17,7 +18,6 @@ type renderContext struct {
 	RepoFlag     string
 	Entrypoint   string
 	Integrations []string
-	Options      map[string]string
 }
 
 func newRenderContext(request entity.GenerationRequest) renderContext {
@@ -59,6 +59,10 @@ func (r renderContext) optionNames() []string {
 	}
 	slices.Sort(names)
 	return names
+}
+
+func (r renderContext) lockKey() string {
+	return strings.Join(append([]string{r.lockAtoms()[0]}, r.Integrations...), "+")
 }
 
 func (r renderContext) lockAtoms() []string {
