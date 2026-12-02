@@ -1,0 +1,70 @@
+version: 2
+
+project_name: initializr
+
+force_token: github
+
+release:
+  github:
+    owner: brienze1
+    name: initializr
+
+before:
+  hooks:
+    - go mod download
+
+builds:
+  - id: initializr
+    main: ./cmd/initializr
+    binary: initializr
+    env:
+      - CGO_ENABLED=0
+    goos: [darwin, linux]
+    goarch: [amd64, arm64]
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X github.com/brienze1/initializr/internal/infra/properties.version={{ .Version }}
+      - -X github.com/brienze1/initializr/internal/infra/properties.commit={{ .ShortCommit }}
+      - -X github.com/brienze1/initializr/internal/infra/properties.date={{ .Date }}
+
+archives:
+  - id: initializr
+    formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  use: github
+  sort: asc
+  filters:
+    exclude:
+      - "^docs"
+      - "^test"
+      - "^chore"
+
+homebrew_casks:
+  - name: initializr
+    binaries: [initializr]
+    homepage: https://github.com/brienze1/initializr
+    description: Agentic project initializer — generates ready-to-code repositories
+    commit_author:
+      name: github-actions[bot]
+      email: 41898282+github-actions[bot]@users.noreply.github.com
+    commit_msg_template: "initializr {{ .Tag }}"
+    skip_upload: auto
+    repository:
+      owner: brienze1
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/initializr"]
+          end

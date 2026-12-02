@@ -42,10 +42,16 @@ they fall back to a sequential number (`001-project-generator`).
 ## Install
 
 ```bash
-go install github.com/brienze1/initializr/cmd/initializr@latest
+brew install brienze1/tap/initializr
+initializr version
 ```
 
-(Homebrew distribution comes in a later release.)
+Upgrade with `brew upgrade initializr`. Prebuilt binaries for macOS and Linux (amd64, arm64) are also attached to
+every [GitHub release](https://github.com/brienze1/initializr/releases). From source:
+
+```bash
+go install github.com/brienze1/initializr/cmd/initializr@latest
+```
 
 ## Usage
 
@@ -72,4 +78,13 @@ make setup       # tools
 make bdd-fast    # all scenarios except the generated-repo gates
 make validate    # full gate, includes generating 6 repos and validating each
 make gate-full   # the other 10 block combinations
+make release-snapshot   # local GoReleaser dry run into dist/ (needs goreleaser)
 ```
+
+### Releasing
+
+Push a `vX.Y.Z` tag on `main`. The `release` workflow runs GoReleaser: it builds darwin/linux × amd64/arm64,
+publishes the GitHub release with checksums, and writes `Casks/initializr.rb` to
+[`brienze1/homebrew-tap`](https://github.com/brienze1/homebrew-tap) using the `HOMEBREW_TAP_TOKEN` secret (a
+fine-grained token with *Contents: read and write* on the tap only). Tags with a pre-release suffix (`v1.0.0-rc1`)
+skip the tap.
