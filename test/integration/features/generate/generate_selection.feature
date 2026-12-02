@@ -15,7 +15,8 @@ Feature: Generated repositories contain exactly the selected blocks
 
     Examples:
       | block       | dir                                         | feature                    | env              |
-      | postgres    | internal/integration/persistence/model      | items_persistence.feature  | DATABASE_URL     |
+      | postgres    | internal/integration/persistence/model      | items_persistence.feature  | MAIN_DB_HOST     |
+      | mysql       | internal/integration/persistence/model      | items_persistence.feature  | MAIN_DB_HOST     |
       | redis       | pkg/redis                                   | items_cache.feature        | REDIS_ADDR       |
       | sqs         | internal/integration/publisher              | items_events.feature       | ITEMS_QUEUE_URL  |
       | http-client | internal/integration/webservice/dto         | items_enrichment.feature   | OUTBOUND_API_URL |
@@ -30,8 +31,8 @@ Feature: Generated repositories contain exactly the selected blocks
 
     Examples:
       | block       | dir                                         | feature                    | env              |
-      | postgres    | internal/integration/persistence/model      | items_persistence.feature  | DATABASE_URL     |
-      | postgres    | migrations                                  | items_persistence.feature  | DATABASE_URL     |
+      | postgres    | internal/integration/persistence/model      | items_persistence.feature  | MAIN_DB_HOST     |
+      | postgres    | migrations                                  | items_persistence.feature  | MAIN_DB_HOST     |
       | redis       | pkg/redis                                   | items_cache.feature        | REDIS_ADDR       |
       | sqs         | internal/integration/publisher              | items_events.feature       | ITEMS_QUEUE_URL  |
       | http-client | internal/integration/webservice/dto         | items_enrichment.feature   | OUTBOUND_API_URL |
@@ -49,7 +50,7 @@ Feature: Generated repositories contain exactly the selected blocks
       | block    | module                                   |
       | postgres | gorm.io/gorm                             |
       | postgres | gorm.io/driver/postgres                  |
-      | postgres | github.com/golang-migrate/migrate/v4     |
+      | mysql    | gorm.io/driver/mysql                     |
       | redis    | github.com/redis/go-redis/v9             |
       | redis    | github.com/alicebob/miniredis/v2         |
       | sqs      | github.com/aws/aws-sdk-go-v2/service/sqs |
@@ -64,8 +65,8 @@ Feature: Generated repositories contain exactly the selected blocks
 
     Examples:
       | with     | target       |
-      | postgres | migrate-up   |
-      | postgres | migrate-down |
+      | postgres --db-schema owned | migrate-up   |
+      | postgres --db-schema owned | migrate-down |
       | redis    | compose-up   |
       | sqs      | compose-down |
 
@@ -81,6 +82,8 @@ Feature: Generated repositories contain exactly the selected blocks
       | block    | skill               |
       | postgres | models.md           |
       | postgres | mock-database.md    |
+      | mysql    | models.md           |
+      | mysql    | mock-database.md    |
       | redis    | pkg-redis.md        |
       | redis    | mock-redis.md       |
       | sqs      | publishers.md       |
@@ -106,7 +109,7 @@ Feature: Generated repositories contain exactly the selected blocks
   @selection_store
   Scenario: Without postgres the item store is in memory
     When I run initializr with args "new go --name orders --module github.com/acme/orders --dir memory -o json"
-    And I run initializr with args "new go --name orders --module github.com/acme/orders --with postgres --dir pg -o json"
+    And I run initializr with args "new go --name orders --module github.com/acme/orders --with postgres --db-schema owned --dir pg -o json"
     Then the exit code should be 0
     And the directory "memory/internal/integration/persistence/memory" should exist
     And the path "pg/internal/integration/persistence/memory" should not exist

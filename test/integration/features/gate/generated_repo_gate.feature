@@ -31,6 +31,7 @@ Feature: Generated repositories are green on arrival
       | --with sqs                            |
       | --with http-client                    |
       | --with postgres,redis,sqs,http-client |
+      | --with mysql                          |
 
     @gate_full
     Examples:
@@ -48,4 +49,8 @@ Feature: Generated repositories are green on arrival
       | --server gin                      |
       | --server gin --with postgres,redis,sqs,http-client |
       | --auth none                       |
+      | --with mysql:orders,mysql:catalog |
+      | --with postgres --db-schema owned |
+      | --with postgres:orders,mysql:catalog,redis --db-schema orders=owned |
+      | --server gin --with mysql,redis,sqs |
       | --auth none --server gin --with postgres,redis,sqs,http-client |

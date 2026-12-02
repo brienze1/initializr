@@ -1,0 +1,2 @@
+136f123083397e0393d0a6a9a996c7e3e82b4d7c846ac0769a7f85e76820d044  ./migrations/000001_create_items.up.sql
+3c067d8b3231881938b521af5bd643663489de24a0988feedf02211cfd93efa2  ./migrations/000001_create_items.down.sql
