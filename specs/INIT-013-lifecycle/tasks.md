@@ -184,10 +184,10 @@ is green. The gate repos stay green in memory.
 
 - [x] T034 Regenerate `test/integration/testdata/golden/default.files` and `default.sha256` from `initializr new go --name orders --module github.com/acme/orders` (quickstart step 3), then run `make bdd TAG=@golden` (green). Confirm `migrations.sha256` is untouched.
 - [x] T035 Neutral-naming sweep: grep the changed templates and skills for company/product/vendor names beyond the imported open-source modules. Expect zero hits.
-- [ ] T036 Run `make bdd-fast`, `make validate` and `make gate-full` (all green)
+- [x] T036 Run `make bdd-fast`, `make validate` and `make gate-full` (all green)
 - [x] T036a Smoke (SC-002, quickstart step 4): generate the default repo and `go build -o /tmp/svc ./cmd/server`. Start it with `LOG_LEVEL=INFO`, `curl /health`, then send SIGTERM. Expect the "Shutting down application" and "Application stopped" logs and exit status 0. In-flight draining is the documented graceful-shutdown contract of Fiber `ShutdownWithContext` / `net/http` `Server.Shutdown`, which the registry calls first.
-- [ ] T037 Run `/refactor-diff` until clean, then rerun T036's targets
-- [ ] T038 Rebase on `origin/main` right before the PR:
+- [x] T037 Run `/refactor-diff` until clean, then rerun T036's targets
+- [x] T038 Rebase on `origin/main` right before the PR:
   - on a golden conflict, regenerate the golden (T034);
   - on a `templates/go/modules/**` conflict, take origin/main's side and run `make templates-gomod`.
 - [ ] T039 Open the PR. Its body states that the golden was regenerated on purpose and lists the changed default files. Wait for `validate` + `gate-full`, run `gh pr merge --merge` once green, then comment on #9 with the PR link and the merge commit.
