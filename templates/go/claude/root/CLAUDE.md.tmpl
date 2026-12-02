@@ -16,9 +16,9 @@ project constitution is `.specify/memory/constitution.md`.
 │   ├── application/         ← use cases, services, adapter interfaces
 │   ├── integration/         ← entrypoint (controllers, DTOs, middleware), persistence[[if has "sqs"]], publisher[[end]], webservice
 │   └── infra/               ← router, properties, dependency factories, application startup
-├── pkg/                     ← copy-ready helpers (errs, logger, timeutils, http[[if not (has "postgres")]], memorystore[[end]][[if has "redis"]], redis[[end]][[if has "sqs"]], aws[[end]])
-[[- if has "postgres"]]
-├── migrations/              ← versioned SQL migrations (applied on startup and by make migrate-up)
+├── pkg/                     ← copy-ready helpers (errs, logger, timeutils, http[[if not .Databases]], memorystore[[end]][[if has "redis"]], redis[[end]][[if has "sqs"]], aws[[end]])
+[[- if .OwnedDatabases]]
+├── migrations/              ← versioned SQL migrations of the owned schemas (applied on startup and by make migrate-up*)
 [[- end]]
 ├── test/integration/        ← godog BDD suite (features/, steps/, mock/)
 ├── test/unit/               ← unit tests for domain logic and pkg/ helpers only
@@ -58,10 +58,10 @@ Skills are loaded **per block, never all at once**. Skills from another block ar
 | **Domain** | `internal/domain/**` | `.claude/skills/entities.md`, `.claude/skills/enums.md` |
 | **Application** | `internal/application/**` | `.claude/skills/usecases.md`, `.claude/skills/services.md`, `.claude/skills/adapters.md` |
 | **Integration·In** | `internal/integration/entrypoint/**` | `.claude/skills/controllers.md`, `.claude/skills/error-handler.md`, `.claude/skills/dtos.md`, `.claude/skills/adapters.md` |
-| **Integration·Out** | `internal/integration/persistence/**`, `webservice/**`[[if has "sqs"]], `publisher/**`[[end]] | `.claude/skills/persistence.md`[[if has "postgres"]], `.claude/skills/models.md`[[end]], `.claude/skills/webservices.md`[[if has "sqs"]], `.claude/skills/publishers.md`[[end]], `.claude/skills/dtos.md`, `.claude/skills/adapters.md` (load only the ones the files use) |
+| **Integration·Out** | `internal/integration/persistence/**`, `webservice/**`[[if has "sqs"]], `publisher/**`[[end]] | `.claude/skills/persistence.md`[[if .Databases]], `.claude/skills/models.md`[[end]], `.claude/skills/webservices.md`[[if has "sqs"]], `.claude/skills/publishers.md`[[end]], `.claude/skills/dtos.md`, `.claude/skills/adapters.md` (load only the ones the files use) |
 | **Infrastructure** | `internal/infra/**`, `cmd/**` | `.claude/skills/dependency-injection.md`, `.claude/skills/properties.md`, `.claude/skills/rest-router.md` |
 | **Packages** | `pkg/<name>/**` | `.claude/skills/pkg-generic.md` + the matching one of `.claude/skills/pkg-errs.md`, `.claude/skills/pkg-logger.md`, `.claude/skills/pkg-timeutils.md`, `.claude/skills/pkg-http.md`[[if has "redis"]], `.claude/skills/pkg-redis.md`[[end]][[if has "sqs"]], `.claude/skills/pkg-aws.md`[[end]] |
-| **Tests** | `test/**` | `.claude/skills/bdd-testing.md`, `.claude/skills/bdd-feature-files.md`, `.claude/skills/bdd-step-definitions.md`, `.claude/skills/testing-setup.md`, `.claude/skills/unit-testing.md`, `.claude/skills/mock-generic.md` + the matching mock skill: `.claude/skills/mock-api.md`, `.claude/skills/mock-time.md`[[if has "postgres"]], `.claude/skills/mock-database.md`[[end]][[if has "redis"]], `.claude/skills/mock-redis.md`[[end]][[if has "sqs"]], `.claude/skills/mock-sqs.md`[[end]] |
+| **Tests** | `test/**` | `.claude/skills/bdd-testing.md`, `.claude/skills/bdd-feature-files.md`, `.claude/skills/bdd-step-definitions.md`, `.claude/skills/testing-setup.md`, `.claude/skills/unit-testing.md`, `.claude/skills/mock-generic.md` + the matching mock skill: `.claude/skills/mock-api.md`, `.claude/skills/mock-time.md`[[if .Databases]], `.claude/skills/mock-database.md`[[end]][[if has "redis"]], `.claude/skills/mock-redis.md`[[end]][[if has "sqs"]], `.claude/skills/mock-sqs.md`[[end]] |
 | **Build** | `Makefile`, `go.mod` | `.claude/skills/makefile.md` |
 
 ## How to change code
@@ -79,7 +79,7 @@ Skills are loaded **per block, never all at once**. Skills from another block ar
 3. Implement innermost layer outward until green.
 4. Run everything: `make bdd`, `make unit`, `make validate`.
 
-Only the outermost boundary is faked (JWKS and external HTTP APIs via `httptest`[[if has "postgres"]], the database via in-memory SQLite[[end]][[if has "redis"]], the cache via miniredis[[end]][[if has "sqs"]], the queue via an in-memory client[[end]], the clock). Step
+Only the outermost boundary is faked (JWKS and external HTTP APIs via `httptest`[[if .Databases]], the database via in-memory SQLite[[end]][[if has "redis"]], the cache via miniredis[[end]][[if has "sqs"]], the queue via an in-memory client[[end]], the clock). Step
 definitions are a shared, generic catalog — reuse them, extend them only generically.
 
 ## Review checklist
@@ -117,11 +117,11 @@ Spec Kit skills (`speckit-*`) are also available directly.
 | `make bdd` / `make bdd TAG=@tag` | BDD suite / one tag |
 | `make unit` | unit tests |
 | `make validate` | the full quality gate — must be green before every push |
-[[- if has "postgres" "redis" "sqs"]]
+[[- if has "postgres" "mysql" "redis" "sqs"]]
 | `make compose-up` / `make compose-down` | local dependencies in containers (`docker-compose.yml`) |
 [[- end]]
-[[- if has "postgres"]]
-| `make migrate-up` / `make migrate-down` | apply / roll back database migrations |
+[[- range .OwnedDatabases]]
+| `make migrate-up[[if not .Primary]]-[[.Name]][[end]]` / `make migrate-down[[if not .Primary]]-[[.Name]][[end]]` | apply / roll back the `[[.Name]]` database migrations |
 [[- end]]
 
 ## Conventions

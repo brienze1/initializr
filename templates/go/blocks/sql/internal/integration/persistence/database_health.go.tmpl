@@ -1,0 +1,26 @@
+package persistence
+
+import (
+	"context"
+
+	"gorm.io/gorm"
+
+	"[[.Module]]/internal/integration/adapter"
+)
+
+type databaseHealth struct {
+	databases map[string]*gorm.DB
+}
+
+func NewDatabaseHealth(databases map[string]*gorm.DB) adapter.DatabaseHealth {
+	return &databaseHealth{databases: databases}
+}
+
+func (d *databaseHealth) Ping(ctx context.Context) map[string]bool {
+	status := make(map[string]bool, len(d.databases))
+	for name, db := range d.databases {
+		sqlDb, err := db.DB()
+		status[name] = err == nil && sqlDb.PingContext(ctx) == nil
+	}
+	return status
+}

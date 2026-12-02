@@ -24,6 +24,7 @@ type GenerationRequest struct {
 	TargetDir    string
 	Entrypoint   string
 	Integrations []string
+	Instances    []BlockInstance
 	DryRun       bool
 	Force        bool
 }
@@ -66,25 +67,109 @@ func (g *GenerationRequest) Validate(catalog Catalog, moduleIsValid bool) []Fiel
 	}
 	fieldErrors = append(fieldErrors, g.validateBlock(language, FieldEntrypoint, g.Entrypoint, true)...)
 	for _, integration := range g.Integrations {
-		fieldErrors = append(fieldErrors, g.validateBlock(language, FieldWith, integration, false)...)
+		fieldErrors = append(fieldErrors, g.validateIntegration(language, ParseBlockInstance(integration))...)
 	}
 	if len(fieldErrors) > 0 {
 		return fieldErrors
 	}
+	if fieldErrors := g.validateInstances(language); len(fieldErrors) > 0 {
+		return fieldErrors
+	}
 	return g.validateOptions(language)
+}
+
+func (g *GenerationRequest) instances(language Language) []BlockInstance {
+	instances := []BlockInstance{}
+	for _, integration := range g.Integrations {
+		instance := ParseBlockInstance(integration)
+		if block, found := language.FindBlock(instance.Block); found && block.Instances {
+			instances = append(instances, instance)
+		}
+	}
+	return instances
+}
+
+func (g *GenerationRequest) InstanceOption(name, instance string) string {
+	shared, perInstance := splitInstanceValues(g.Options[name])
+	if value, found := perInstance[instance]; found {
+		return value
+	}
+	return shared
 }
 
 func (g *GenerationRequest) ResolveOptions(language Language) {
 	options := map[string]string{}
 	for _, block := range g.selectedBlocks(language) {
 		for _, option := range block.Options {
+			if option.PerInstance {
+				options[option.Name] = g.resolveInstanceOption(language, option)
+				continue
+			}
 			options[option.Name] = option.Default
+			if value, chosen := g.Options[option.Name]; chosen {
+				options[option.Name] = value
+			}
 		}
 	}
-	for name, value := range g.Options {
-		options[name] = value
-	}
 	g.Options = options
+	g.Instances = g.instances(language)
+	for index, instance := range g.Instances {
+		g.Instances[index].Options = map[string]string{}
+		block, _ := language.FindBlock(instance.Block)
+		for _, option := range block.Options {
+			if option.PerInstance {
+				g.Instances[index].Options[option.Name] = g.InstanceOption(option.Name, instance.Name)
+			}
+		}
+	}
+}
+
+func (g *GenerationRequest) resolveInstanceOption(language Language, option BlockOption) string {
+	shared, perInstance := splitInstanceValues(g.Options[option.Name])
+	if shared == "" {
+		shared = option.Default
+	}
+	values := []string{}
+	distinct := map[string]bool{}
+	for _, instance := range g.instancesOffering(language, option.Name) {
+		value := shared
+		if chosen, found := perInstance[instance.Name]; found {
+			value = chosen
+		}
+		values = append(values, instance.Name+"="+value)
+		distinct[value] = true
+	}
+	if len(distinct) == 1 {
+		for value := range distinct {
+			return value
+		}
+	}
+	return strings.Join(values, ",")
+}
+
+func (g *GenerationRequest) instancesOffering(language Language, option string) []BlockInstance {
+	instances := []BlockInstance{}
+	for _, instance := range g.instances(language) {
+		if block, found := language.FindBlock(instance.Block); found {
+			if _, offered := block.FindOption(option); offered {
+				instances = append(instances, instance)
+			}
+		}
+	}
+	return instances
+}
+
+func splitInstanceValues(raw string) (string, map[string]string) {
+	shared := ""
+	perInstance := map[string]string{}
+	for _, entry := range strings.Split(raw, ",") {
+		if name, value, scoped := strings.Cut(entry, "="); scoped {
+			perInstance[name] = value
+		} else if entry != "" {
+			shared = entry
+		}
+	}
+	return shared, perInstance
 }
 
 func (g *GenerationRequest) Option(name string) string {
@@ -115,11 +200,71 @@ func (g *GenerationRequest) validateOptions(language Language) []FieldError {
 		switch {
 		case !found:
 			fieldErrors = append(fieldErrors, FieldError{Field: name, Message: "option \"" + name + "\" is not offered by the selected blocks"})
+		case option.PerInstance:
+			fieldErrors = append(fieldErrors, g.validateInstanceOption(language, option)...)
 		case !option.Allows(g.Options[name]):
 			fieldErrors = append(fieldErrors, FieldError{Field: name, Message: "unknown " + name + " \"" + g.Options[name] + "\": use one of " + option.ValuesText()})
 		}
 	}
 	return fieldErrors
+}
+
+func (g *GenerationRequest) validateInstanceOption(language Language, option BlockOption) []FieldError {
+	shared, perInstance := splitInstanceValues(g.Options[option.Name])
+	names := []string{}
+	for _, instance := range g.instancesOffering(language, option.Name) {
+		names = append(names, instance.Name)
+	}
+	values := []string{}
+	if shared != "" {
+		values = append(values, shared)
+	}
+	instanceNames := make([]string, 0, len(perInstance))
+	for name, value := range perInstance {
+		instanceNames = append(instanceNames, name)
+		values = append(values, value)
+	}
+	slices.Sort(instanceNames)
+	for _, value := range values {
+		if !option.Allows(value) {
+			return []FieldError{{Field: option.Name, Message: "unknown " + option.Name + " \"" + value + "\": use one of " + option.ValuesText()}}
+		}
+	}
+	for _, name := range instanceNames {
+		if !slices.Contains(names, name) {
+			return []FieldError{{Field: option.Name, Message: "no instance named \"" + name + "\" offers " + option.Name}}
+		}
+	}
+	return nil
+}
+
+func (g *GenerationRequest) validateIntegration(language Language, instance BlockInstance) []FieldError {
+	if fieldErrors := g.validateBlock(language, FieldWith, instance.Block, false); len(fieldErrors) > 0 {
+		return fieldErrors
+	}
+	block, _ := language.FindBlock(instance.Block)
+	switch {
+	case instance.Named && !block.Instances:
+		return []FieldError{{Field: FieldWith, Message: "block \"" + instance.Block + "\" does not take an instance name"}}
+	case !instance.HasValidName():
+		return []FieldError{{Field: FieldWith, Message: "invalid instance name \"" + instance.Name + "\": use 1-20 lowercase letters or digits, starting with a letter"}}
+	}
+	return nil
+}
+
+func (g *GenerationRequest) validateInstances(language Language) []FieldError {
+	seen := map[string]BlockInstance{}
+	for _, instance := range g.instances(language) {
+		previous, taken := seen[instance.Name]
+		switch {
+		case taken && !instance.Named && !previous.Named:
+			return []FieldError{{Field: FieldWith, Message: "\"" + previous.Block + "\" and \"" + instance.Block + "\" would both be the instance \"" + DefaultInstanceName + "\": name them, e.g. " + instance.Block + ":<name>"}}
+		case taken:
+			return []FieldError{{Field: FieldWith, Message: "instance name \"" + instance.Name + "\" is used twice"}}
+		}
+		seen[instance.Name] = instance
+	}
+	return nil
 }
 
 func (g *GenerationRequest) findOption(language Language, name string) (BlockOption, bool) {
@@ -133,8 +278,12 @@ func (g *GenerationRequest) findOption(language Language, name string) (BlockOpt
 
 func (g *GenerationRequest) selectedBlocks(language Language) []Block {
 	blocks := []Block{}
-	for _, id := range append([]string{g.Entrypoint}, g.Integrations...) {
-		if block, found := language.FindBlock(id); found {
+	ids := []string{g.Entrypoint}
+	for _, integration := range g.Integrations {
+		ids = append(ids, ParseBlockInstance(integration).Block)
+	}
+	for _, id := range ids {
+		if block, found := language.FindBlock(id); found && !slices.ContainsFunc(blocks, func(selected Block) bool { return selected.Id == block.Id }) {
 			blocks = append(blocks, block)
 		}
 	}

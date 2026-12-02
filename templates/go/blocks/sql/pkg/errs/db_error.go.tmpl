@@ -1,0 +1,19 @@
+package errs
+
+import (
+	"errors"
+	"strings"
+
+	"gorm.io/gorm"
+)
+
+func DbError(err error) BaseError {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return NotFoundError("record not found", "NF-01404")
+	}
+	message := strings.ToLower(err.Error())
+	if errors.Is(err, gorm.ErrDuplicatedKey) || strings.Contains(message, "unique") || strings.Contains(message, "duplicate") {
+		return BadRequestError("duplicated record", "BR-01400")
+	}
+	return InternalServerError(err, "IS-01500", "database error")
+}

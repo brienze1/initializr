@@ -309,6 +309,32 @@ err := p.db.WithContext(ctx).
 
 ---
 
+### Rule 11: Portable SQL — the BDD Database Is SQLite
+
+BDD replaces MySQL/Postgres with in-memory SQLite (no containers, ever). That substitution is only representative if
+persistence code stays inside what every dialect accepts:
+
+- Use the GORM query builder (`Where`, `Order`, `Limit`, `Preload`, `Create`, `Save`, `Delete`) — Rule 10 already
+  forbids raw SQL; this is the reason.
+- No vendor-only functions, hints or syntax (`ON DUPLICATE KEY`, `RETURNING`, `ILIKE`, `JSON_EXTRACT`, `FOR UPDATE
+  SKIP LOCKED`, index hints, `NOW()` in queries). Compute values in Go (`timeutils.Now()`) and pass them in.
+- Types the models use must map in all three dialects (`string`, numbers, `bool`, `time.Time`); store ids as strings.
+- If a feature truly needs a vendor-only construct, isolate it in one persistence method, document why, and accept that
+  BDD does not cover that line — never add a container to the test suite to cover it.
+
+### Rule 12: Database Instances and Schema Ownership
+
+- Each database instance has exactly one construction point, `internal/infra/dependency/database/<name>_db.go`:
+  `Get<Name>Db() *gorm.DB` (GORM's standard type) plus `Set<Name>Db` for tests. A team replaces only that getter's
+  body to use its own database library; persistence code keeps receiving a `*gorm.DB`.
+- Configuration comes from properties `<Name>Db` / env prefix `<NAME>_DB_` (host, port, user, password, name, params,
+  pool settings). Never read connection env vars elsewhere.
+- Schema ownership is per instance. **external** (default): another system owns the schema — no migrations folder,
+  no `RunMigrations`, no migrate make target; never add migrations for it. **owned**: versioned SQL migrations live in
+  `migrations/` (primary) or `migrations/<name>/` and run on startup and via `make migrate-up[-<name>]`.
+- In both modes BDD creates tables from the persistence models (`AutoMigrate` in `test/integration/mock/db.go`, test
+  harness only). Production code never calls `AutoMigrate`.
+
 ## Code Examples
 
 ### Example 1 — Simple database query
@@ -685,6 +711,8 @@ When creating or reviewing a persistence file, verify every item:
 - [ ] Returns domain entities, never models
 - [ ] Logs `Started` and `Finished` at **Debug** level with raw inputs/outputs
 - [ ] Database errors use `errs.DbError(err)` for auto-detection
+- [ ] Only SQL every dialect accepts (GORM builder, no vendor-only functions or hints) — BDD runs on SQLite
+- [ ] The connection comes from its single `Get<Name>Db()` getter; no `AutoMigrate` outside the test harness
 - [ ] Caching (when present) is transparent — domain/application layers don't know
 - [ ] Does NOT call other persistence files (use Preload instead, unless different DB)
 - [ ] GORM queries use fluent API only — no `Raw()`, no `Scan()`, no raw SQL strings

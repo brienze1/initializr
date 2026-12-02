@@ -1,3 +1,46 @@
+[[- if .Databases -]]
+package dto
+
+import (
+	"net/http"
+
+	"[[.Module]]/internal/domain/entity"
+)
+
+const (
+	healthOk          = "ok"
+	healthUnavailable = "unavailable"
+	databaseUp        = "up"
+	databaseDown      = "down"
+)
+
+type Health struct {
+	Databases map[string]string `json:"databases"`
+	Status    string            `json:"status"`
+}
+
+func NewHealth(health entity.Health) Health {
+	databases := make(map[string]string, len(health.Databases))
+	for name, up := range health.Databases {
+		databases[name] = databaseDown
+		if up {
+			databases[name] = databaseUp
+		}
+	}
+	status := healthOk
+	if !health.IsUp() {
+		status = healthUnavailable
+	}
+	return Health{Status: status, Databases: databases}
+}
+
+func (h Health) StatusCode() int {
+	if h.Status == healthOk {
+		return http.StatusOK
+	}
+	return http.StatusServiceUnavailable
+}
+[[ else -]]
 package dto
 
 type Health struct {
@@ -7,3 +50,4 @@ type Health struct {
 func NewHealth() Health {
 	return Health{Status: "ok"}
 }
+[[ end -]]

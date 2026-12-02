@@ -1,0 +1,27 @@
+package integration
+
+import (
+	"sync"
+
+	"gorm.io/gorm"
+
+	"[[.Module]]/internal/infra/dependency/database"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/persistence"
+)
+
+var databaseHealthOnce sync.Once
+var databaseHealthInstance adapter.DatabaseHealth
+
+func GetDatabaseHealth() adapter.DatabaseHealth {
+	if databaseHealthInstance == nil {
+		databaseHealthOnce.Do(func() {
+			databaseHealthInstance = persistence.NewDatabaseHealth(map[string]*gorm.DB{
+[[- range .Databases]]
+				"[[.Name]]": database.Get[[.Title]]Db(),
+[[- end]]
+			})
+		})
+	}
+	return databaseHealthInstance
+}

@@ -13,6 +13,7 @@ type Block struct {
 	Description string        `json:"description"`
 	Options     []BlockOption `json:"options"`
 	Skills      []string      `json:"skills"`
+	Instances   bool          `json:"instances"`
 }
 
 func (b Block) ToEntity() entity.Block {
@@ -27,5 +28,6 @@ func (b Block) ToEntity() entity.Block {
 		Status:      blockstatus.GetBlockStatus(b.Status),
 		Options:     options,
 		Skills:      append([]string{}, b.Skills...),
+		Instances:   b.Instances,
 	}
 }

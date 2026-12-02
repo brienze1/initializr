@@ -55,8 +55,18 @@ func (p *projectRenderer) renderSource(source source, data renderContext, output
 		if err != nil {
 			return errs.InternalServerError(err, "INIT-07500", "failed to read template "+file)
 		}
-		relative := strings.TrimPrefix(file, source.directory+"/")
-		return p.addFile(path.Join(source.destination, relative), content, data, output)
+		destination := path.Join(source.destination, strings.TrimPrefix(file, source.directory+"/"))
+		if !strings.Contains(destination, "__db") {
+			return p.addFile(destination, content, data, output)
+		}
+		for _, database := range data.Databases {
+			instanceData := data
+			instanceData.Db = database
+			if err := p.addFile(database.expand(destination), content, instanceData, output); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil

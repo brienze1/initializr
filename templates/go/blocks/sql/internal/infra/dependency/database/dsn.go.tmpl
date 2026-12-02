@@ -1,0 +1,41 @@
+package database
+
+import (
+[[- if has "mysql"]]
+	"os"
+	"strings"
+[[- end]]
+
+	"[[.Module]]/internal/infra/properties"
+)
+[[- if has "mysql"]]
+
+func mySqlDsn(config *properties.DbConnection) string {
+	dsn := config.User + ":" + config.Password + "@tcp(" + config.Host + ":" + config.Port + ")/" + config.Name + "?charset=utf8mb4&parseTime=True"
+	if config.Params != "" {
+		dsn += "&" + config.Params
+	}
+	if config.ConnectionAttributes {
+		dsn += "&connectionAttributes=" + connectionAttributes(config)
+	}
+	return dsn
+}
+
+func connectionAttributes(config *properties.DbConnection) string {
+	attributes := []string{"program_name:" + config.ServiceName}
+	if hostname, err := os.Hostname(); err == nil {
+		attributes = append(attributes, "host:"+hostname)
+	}
+	return strings.Join(attributes, ",")
+}
+[[- end]]
+[[- if has "postgres"]]
+
+func postgresDsn(config *properties.DbConnection) string {
+	dsn := "host=" + config.Host + " port=" + config.Port + " user=" + config.User + " password=" + config.Password + " dbname=" + config.Name
+	if config.Params != "" {
+		dsn += " " + config.Params
+	}
+	return dsn
+}
+[[- end]]

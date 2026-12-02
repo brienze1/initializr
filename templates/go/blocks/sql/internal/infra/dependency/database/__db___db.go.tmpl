@@ -1,0 +1,48 @@
+package database
+
+import (
+	"sync"
+
+	"gorm.io/driver/[[.Db.Kind]]"
+	"gorm.io/gorm"
+
+	[[if .Db.Owned]]"[[.Module]]/internal/infra/database"
+	[[end]]"[[.Module]]/internal/infra/properties"
+[[- if .Db.Owned]]
+	"[[.Module]]/[[.Db.MigrationsDir]]"
+[[- end]]
+)
+
+var [[.Db.Name]]DbOnce sync.Once
+var [[.Db.Name]]DbInstance *gorm.DB
+
+func Get[[.Db.Title]]Db() *gorm.DB {
+	if [[.Db.Name]]DbInstance == nil {
+		[[.Db.Name]]DbOnce.Do(func() {
+			config := properties.Properties().[[.Db.Title]]Db
+			db, err := gorm.Open([[if eq .Db.Kind "mysql"]]mysql.Open(mySqlDsn(config))[[else]]postgres.Open(postgresDsn(config))[[end]], &gorm.Config{})
+			if err != nil {
+				panic("failed to connect to the [[.Db.Name]] database: " + err.Error())
+			}
+			sqlDb, err := db.DB()
+			if err != nil {
+				panic("failed to configure the [[.Db.Name]] database pool: " + err.Error())
+			}
+			sqlDb.SetMaxOpenConns(config.MaxOpenConns)
+			sqlDb.SetMaxIdleConns(config.MaxIdleConns)
+			sqlDb.SetConnMaxLifetime(config.ConnMaxLifetime)
+[[- if .Db.Owned]]
+			if err := database.Run[[if eq .Db.Kind "mysql"]]MySql[[else]]Postgres[[end]]Migrations(db, [[.Db.MigrationsPackage]].Files); err != nil {
+				panic("failed to run the [[.Db.Name]] database migrations: " + err.Error())
+			}
+[[- end]]
+			[[.Db.Name]]DbInstance = db
+		})
+	}
+	return [[.Db.Name]]DbInstance
+}
+
+func Set[[.Db.Title]]Db(db *gorm.DB) {
+	[[.Db.Name]]DbOnce.Do(func() {})
+	[[.Db.Name]]DbInstance = db
+}

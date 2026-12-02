@@ -8,6 +8,7 @@ type Block struct {
 	Status      string        `json:"status"`
 	Description string        `json:"description"`
 	Options     []BlockOption `json:"options"`
+	Instances   bool          `json:"instances"`
 }
 
 func NewBlock(block entity.Block) Block {
@@ -21,5 +22,6 @@ func NewBlock(block entity.Block) Block {
 		Status:      block.Status.String(),
 		Description: block.Description,
 		Options:     options,
+		Instances:   block.Instances,
 	}
 }

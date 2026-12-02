@@ -29,7 +29,8 @@ Feature: Template trees stay consistent with the catalog
       | api      | controllers.md   |
       | api      | webservices.md   |
       | api      | mock-api.md      |
-      | postgres | models.md        |
+      | sql      | models.md        |
+      | sql      | mock-database.md |
       | redis    | mock-redis.md    |
       | sqs      | publishers.md    |
 

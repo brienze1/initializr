@@ -77,11 +77,11 @@ func (d *Db) GetModel(tableName string) any {
 
 **Usage in step definitions:**
 ```go
-test.mainDb = mock.NewDb("main", map[string]any{
+test.db = mock.NewDb("main", map[string]any{
     "users":  &model.User{},
     "orders": &model.Order{},
 })
-database.SetMainDb(test.mainDb.DbConn)
+database.SetMainDb(test.db.DbConn)
 ```
 
 **Supports multiple databases** (multiton pattern):
@@ -90,7 +90,11 @@ test.maestroDb = mock.NewDb("maestro", maestroModels)
 test.catalystDb = mock.NewDb("catalyst", catalystModels)
 ```
 
-**Lifecycle:** The database mock is created once and injected once via `database.SetMainDb(test.mainDb.DbConn)` in `InitializeScenario`. Between BDD scenarios, `ClearDB()` truncates all tables (clearing state) — the mock instance and DB connection are never recreated or re-injected.
+**Instances:** every database instance gets its own SQLite fake, injected through its own setter
+(`database.Set<Name>Db(test.dbs["<name>"].DbConn)`). `t.db` is the primary instance (the one holding the example
+tables); `t.dbs` holds them all and every one is cleared before each scenario.
+
+**Lifecycle:** The database mock is created once and injected once via `database.SetMainDb(test.db.DbConn)` in `InitializeScenario`. Between BDD scenarios, `ClearDB()` truncates all tables (clearing state) — the mock instance and DB connection are never recreated or re-injected.
 
 ---
 

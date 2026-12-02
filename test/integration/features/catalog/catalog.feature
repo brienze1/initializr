@@ -13,8 +13,8 @@ Feature: List the catalog of languages and blocks
     And the stdout JSON field "command" should be "catalog"
     And the stdout JSON array "result.languages" should have 1 items
     And the stdout JSON field "result.languages.0.id" should be "go"
-    And the stdout JSON array "result.languages.0.blocks" should have 10 items
-    And the stdout JSON array "result.languages.0.blocks" should have 5 items where "status" is "available"
+    And the stdout JSON array "result.languages.0.blocks" should have 11 items
+    And the stdout JSON array "result.languages.0.blocks" should have 6 items where "status" is "available"
     And the stdout JSON array "result.languages.0.blocks" should have 5 items where "status" is "planned"
     And the stderr should be empty
 
@@ -44,7 +44,7 @@ Feature: List the catalog of languages and blocks
     When I run initializr with args "catalog -o json"
     Then the exit code should be 0
     And the stdout JSON field "result.languages.0.blocks.0.description" should exist
-    And the stdout JSON array "result.languages.0.blocks.1.options" should have 0 items
+    And the stdout JSON array "result.languages.0.blocks.3.options" should have 0 items
 
   @catalog_server_option
   Scenario: The api block offers the server option

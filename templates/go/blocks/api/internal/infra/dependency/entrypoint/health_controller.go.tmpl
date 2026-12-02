@@ -1,3 +1,26 @@
+[[- if .Databases -]]
+package entrypoint
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/infra/dependency/application"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/controller"
+)
+
+var healthControllerOnce sync.Once
+var healthControllerInstance adapter.HealthController
+
+func GetHealthController() adapter.HealthController {
+	if healthControllerInstance == nil {
+		healthControllerOnce.Do(func() {
+			healthControllerInstance = controller.NewHealth(application.GetCheckHealthService())
+		})
+	}
+	return healthControllerInstance
+}
+[[ else -]]
 package entrypoint
 
 import (
@@ -18,3 +41,4 @@ func GetHealthController() adapter.HealthController {
 	}
 	return healthControllerInstance
 }
+[[ end -]]

@@ -9,7 +9,7 @@ import (
 	"[[.Module]]/internal/infra/properties"
 [[- end]]
 	"[[.Module]]/internal/integration/adapter"
-[[- if has "postgres"]]
+[[- if .Databases]]
 	"[[.Module]]/internal/integration/persistence"
 [[- else]]
 	"[[.Module]]/internal/integration/persistence/memory"
@@ -26,8 +26,8 @@ var itemPersistenceInstance adapter.ItemPersistence
 func GetItemPersistence() adapter.ItemPersistence {
 	if itemPersistenceInstance == nil {
 		itemPersistenceOnce.Do(func() {
-[[- if has "postgres"]]
-			itemPersistenceInstance = persistence.NewItemPersistence(database.GetMainDb()[[if has "redis"]], redis.Redis(database.GetRedis(), properties.Properties().Application.ServiceName, logger.LoggerWrapper())[[end]])
+[[- if .Databases]]
+			itemPersistenceInstance = persistence.NewItemPersistence(database.Get[[.PrimaryDb.Title]]Db()[[if has "redis"]], redis.Redis(database.GetRedis(), properties.Properties().Application.ServiceName, logger.LoggerWrapper())[[end]])
 [[- else]]
 			itemPersistenceInstance = memory.NewItemPersistence(database.GetMemoryStore()[[if has "redis"]], redis.Redis(database.GetRedis(), properties.Properties().Application.ServiceName, logger.LoggerWrapper())[[end]])
 [[- end]]

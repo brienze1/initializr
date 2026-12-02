@@ -15,10 +15,10 @@ import (
 
 	application "[[.Module]]/internal/infra"
 	"[[.Module]]/internal/infra/dependency/database"
-[[- if has "postgres"]]
+[[- if .Databases]]
 	"[[.Module]]/internal/integration/persistence/model"
 [[- end]]
-[[- if not (has "postgres")]]
+[[- if not .Databases]]
 	"[[.Module]]/pkg/memorystore"
 [[- end]]
 	"[[.Module]]/pkg/timeutils"
@@ -44,8 +44,9 @@ type testUtils struct {
 [[- if eq (option "auth") "jwt"]]
 	jwks     *mock.Jwks
 [[- end]]
-[[- if has "postgres"]]
-	mainDb   *mock.Db
+[[- if .Databases]]
+	db       *mock.Db
+	dbs      map[string]*mock.Db
 [[- else]]
 	store    memorystore.Store
 [[- end]]
@@ -93,8 +94,8 @@ func newTestUtils() *testUtils {
 [[- if eq (option "auth") "jwt"]]
 			jwks:   mock.NewJwks(),
 [[- end]]
-[[- if has "postgres"]]
-			mainDb: mock.NewDb("main", map[string]any{"items": &model.Item{}}),
+[[- if .Databases]]
+			db:     mock.NewDb("[[.PrimaryDb.Name]]", map[string]any{"items": &model.Item{}}),
 [[- else]]
 			store:  memorystore.New(),
 [[- end]]
@@ -109,8 +110,15 @@ func newTestUtils() *testUtils {
 			uri:    "http://localhost:" + port,
 		}
 		timeutils.SetCurrentTimeProvider(test.time.Now)
-[[- if has "postgres"]]
-		database.SetMainDb(test.mainDb.DbConn)
+[[- if .Databases]]
+		test.dbs = map[string]*mock.Db{
+[[- range .Databases]]
+			"[[.Name]]": [[if .Primary]]test.db[[else]]mock.NewDb("[[.Name]]", map[string]any{})[[end]],
+[[- end]]
+		}
+[[- range .Databases]]
+		database.Set[[.Title]]Db(test.dbs["[[.Name]]"].DbConn)
+[[- end]]
 [[- else]]
 		database.SetMemoryStore(test.store)
 [[- end]]
@@ -136,7 +144,7 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 [[- if eq (option "auth") "jwt"]]
 	registerGivenTokenSteps(ctx, test)
 [[- end]]
-[[- if has "postgres"]]
+[[- if .Databases]]
 	registerGivenDbSteps(ctx, test)
 [[- end]]
 [[- if has "redis"]]
@@ -148,7 +156,7 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 	registerWhenHttpSteps(ctx, test)
 	registerThenResponseSteps(ctx, test)
 	registerThenApiSteps(ctx, test)
-[[- if has "postgres"]]
+[[- if .Databases]]
 	registerThenDbSteps(ctx, test)
 [[- end]]
 [[- if has "redis"]]
@@ -173,9 +181,11 @@ func (t *testUtils) before() error {
 		return err
 	}
 [[- end]]
-[[- if has "postgres"]]
-	if err := t.mainDb.ClearDB(); err != nil {
-		return err
+[[- if .Databases]]
+	for _, db := range t.dbs {
+		if err := db.ClearDB(); err != nil {
+			return err
+		}
 	}
 [[- else]]
 	t.store.Reset()

@@ -8,8 +8,9 @@ import (
 )
 
 const (
-	optionAuth   = "auth"
-	optionServer = "server"
+	optionAuth     = "auth"
+	optionDbSchema = "db-schema"
+	optionServer   = "server"
 )
 
 type generateFlags struct {
@@ -21,6 +22,7 @@ type generateFlags struct {
 	auth       string
 	github     string
 	visibility string
+	dbSchema   string
 	with       []string
 	dryRun     bool
 	force      bool
@@ -49,6 +51,7 @@ func newGenerateCommand(root *rootCommand) *cobra.Command {
 	command.Flags().StringVar(&flags.entrypoint, "entrypoint", "", "entrypoint block (default api)")
 	command.Flags().StringSliceVar(&flags.with, "with", nil, "integration blocks, comma-separated or repeated")
 	command.Flags().StringVar(&flags.auth, optionAuth, "", "authentication of the api's authenticated route group: jwt or none (default jwt)")
+	command.Flags().StringVar(&flags.dbSchema, optionDbSchema, "", "who owns each database schema: external or owned, for all instances or per instance (orders=owned,catalog=external); default external")
 	command.Flags().StringVar(&flags.server, optionServer, "", "HTTP server of the api entrypoint: fiber or gin (default fiber)")
 	command.Flags().BoolVar(&flags.dryRun, "dry-run", false, "list the files without writing anything")
 	command.Flags().BoolVar(&flags.force, "force", false, "generate into a non-empty directory")
@@ -60,7 +63,7 @@ func newGenerateCommand(root *rootCommand) *cobra.Command {
 
 func (g *generateFlags) options(cmd *cobra.Command) map[string]string {
 	options := map[string]string{}
-	for name, value := range map[string]string{optionAuth: g.auth, optionServer: g.server} {
+	for name, value := range map[string]string{optionAuth: g.auth, optionDbSchema: g.dbSchema, optionServer: g.server} {
 		if cmd.Flags().Changed(name) {
 			options[name] = value
 		}

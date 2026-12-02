@@ -12,13 +12,19 @@
           "name": "auth",
           "description": "Authentication of the authenticated route group",
           "default": "jwt",
-          "values": ["jwt", "none"]
+          "values": [
+            "jwt",
+            "none"
+          ]
         },
         {
           "name": "server",
           "description": "HTTP server framework",
           "default": "fiber",
-          "values": ["fiber", "gin"]
+          "values": [
+            "fiber",
+            "gin"
+          ]
         }
       ],
       "skills": [
@@ -35,12 +41,47 @@
       "id": "postgres",
       "kind": "integration",
       "status": "available",
-      "description": "Postgres persistence with GORM and versioned SQL migrations (in-memory SQLite in BDD)",
-      "options": [],
+      "description": "Postgres persistence with GORM; named instances (postgres:<name>); optional versioned migrations (in-memory SQLite in BDD)",
+      "options": [
+        {
+          "name": "db-schema",
+          "description": "Who owns the schema: external (no migrations) or owned (versioned migrations run on startup); per instance",
+          "default": "external",
+          "values": [
+            "external",
+            "owned"
+          ],
+          "perInstance": true
+        }
+      ],
       "skills": [
         "models.md",
         "mock-database.md"
-      ]
+      ],
+      "instances": true
+    },
+    {
+      "id": "mysql",
+      "kind": "integration",
+      "status": "available",
+      "description": "MySQL persistence with GORM; named instances (mysql:<name>); optional versioned migrations (in-memory SQLite in BDD)",
+      "options": [
+        {
+          "name": "db-schema",
+          "description": "Who owns the schema: external (no migrations) or owned (versioned migrations run on startup); per instance",
+          "default": "external",
+          "values": [
+            "external",
+            "owned"
+          ],
+          "perInstance": true
+        }
+      ],
+      "skills": [
+        "models.md",
+        "mock-database.md"
+      ],
+      "instances": true
     },
     {
       "id": "redis",

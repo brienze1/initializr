@@ -45,7 +45,7 @@ Feature: SQL database blocks, named instances and schema ownership
     And the path "out/internal/infra/database/migration.go" should not exist
     And the file "out/Makefile" should not contain "migrate-up"
     And the file "out/go.mod" should not contain "golang-migrate"
-    And no file under "out/internal" should match "RunMigrations"
+    And no file under "out/internal" should match "Run(Postgres|MySql)Migrations"
 
     Examples:
       | block    |
@@ -58,7 +58,7 @@ Feature: SQL database blocks, named instances and schema ownership
     Then the exit code should be 0
     When I run "shasum -a 256 -c --quiet {{repo}}/test/integration/testdata/golden/migrations.sha256" in "out"
     Then the exit code should be 0
-    And the file "out/internal/infra/dependency/database/main_db.go" should contain "RunMigrations"
+    And the file "out/internal/infra/dependency/database/main_db.go" should contain "database.RunPostgresMigrations(db, migrations.Files)"
     And the file "out/Makefile" should contain "migrate-up:"
     And the file "out/Makefile" should contain "migrate-down:"
     And the file "out/go.mod" should contain "github.com/golang-migrate/migrate/v4"
@@ -67,8 +67,8 @@ Feature: SQL database blocks, named instances and schema ownership
   Scenario: Schema ownership is chosen per instance
     When I run initializr with args "new go --name orders --module github.com/acme/orders --with postgres:orders,mysql:catalog --db-schema orders=owned --dir out -o json"
     Then the exit code should be 0
-    And the file "out/internal/infra/dependency/database/orders_db.go" should contain "RunMigrations"
-    And the file "out/internal/infra/dependency/database/catalog_db.go" should not contain "RunMigrations"
+    And the file "out/internal/infra/dependency/database/orders_db.go" should contain "database.RunPostgresMigrations(db, orders.Files)"
+    And the file "out/internal/infra/dependency/database/catalog_db.go" should not contain "Migrations"
     And the file "out/migrations/orders/000001_init.up.sql" should exist
     And the file "out/Makefile" should contain "migrate-up-orders:"
     And the file "out/Makefile" should not contain "migrate-up-catalog"
@@ -91,7 +91,7 @@ Feature: SQL database blocks, named instances and schema ownership
     Examples:
       | case                               | args                                                 | field     | message                     |
       | An unknown schema mode             | --with postgres --db-schema shared                   | db-schema | use one of external, owned  |
-      | A schema for an unselected name    | --with postgres:orders --db-schema billing=owned     | db-schema | no database instance        |
+      | A schema for an unselected name    | --with postgres:orders --db-schema billing=owned     | db-schema | no instance named           |
       | Two unnamed databases              | --with postgres,mysql                                | with      | name them                   |
       | A duplicate instance name          | --with postgres:orders,mysql:orders                  | with      | used twice                  |
       | An invalid instance name           | --with postgres:Orders_1                             | with      | instance name               |

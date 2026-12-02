@@ -5,7 +5,7 @@ ifeq ($(GOBIN_DIR),)
 GOBIN_DIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: setup run validate sort-imports fix-struct-alignment vet check-dead-code dependency-check tests validate-coverage bdd unit[[if has "postgres" "redis" "sqs"]] compose-up compose-down[[end]][[if has "postgres"]] migrate-up migrate-down[[end]]
+.PHONY: setup run validate sort-imports fix-struct-alignment vet check-dead-code dependency-check tests validate-coverage bdd unit[[if has "postgres" "mysql" "redis" "sqs"]] compose-up compose-down[[end]][[range .OwnedDatabases]] migrate-up[[if not .Primary]]-[[.Name]][[end]] migrate-down[[if not .Primary]]-[[.Name]][[end]][[end]]
 
 setup:
 	go install golang.org/x/tools/cmd/goimports@v0.52.0
@@ -64,7 +64,7 @@ bdd:
 
 unit:
 	go test ./test/unit/... -count=1
-[[- if has "postgres" "redis" "sqs"]]
+[[- if has "postgres" "mysql" "redis" "sqs"]]
 
 compose-up:
 	docker compose up -d
@@ -72,11 +72,14 @@ compose-up:
 compose-down:
 	docker compose down
 [[- end]]
-[[- if has "postgres"]]
+[[- range .OwnedDatabases]]
+[[- $suffix := ""]][[if not .Primary]][[$suffix = print "-" .Name]][[end]]
+[[- $url := print "postgres://$${" .Env "_USER:-app}:$${" .Env "_PASSWORD:-app}@$${" .Env "_HOST:-localhost}:$${" .Env "_PORT:-5432}/$${" .Env "_NAME:-" $.Name "}?sslmode=disable"]]
+[[- if eq .Kind "mysql"]][[$url = print "mysql://$${" .Env "_USER:-app}:$${" .Env "_PASSWORD:-app}@tcp($${" .Env "_HOST:-localhost}:$${" .Env "_PORT:-3306})/$${" .Env "_NAME:-" $.Name "}"]][[end]]
 
-migrate-up:
-	go run -tags postgres github.com/golang-migrate/migrate/v4/cmd/migrate@v4.20.1 -path migrations -database "$${DATABASE_URL:-postgres://app:app@localhost:5432/[[.Name]]?sslmode=disable}" up
+migrate-up[[$suffix]]:
+	go run -tags [[.Kind]] github.com/golang-migrate/migrate/v4/cmd/migrate@v4.20.1 -path [[.MigrationsDir]] -database "[[$url]]" up
 
-migrate-down:
-	go run -tags postgres github.com/golang-migrate/migrate/v4/cmd/migrate@v4.20.1 -path migrations -database "$${DATABASE_URL:-postgres://app:app@localhost:5432/[[.Name]]?sslmode=disable}" down 1
+migrate-down[[$suffix]]:
+	go run -tags [[.Kind]] github.com/golang-migrate/migrate/v4/cmd/migrate@v4.20.1 -path [[.MigrationsDir]] -database "[[$url]]" down 1
 [[- end]]
