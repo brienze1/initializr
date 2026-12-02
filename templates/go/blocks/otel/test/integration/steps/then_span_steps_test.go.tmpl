@@ -1,0 +1,74 @@
+package steps
+
+import (
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/cucumber/godog"
+)
+
+const (
+	spanWaitTimeout  = 2 * time.Second
+	spanSettleWindow = 200 * time.Millisecond
+	spanPollInterval = 20 * time.Millisecond
+)
+
+func registerThenSpanSteps(ctx *godog.ScenarioContext, test *testUtils) {
+	ctx.Step(`^a span named "([^"]*)" should have been recorded$`, test.aSpanNamedShouldHaveBeenRecorded)
+	ctx.Step(`^no span named "([^"]*)" should have been recorded$`, test.noSpanNamedShouldHaveBeenRecorded)
+	ctx.Step(`^the span named "([^"]*)" should be in the same trace as the span named "([^"]*)"$`, test.theSpanNamedShouldBeInTheSameTraceAsTheSpanNamed)
+	ctx.Step(`^the span named "([^"]*)" should be in the trace "([^"]*)"$`, test.theSpanNamedShouldBeInTheTrace)
+}
+
+func (t *testUtils) aSpanNamedShouldHaveBeenRecorded(name string) error {
+	_, err := t.recordedTraceIds(t.expand(name))
+	return err
+}
+
+func (t *testUtils) noSpanNamedShouldHaveBeenRecorded(name string) error {
+	time.Sleep(spanSettleWindow)
+	if traceIds := t.spans.TraceIds(t.expand(name)); len(traceIds) > 0 {
+		return fmt.Errorf("expected no span named %q, got %d", t.expand(name), len(traceIds))
+	}
+	return nil
+}
+
+func (t *testUtils) theSpanNamedShouldBeInTheSameTraceAsTheSpanNamed(name, other string) error {
+	otherTraceIds, err := t.recordedTraceIds(t.expand(other))
+	if err != nil {
+		return err
+	}
+	return t.theSpanNamedShouldBeInOneOf(t.expand(name), otherTraceIds)
+}
+
+func (t *testUtils) theSpanNamedShouldBeInTheTrace(name, traceId string) error {
+	return t.theSpanNamedShouldBeInOneOf(t.expand(name), []string{t.expand(traceId)})
+}
+
+func (t *testUtils) theSpanNamedShouldBeInOneOf(name string, traceIds []string) error {
+	deadline := time.Now().Add(spanWaitTimeout)
+	for {
+		recorded := t.spans.TraceIds(name)
+		if slices.ContainsFunc(recorded, func(traceId string) bool { return slices.Contains(traceIds, traceId) }) {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("no span named %q in the traces %v (recorded in %v)", name, traceIds, recorded)
+		}
+		time.Sleep(spanPollInterval)
+	}
+}
+
+func (t *testUtils) recordedTraceIds(name string) ([]string, error) {
+	deadline := time.Now().Add(spanWaitTimeout)
+	for {
+		if traceIds := t.spans.TraceIds(name); len(traceIds) > 0 {
+			return traceIds, nil
+		}
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("no span named %q was recorded (recorded: %v)", name, t.spans.Names())
+		}
+		time.Sleep(spanPollInterval)
+	}
+}

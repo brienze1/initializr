@@ -1,0 +1,69 @@
+package pkg_test
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"os"
+	"testing"
+
+	"go.opentelemetry.io/otel/trace"
+
+	"[[.Module]]/pkg/logger"
+)
+
+const (
+	traceIdHex = "4bf92f3577b34da6a3ce929d0e0e4736"
+	spanIdHex  = "00f067aa0ba902b7"
+)
+
+func TestLogLineCarriesTheTraceAndSpanIdsOfTheActiveSpan(t *testing.T) {
+	traceId, _ := trace.TraceIDFromHex(traceIdHex)
+	spanId, _ := trace.SpanIDFromHex(spanIdHex)
+	ctx := trace.ContextWithSpanContext(context.Background(), trace.NewSpanContext(trace.SpanContextConfig{TraceID: traceId, SpanID: spanId, TraceFlags: trace.FlagsSampled}))
+
+	line := captureLogLine(t, ctx)
+
+	if line["trace_id"] != traceIdHex {
+		t.Fatalf("trace_id = %v, want %s", line["trace_id"], traceIdHex)
+	}
+	if line["span_id"] != spanIdHex {
+		t.Fatalf("span_id = %v, want %s", line["span_id"], spanIdHex)
+	}
+}
+
+func TestLogLineHasNoTraceIdsWithoutASpan(t *testing.T) {
+	line := captureLogLine(t, context.Background())
+
+	if _, found := line["trace_id"]; found {
+		t.Fatalf("trace_id present without a span: %v", line)
+	}
+	if _, found := line["span_id"]; found {
+		t.Fatalf("span_id present without a span: %v", line)
+	}
+}
+
+func captureLogLine(t *testing.T, ctx context.Context) map[string]any {
+	t.Helper()
+	t.Setenv("LOG_LEVEL", "INFO")
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout := os.Stdout
+	os.Stdout = writer
+	logger.Info(ctx, "traced")
+	os.Stdout = stdout
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	content, err := io.ReadAll(reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := map[string]any{}
+	if err := json.Unmarshal(content, &line); err != nil {
+		t.Fatalf("log line is not JSON: %q", content)
+	}
+	return line
+}

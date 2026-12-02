@@ -24,7 +24,7 @@ a05ffd44ca7c245f6246ae5ebf0c9229849891664a06e5593e88108cbdcf5a32  ./.claude/skil
 b0d3f4d158656956fe9f6cfe872a4c279b11561884af2e2f36983754b2878ab6  ./.claude/skills/persistence.md
 e141b6092b8b6cc648db718b583de664bae3ee81dd9f42244e56b2066cd3f580  ./.claude/skills/pkg-errs.md
 a99d94e4ecabe964b73eb9a1adcf9868fb744604bf7c9a4b48cacabd7e919525  ./.claude/skills/pkg-generic.md
-319819704ef479ffcbfdb9cd47ceee79ac88fd3c90acc0addaaa827405240c16  ./.claude/skills/pkg-http.md
+e7168dba2b5be39dd12690d40c10583390247fa729fa8680218b208cab396e55  ./.claude/skills/pkg-http.md
 dcdeb00bc244e00e9e9ccafcc70fd883b4c0e34381134fe74e04710e2fe4df2f  ./.claude/skills/pkg-lifecycle.md
 e2f1296619660da18709e78396f30eef282316dbbff61f5944a0f92a6766463e  ./.claude/skills/pkg-logger.md
 b4c77a4da8707d1e8792b2cf8a8c3ea6d614b63777c97ea35003b7ec97817da5  ./.claude/skills/pkg-timeutils.md
@@ -99,7 +99,7 @@ ff5960cbfe6fa40382cd6e6cf6171b66aaac38b3f449e7f0a6f63f1894fcd4ee  ./internal/inf
 1c81f3e3376e93dac4f6c472324f45b5b52ff5a645cee8fc38307d13296b2f29  ./internal/infra/dependency/entrypoint/item_controller.go
 6f2f293a6f7c0abdd7b30613b82a7cc8da52b6663b9b87f1e6c9a062e0417490  ./internal/infra/dependency/entrypoint/path_validator.go
 7e6414a69260d7a5cf49e0cadcd4c7fafe8968959baa595c050fe5865d06a04d  ./internal/infra/dependency/entrypoint/payload_validator.go
-cfb4fc6916e1b34865d7d66bb5edff177c8ba6897671f8c8e05851b17a2ca19d  ./internal/infra/dependency/http/client.go
+5af191fb25452f00b66ec37dafab77bbf5859fd48b32e2c72a1de469d123e166  ./internal/infra/dependency/http/client.go
 481d0e9ecf1a0be813edec7bd62cb6b2a95821984657fee647cc316682ab29fe  ./internal/infra/dependency/integration/item_persistence.go
 a8ffea77aa2024695530e862f5c95acc6e1c70a4c559c4038999cea454853070  ./internal/infra/dependency/integration/jwk_webservice.go
 d5e9b1fc28c608a9fff3baafcd3233be85219e02e6cfdcd8d855f591dcf9256f  ./internal/infra/dependency/lifecycle/registry.go
@@ -168,7 +168,7 @@ fa6675e9c40a90909618bd1e65542d6b333a042e2e0441d79d945b3536592966  ./test/integra
 c423ecd33a0a20359723f70c632a466764e15a84855bec67f262089c384fa1ad  ./test/integration/steps/given_env_steps_test.go
 85e3d16645cf818d78f841067ad74f55a00a84156df450ac76450167d75b7bc5  ./test/integration/steps/given_token_steps_test.go
 5555fd6e496fd834615bfe3f5b606ba279c097f85ad2c885a0d7750823701484  ./test/integration/steps/helpers_test.go
-4ea7a30388180770e9c97746db473d9af9d939de4cfee12eadf3c92d7c03a152  ./test/integration/steps/step_definitions_test.go
+2df98f2b16ec1fc60e5bbe70ad6be39d782f428873508d84ed73c76203e85820  ./test/integration/steps/step_definitions_test.go
 377254efc4c52a7b7eaeaeb02584aab1b5c9319e1e226f6c12d1edeb803033a7  ./test/integration/steps/then_api_steps_test.go
 20815bd5b239b0cadb167d11c85bff643ab69cd7998aba292c7d4faf5c24852e  ./test/integration/steps/then_response_steps_test.go
 fddf4900521bc9aba0abbbae0d16a893b1e1fc59b02715c154955cd046180b79  ./test/integration/steps/when_http_steps_test.go

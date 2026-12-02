@@ -1,0 +1,49 @@
+package mock
+
+import (
+	"sync"
+
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+)
+
+type SpanRecorder struct {
+	Provider *sdktrace.TracerProvider
+	exporter *tracetest.InMemoryExporter
+}
+
+var spanRecorderOnce sync.Once
+var spanRecorderInstance *SpanRecorder
+
+func NewSpanRecorder() *SpanRecorder {
+	spanRecorderOnce.Do(func() {
+		exporter := tracetest.NewInMemoryExporter()
+		spanRecorderInstance = &SpanRecorder{
+			exporter: exporter,
+			Provider: sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter), sdktrace.WithSampler(sdktrace.AlwaysSample())),
+		}
+	})
+	return spanRecorderInstance
+}
+
+func (s *SpanRecorder) TraceIds(name string) []string {
+	traceIds := []string{}
+	for _, span := range s.exporter.GetSpans() {
+		if span.Name == name {
+			traceIds = append(traceIds, span.SpanContext.TraceID().String())
+		}
+	}
+	return traceIds
+}
+
+func (s *SpanRecorder) Names() []string {
+	names := []string{}
+	for _, span := range s.exporter.GetSpans() {
+		names = append(names, span.Name)
+	}
+	return names
+}
+
+func (s *SpanRecorder) Reset() {
+	s.exporter.Reset()
+}

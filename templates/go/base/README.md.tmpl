@@ -96,6 +96,11 @@ All configuration comes from environment variables; `.env.example` lists them wi
 | `JOB_COUNT_ITEMS_LOCK_TTL` / `_ON_LOCK_ERROR` | `4m` / `fail-open` | how long a tick holds its lock, and whether the job runs (`fail-open`) or skips (`fail-closed`) when the lock cannot be checked |
 [[- end]]
 [[- end]]
+[[- if has "otel"]]
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:4318` | OTLP/HTTP collector base URL traces are exported to (`/v1/traces` is appended) |
+| `OTEL_TRACES_SAMPLER` / `OTEL_TRACES_SAMPLER_ARG` | `parentbased_traceidratio` / `1.0` | sampler name (`always_on`, `always_off`, `traceidratio`, `parentbased_always_on`, `parentbased_always_off`, `parentbased_traceidratio`) and its ratio |
+| `DEPLOYMENT_ENVIRONMENT` | `local` | deployment environment recorded on every span; the service version comes from `make build` / `make run` (`VERSION`) |
+[[- end]]
 [[- if has "http-client"]]
 | `OUTBOUND_API_URL` / `OUTBOUND_API_TIMEOUT` | `http://localhost:9001` / `2s` | the validation API and its timeout |
 [[- end]]

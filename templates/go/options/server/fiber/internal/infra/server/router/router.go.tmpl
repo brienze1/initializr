@@ -60,6 +60,9 @@ func FiberRouter(
 func (r *router) Route() *fiber.App {
 	app := fiber.New(fiber.Config{DisableStartupMessage: true})
 	app.Use(recover.New())
+[[- if has "otel"]]
+	app.Use(middleware.FiberTelemetry())
+[[- end]]
 	app.Use(middleware.FiberMiddleware(integrationMiddleware.NewCorsMiddleware()))
 
 	public := app.Group("")

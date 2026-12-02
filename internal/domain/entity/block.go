@@ -16,6 +16,7 @@ type Block struct {
 	Skills      []string
 	Requires    []string
 	Instances   bool
+	Pairs       bool
 }
 
 func (b Block) IsAvailable() bool {

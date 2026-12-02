@@ -1,0 +1,67 @@
+[[- if has "sqs" "rabbitmq" -]]
+package publisher
+
+import (
+	"context"
+
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/message"
+	"[[.Module]]/pkg/logger"
+)
+
+const tracerName = "[[.Module]]/internal/integration/publisher"
+
+type tracedPublisher[T any] struct {
+	publisher   adapter.MessagePublisher[T]
+	tracer      trace.Tracer
+	destination string
+}
+
+func NewTracedPublisher[T any](publisher adapter.MessagePublisher[T], destination string) adapter.MessagePublisher[T] {
+	return &tracedPublisher[T]{publisher: publisher, destination: destination, tracer: otel.Tracer(tracerName)}
+}
+
+func (t *tracedPublisher[T]) Publish(ctx context.Context, msg message.Message[T]) error {
+	logger.Debug(ctx, "Started", map[string]any{"destination": t.destination, "type": msg.Type})
+
+	ctx, span := t.start(ctx)
+	defer span.End()
+	if err := t.publisher.Publish(ctx, msg); err != nil {
+		return failed(span, err)
+	}
+
+	logger.Debug(ctx, "Finished", map[string]any{"destination": t.destination, "type": msg.Type})
+	return nil
+}
+
+func (t *tracedPublisher[T]) PublishBatch(ctx context.Context, msgs []message.Message[T]) error {
+	logger.Debug(ctx, "Started", map[string]any{"destination": t.destination, "messages": len(msgs)})
+
+	ctx, span := t.start(ctx, attribute.Int("messaging.batch.message_count", len(msgs)))
+	defer span.End()
+	if err := t.publisher.PublishBatch(ctx, msgs); err != nil {
+		return failed(span, err)
+	}
+
+	logger.Debug(ctx, "Finished", map[string]any{"destination": t.destination, "messages": len(msgs)})
+	return nil
+}
+
+func (t *tracedPublisher[T]) start(ctx context.Context, attributes ...attribute.KeyValue) (context.Context, trace.Span) {
+	return t.tracer.Start(ctx, "publish "+t.destination,
+		trace.WithSpanKind(trace.SpanKindProducer),
+		trace.WithAttributes(append(attributes, attribute.String("messaging.destination.name", t.destination))...),
+	)
+}
+
+func failed(span trace.Span, err error) error {
+	span.RecordError(err)
+	span.SetStatus(codes.Error, err.Error())
+	return err
+}
+[[ end -]]

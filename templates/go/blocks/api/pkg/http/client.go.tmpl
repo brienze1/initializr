@@ -24,8 +24,8 @@ type customHttp struct {
 	logger loggerAdapter
 }
 
-func HttpClient(timeout time.Duration, logger loggerAdapter) Client {
-	return &customHttp{client: &http.Client{Timeout: timeout}, logger: logger}
+func HttpClient(timeout time.Duration, [[if has "otel"]]transport http.RoundTripper, [[end]]logger loggerAdapter) Client {
+	return &customHttp{client: &http.Client{Timeout: timeout[[if has "otel"]], Transport: transport[[end]]}, logger: logger}
 }
 
 func (c *customHttp) Do(ctx context.Context, req *http.Request) (*http.Response, error) {

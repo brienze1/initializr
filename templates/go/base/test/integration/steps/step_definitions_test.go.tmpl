@@ -18,8 +18,16 @@ import (
 
 	application "[[.Module]]/internal/infra"
 	"[[.Module]]/internal/infra/dependency/database"
+[[- if or (eq (option "auth") "jwt") (has "http-client")]]
+	httpDependency "[[.Module]]/internal/infra/dependency/http"
+[[- end]]
 [[- if has "rabbitmq"]]
 	"[[.Module]]/internal/infra/dependency/messaging"
+[[- end]]
+[[- if has "otel"]]
+	"[[.Module]]/internal/infra/dependency/telemetry"
+[[- end]]
+[[- if has "rabbitmq"]]
 	"[[.Module]]/internal/infra/properties"
 [[- if has "worker"]]
 	entrypointDto "[[.Module]]/internal/integration/entrypoint/dto"
@@ -28,6 +36,10 @@ import (
 [[- end]]
 [[- if .Databases]]
 	"[[.Module]]/internal/integration/persistence/model"
+[[- end]]
+[[- if or (eq (option "auth") "jwt") (has "http-client")]]
+	httpClient "[[.Module]]/pkg/http"
+	"[[.Module]]/pkg/logger"
 [[- end]]
 [[- if not .Databases]]
 	"[[.Module]]/pkg/memorystore"
@@ -69,6 +81,9 @@ type testUtils struct {
 [[- end]]
 [[- if has "rabbitmq"]]
 	broker   *mock.Broker
+[[- end]]
+[[- if has "otel"]]
+	spans    *mock.SpanRecorder
 [[- end]]
 	client   *http.Client
 	response *response
@@ -135,11 +150,20 @@ func newTestUtils() *testUtils {
 [[- if has "rabbitmq"]]
 			broker: mock.NewBroker(),
 [[- end]]
+[[- if has "otel"]]
+			spans:  mock.NewSpanRecorder(),
+[[- end]]
 			client: &http.Client{Timeout: 10 * time.Second},
 			port:   port,
 			uri:    "http://localhost:" + port,
 		}
 		timeutils.SetCurrentTimeProvider(test.time.Now)
+[[- if has "otel"]]
+		telemetry.SetTracerProvider(test.spans.Provider)
+[[- end]]
+[[- if or (eq (option "auth") "jwt") (has "http-client")]]
+		httpDependency.SetHttpClient(httpClient.HttpClient(10*time.Second, [[if has "otel"]]http.DefaultTransport, [[end]]logger.LoggerWrapper()))
+[[- end]]
 [[- if .Databases]]
 		test.dbs = map[string]*mock.Db{
 [[- range .Databases]]
@@ -213,6 +237,9 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 [[- if has "rabbitmq"]]
 	registerThenBrokerSteps(ctx, test)
 [[- end]]
+[[- if has "otel"]]
+	registerThenSpanSteps(ctx, test)
+[[- end]]
 }
 
 func (t *testUtils) before() error {
@@ -226,6 +253,9 @@ func (t *testUtils) before() error {
 [[- end]]
 [[- if has "rabbitmq"]]
 	t.broker.Reset()
+[[- end]]
+[[- if has "otel"]]
+	t.spans.Reset()
 [[- end]]
 [[- if has "redis"]]
 	if err := t.redis.Reset(); err != nil {

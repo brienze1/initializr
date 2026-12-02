@@ -15,6 +15,7 @@ import (
 func registerGivenBrokerSteps(ctx *godog.ScenarioContext, test *testUtils) {
 	ctx.Step(`^the broker is unavailable$`, test.theBrokerIsUnavailable)
 	ctx.Step(`^a message of type "([^"]*)" is published to "([^"]*)" with the following payload$`, test.aMessageOfTypeIsPublishedToWithTheFollowingPayload)
+	ctx.Step(`^a message of type "([^"]*)" is published to "([^"]*)" with the attribute "([^"]*)" equal to "([^"]*)" and the following payload$`, test.aMessageOfTypeIsPublishedToWithTheAttributeEqualToAndTheFollowingPayload)
 	ctx.Step(`^the following messages are published to "([^"]*)"$`, test.theFollowingMessagesArePublishedTo)
 [[- if has "worker"]]
 	ctx.Step(`^the consumer of "([^"]*)" fails (\d+) times$`, test.theConsumerOfFailsTimes)
@@ -29,6 +30,10 @@ func (t *testUtils) theBrokerIsUnavailable() error {
 
 func (t *testUtils) aMessageOfTypeIsPublishedToWithTheFollowingPayload(messageType, destination string, payload *godog.DocString) error {
 	return t.broker.Publish(destination, mock.BrokerMessage{Type: messageType, Body: t.expand(payload.Content), Attributes: map[string]string{}})
+}
+
+func (t *testUtils) aMessageOfTypeIsPublishedToWithTheAttributeEqualToAndTheFollowingPayload(messageType, destination, attribute, value string, payload *godog.DocString) error {
+	return t.broker.Publish(destination, mock.BrokerMessage{Type: messageType, Body: t.expand(payload.Content), Attributes: map[string]string{attribute: t.expand(value)}})
 }
 
 func (t *testUtils) theFollowingMessagesArePublishedTo(destination string, table *godog.Table) error {

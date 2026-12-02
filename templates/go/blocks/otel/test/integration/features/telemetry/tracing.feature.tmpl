@@ -1,0 +1,60 @@
+#language: en
+#utf-8
+
+@all @tracing
+Feature: Requests and messages are traced through the global provider
+
+[[ if or (eq (option "auth") "jwt") (has "http-client") -]]
+  Background:
+[[ end -]]
+[[ if eq (option "auth") "jwt" -]]
+    Given the header contains a token with the scopes "items:read items:write"
+[[ end -]]
+[[ if has "http-client" -]]
+    [[if eq (option "auth") "jwt"]]And[[else]]Given[[end]] the "POST" request to "/v1/validate-item" returns status 200 with the following response
+      """
+      {"valid": true}
+      """
+[[ end -]]
+
+  @tracing_server
+  Scenario: Every request records a server span named after its method and route
+    When I call "POST" "/v1/items" with the following payload
+      """
+      {"name": "Traced"}
+      """
+    Then the status returned should be 201
+    And I save the response field "id" as "item_id"
+    When I call "GET" "/v1/items/{{item_id}}"
+    Then the status returned should be 200
+    And a span named "POST /v1/items" should have been recorded
+    And a span named "GET /v1/items/:id" should have been recorded
+
+  @tracing_health_untraced
+  Scenario: The health check is not traced
+    When I call "GET" "/health"
+    Then no span named "GET /health" should have been recorded
+[[- if has "rabbitmq"]]
+
+  @tracing_publish
+  Scenario: Publishing an item event is a span in the request trace and the message carries the trace context
+    When I call "POST" "/v1/items" with the following payload
+      """
+      {"name": "Propagated"}
+      """
+    Then the status returned should be 201
+    And the span named "publish items.events" should be in the same trace as the span named "POST /v1/items"
+    And the broker destination "items.events" should have received the 1 message with the attribute "traceparent"
+[[- end]]
+[[- if and (has "worker") (has "rabbitmq")]]
+
+  @tracing_consume
+  Scenario: Consuming a message continues the trace it carries
+    When a message of type "item.create" is published to "items.commands" with the attribute "traceparent" equal to "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01" and the following payload
+      """
+      {"name": "Continued"}
+      """
+    Then the broker destination "items.commands" should have delivered the 1 message 1 times
+    And the span named "process items.commands" should be in the trace "4bf92f3577b34da6a3ce929d0e0e4736"
+    And the span named "publish items.events" should be in the trace "4bf92f3577b34da6a3ce929d0e0e4736"
+[[- end]]

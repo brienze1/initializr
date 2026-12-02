@@ -65,6 +65,9 @@ func (r *router) Route() http.Handler {
 	app := gin.New()
 	app.HandleMethodNotAllowed = true
 	app.Use(gin.RecoveryWithWriter(io.Discard))
+[[- if has "otel"]]
+	app.Use(middleware.GinTelemetry())
+[[- end]]
 	app.Use(middleware.UnhandledErrors())
 	app.Use(middleware.GinMiddleware(integrationMiddleware.NewCorsMiddleware()))
 

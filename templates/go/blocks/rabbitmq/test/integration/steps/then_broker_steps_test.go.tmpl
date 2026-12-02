@@ -12,6 +12,7 @@ func registerThenBrokerSteps(ctx *godog.ScenarioContext, test *testUtils) {
 	ctx.Step(`^the broker destination "([^"]*)" should have received (\d+) messages$`, test.theBrokerDestinationShouldHaveReceivedMessages)
 	ctx.Step(`^the broker destination "([^"]*)" should have received the (\d+) message of type "([^"]*)"$`, test.theBrokerDestinationShouldHaveReceivedTheMessageOfType)
 	ctx.Step(`^the broker destination "([^"]*)" should have received the (\d+) message with "([^"]*)" field equal to "([^"]*)"$`, test.theBrokerDestinationShouldHaveReceivedTheMessageWithFieldEqualTo)
+	ctx.Step(`^the broker destination "([^"]*)" should have received the (\d+) message with the attribute "([^"]*)"$`, test.theBrokerDestinationShouldHaveReceivedTheMessageWithTheAttribute)
 [[- if has "worker"]]
 	ctx.Step(`^the broker destination "([^"]*)" should have delivered the (\d+) message (\d+) times$`, test.theBrokerDestinationShouldHaveDeliveredTheMessageTimes)
 [[- end]]
@@ -50,6 +51,17 @@ func (t *testUtils) theBrokerDestinationShouldHaveReceivedTheMessageWithFieldEqu
 	}
 	if actual := render(value); actual != t.expand(expected) {
 		return fmt.Errorf("message %d on %q field %q: expected %q, got %q", index, destination, field, t.expand(expected), actual)
+	}
+	return nil
+}
+
+func (t *testUtils) theBrokerDestinationShouldHaveReceivedTheMessageWithTheAttribute(destination string, index int, attribute string) error {
+	received, err := t.receivedMessage(destination, index)
+	if err != nil {
+		return err
+	}
+	if received.Attributes[attribute] == "" {
+		return fmt.Errorf("message %d on %q has no attribute %q (attributes: %v)", index, destination, attribute, received.Attributes)
 	}
 	return nil
 }

@@ -13,8 +13,8 @@ Feature: List the catalog of languages and blocks
     And the stdout JSON field "command" should be "catalog"
     And the stdout JSON array "result.languages" should have 1 items
     And the stdout JSON field "result.languages.0.id" should be "go"
-    And the stdout JSON array "result.languages.0.blocks" should have 13 items
-    And the stdout JSON array "result.languages.0.blocks" should have 8 items where "status" is "available"
+    And the stdout JSON array "result.languages.0.blocks" should have 14 items
+    And the stdout JSON array "result.languages.0.blocks" should have 9 items where "status" is "available"
     And the stdout JSON array "result.languages.0.blocks" should have 5 items where "status" is "planned"
     And the stderr should be empty
 
@@ -35,6 +35,7 @@ Feature: List the catalog of languages and blocks
       | http-client    | integration | available |
       | rabbitmq       | integration | available |
       | worker         | entrypoint  | available |
+      | otel           | integration | available |
       | kafka-consumer | entrypoint  | planned   |
       | sqs-consumer   | entrypoint  | planned   |
       | grpc           | entrypoint  | planned   |
@@ -109,3 +110,6 @@ Feature: List the catalog of languages and blocks
     And the stdout JSON array "result.languages.0.blocks.7.options" should have 0 items
     And the stdout JSON field "result.languages.0.blocks.0.requires" should not exist
     And the stdout JSON field "result.languages.0.blocks.6.requires" should not exist
+    And the stdout JSON field "result.languages.0.blocks.8.id" should be "otel"
+    And the stdout JSON field "result.languages.0.blocks.8.requires" should not exist
+    And the stdout JSON field "result.languages.0.blocks.8.pairs" should not exist

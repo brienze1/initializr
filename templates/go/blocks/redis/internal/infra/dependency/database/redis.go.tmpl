@@ -4,7 +4,8 @@ import (
 	"context"
 	"sync"
 
-	"github.com/redis/go-redis/v9"
+	[[if has "otel"]]"github.com/redis/go-redis/extra/redisotel/v9"
+	[[end]]"github.com/redis/go-redis/v9"
 
 	"[[.Module]]/internal/infra/dependency/lifecycle"
 	"[[.Module]]/internal/infra/properties"
@@ -17,6 +18,11 @@ func GetRedis() redis.UniversalClient {
 	if redisInstance == nil {
 		redisOnce.Do(func() {
 			client := redis.NewClient(&redis.Options{Addr: properties.Properties().Redis.Addr})
+[[- if has "otel"]]
+			if err := redisotel.InstrumentTracing(client); err != nil {
+				panic("failed to instrument the redis client: " + err.Error())
+			}
+[[- end]]
 			redisInstance = client
 			lifecycle.GetRegistry().Register("redis", func(context.Context) error {
 				return client.Close()

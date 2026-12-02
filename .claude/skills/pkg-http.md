@@ -6,7 +6,7 @@ version: 1.0.0
 
 # Package: http — HTTP Client Wrapper
 
-The `http` package provides a custom HTTP client that wraps Go's `http.Client` with structured logging, sensitive data masking, and tracing support. It exposes a `Client` interface for easy mocking in tests.
+The `http` package provides a custom HTTP client that wraps Go's `http.Client` with structured logging and sensitive data masking. Trace propagation comes from the transport it is given, not from the package. It exposes a `Client` interface for easy mocking in tests.
 
 **Location:** `pkg/http/`
 
@@ -72,14 +72,14 @@ filteredPayload["access_token"] = "******"
 ```
 
 ### Tracing Integration
-Injects DataDog trace context into outgoing HTTP headers when tracing is enabled:
+The package never imports a tracing library. When the service traces with OpenTelemetry, the client getter
+(`internal/infra/dependency/http/client.go`) builds the client on an OpenTelemetry-instrumented transport. That
+transport creates one client span per request and injects the W3C trace context (`traceparent`, `tracestate`,
+`baggage`) into the outgoing headers through the global propagator. The request is always sent with the caller's
+context (`req.WithContext(ctx)`), so the transport sees the active span:
 ```go
-func (c *customHttp) withContext(ctx context.Context, req *http.Request) *http.Client {
-    if span, found := tracer.SpanFromContext(ctx); found {
-        _ = tracer.Inject(span.Context(), tracer.HTTPHeadersCarrier(req.Header))
-    }
-    return c.client
-}
+// internal/infra/dependency/http/client.go — the only place the transport is chosen
+client := httpClient.HttpClient(clientTimeout, otelhttp.NewTransport(http.DefaultTransport), logger.LoggerWrapper())
 ```
 
 ### Body Preservation

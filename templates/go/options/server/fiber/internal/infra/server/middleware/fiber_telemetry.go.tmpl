@@ -1,0 +1,31 @@
+[[- if has "otel" -]]
+package middleware
+
+import (
+	"strings"
+
+	"github.com/gofiber/contrib/otelfiber/v2"
+	"github.com/gofiber/fiber/v2"
+)
+
+const healthPath = "/health"
+
+func FiberTelemetry() fiber.Handler {
+	return otelfiber.Middleware(
+		otelfiber.WithNext(func(c *fiber.Ctx) bool {
+			return c.Path() == healthPath
+		}),
+		otelfiber.WithSpanNameFormatter(func(c *fiber.Ctx) string {
+			return spanName(c.Method(), c.Route().Path)
+		}),
+		otelfiber.WithoutMetrics(true),
+	)
+}
+
+func spanName(method, route string) string {
+	if len(route) > 1 {
+		route = strings.TrimSuffix(route, "/")
+	}
+	return strings.TrimSpace(method + " " + route)
+}
+[[ end -]]

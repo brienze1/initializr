@@ -16,6 +16,7 @@ type Block struct {
 	Skills      []string      `json:"skills"`
 	Requires    []string      `json:"requires"`
 	Instances   bool          `json:"instances"`
+	Pairs       bool          `json:"pairs"`
 }
 
 func (b Block) ToEntity() entity.Block {
@@ -33,5 +34,6 @@ func (b Block) ToEntity() entity.Block {
 		Skills:      append([]string{}, b.Skills...),
 		Requires:    append([]string{}, b.Requires...),
 		Instances:   b.Instances,
+		Pairs:       b.Pairs,
 	}
 }
