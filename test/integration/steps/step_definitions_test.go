@@ -49,6 +49,9 @@ func TestFeatures(t *testing.T) {
 	filesystem := mock.NewFilesystem()
 	defer filesystem.Cleanup()
 	binaryPath, binaryErr = buildBinary(repo)
+	if binaryErr == nil {
+		defer os.RemoveAll(filepath.Dir(binaryPath))
+	}
 
 	suite := godog.TestSuite{
 		ScenarioInitializer: func(s *godog.ScenarioContext) {
@@ -69,7 +72,11 @@ func TestFeatures(t *testing.T) {
 }
 
 func buildBinary(repo string) (string, error) {
-	output := filepath.Join(os.TempDir(), "initializr-bdd-bin", "initializr")
+	directory, err := os.MkdirTemp("", "initializr-bdd-bin-")
+	if err != nil {
+		return "", err
+	}
+	output := filepath.Join(directory, "initializr")
 	args := []string{"build", "-o", output}
 	if coverPkgs := os.Getenv("INITIALIZR_COVER_PKGS"); coverPkgs != "" {
 		args = append(args, "-cover", "-coverpkg="+coverPkgs)
