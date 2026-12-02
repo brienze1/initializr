@@ -11,6 +11,9 @@ import (
 func (t *testUtils) expand(value string) string {
 	value = strings.ReplaceAll(value, "{{root}}", t.filesystem.Root())
 	value = strings.ReplaceAll(value, "{{repo}}", t.repo)
+	for name, saved := range t.saved {
+		value = strings.ReplaceAll(value, "{{saved."+name+"}}", saved)
+	}
 	return value
 }
 

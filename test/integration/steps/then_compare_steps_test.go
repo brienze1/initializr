@@ -2,6 +2,8 @@ package steps
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"path"
@@ -16,6 +18,7 @@ func registerThenCompareSteps(ctx *godog.ScenarioContext, test *testUtils) {
 	ctx.Step(`^I save the (stdout|stderr|response) JSON field "([^"]*)" as "([^"]*)"$`, test.iSaveTheStreamJSONFieldAs)
 	ctx.Step(`^the (stdout|stderr|response) JSON field "([^"]*)" should equal the saved "([^"]*)"$`, test.theStreamJSONFieldShouldEqualTheSaved)
 	ctx.Step(`^I save the content of the file "([^"]*)" as "([^"]*)"$`, test.iSaveTheContentOfTheFileAs)
+	ctx.Step(`^I save the sha256 of the file "([^"]*)" as "([^"]*)"$`, test.iSaveTheSha256OfTheFileAs)
 	ctx.Step(`^the file "([^"]*)" should have the saved content "([^"]*)"$`, test.theFileShouldHaveTheSavedContent)
 	ctx.Step(`^every match of "([^"]*)" in the file "([^"]*)" should exist under "([^"]*)"$`, test.everyMatchShouldExistUnder)
 	ctx.Step(`^every match of "([^"]*)" in the file "([^"]*)" should exist under "([^"]*)" with suffix "([^"]*)"$`, test.everyMatchShouldExistUnderWithSuffix)
@@ -51,6 +54,16 @@ func (t *testUtils) iSaveTheContentOfTheFileAs(file, name string) error {
 		return err
 	}
 	t.saved[name] = string(content)
+	return nil
+}
+
+func (t *testUtils) iSaveTheSha256OfTheFileAs(file, name string) error {
+	content, err := os.ReadFile(t.path(file))
+	if err != nil {
+		return err
+	}
+	sum := sha256.Sum256(content)
+	t.saved[name] = hex.EncodeToString(sum[:])
 	return nil
 }
 

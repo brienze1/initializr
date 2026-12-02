@@ -61,8 +61,8 @@ For CLAUDE.md, "disk checksum" is the checksum of the on-disk block. An update w
 - **Next manifest**: the new version and the generation's resolved selection. Checksums = rendered checksums for
   every rendered managed path, except a skipped CLAUDE.md, which keeps its recorded checksum if it had one.
 - `HasConflicts()` = conflicts exist and not `Force`.
-- `Writes(manifestFile)` = created + updated files, plus the manifest file when its bytes differ from the snapshot's
-  `.initializr.json`.
+- `Writes(manifestFile)` = created + updated files (sorted), then **last** the manifest file when its bytes differ
+  from the snapshot's `.initializr.json`. Writing it last means a failed write leaves the previous manifest in place.
 - `ResultFor(manifestFile)`: `updated` includes `.initializr.json` when it is written. All lists are sorted.
 
 ## UpgradeResult
