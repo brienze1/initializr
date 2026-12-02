@@ -1,95 +1,62 @@
 ---
-name: Mock - Broker (Message Broker)
-description: Use when creating or referencing the message broker mock (RabbitMQ, generic) for BDD tests.
+name: Mock - Broker (In-Memory Messaging)
+description: Use when creating or referencing the in-memory broker for BDD tests, publishing messages in a scenario, asserting on published or dead-lettered messages, or simulating broker and consumer failures.
 version: 1.0.0
 ---
 
-# Mock: Broker (Message Broker)
+# Mock: Broker (In-Memory)
 
-Generic message broker mock that tracks published messages. Works with RabbitMQ, SQS-based brokers, or any publish/subscribe pattern.
+Replaces the broker **ports** — `adapter.MessagePublisher[T]` and `adapter.MessageConsumer[T]` — with an in-memory
+broker that honours the same result contract as the real implementation. No container, no network.
 
 **Location:** `test/integration/mock/broker.go`
 
-> **Note:** Comments in code examples throughout this skill are for teaching purposes only. In actual code, follow the comments skill — no inline comments inside function bodies (see `comments.md`).
-
-```go
-package mock
-
-import (
-    "context"
-    "encoding/json"
-    "sync"
-)
-
-type BrokerClient[T any] struct {
-    mu       sync.RWMutex
-    messages []T
-    Builder  func() BrokerProducer[T]  // Factory for DI injection
-}
-
-type BrokerProducer[T any] interface {
-    Publish(ctx context.Context, message T) error
-}
-
-func NewBrokerClient[T any]() *BrokerClient[T] {
-    b := &BrokerClient[T]{
-        messages: make([]T, 0),
-    }
-    b.Builder = func() BrokerProducer[T] { return b }
-    return b
-}
-
-func (b *BrokerClient[T]) Publish(ctx context.Context, message T) error {
-    b.mu.Lock()
-    defer b.mu.Unlock()
-    b.messages = append(b.messages, message)
-    return nil
-}
-
-// Inspection methods
-func (b *BrokerClient[T]) GetMessages() []T {
-    b.mu.RLock()
-    defer b.mu.RUnlock()
-    return b.messages
-}
-
-func (b *BrokerClient[T]) GetMessageCount() int {
-    b.mu.RLock()
-    defer b.mu.RUnlock()
-    return len(b.messages)
-}
-
-func (b *BrokerClient[T]) GetMessage(index int) *T {
-    b.mu.RLock()
-    defer b.mu.RUnlock()
-    if index < 0 || index >= len(b.messages) { return nil }
-    return &b.messages[index]
-}
-
-func (b *BrokerClient[T]) GetMessageAsJSON(index int) map[string]any {
-    msg := b.GetMessage(index)
-    if msg == nil { return nil }
-    data, _ := json.Marshal(msg)
-    var result map[string]any
-    json.Unmarshal(data, &result)
-    return result
-}
-
-func (b *BrokerClient[T]) Reset() {
-    b.mu.Lock()
-    defer b.mu.Unlock()
-    b.messages = make([]T, 0)
-}
-```
-
-**Usage:**
-```go
-test.broker = mock.NewBrokerClient[any]()
-broker.SetBrokerBuilder(test.broker.Builder)  // ONE-TIME injection in InitializeScenario
-```
-
-**Lifecycle:** The broker mock is created once and injected once via `broker.SetBrokerBuilder()` in `InitializeScenario`. The `Reset()` method clears all accumulated messages between BDD scenarios. The mock instance is never recreated or re-injected — only its internal state is cleared.
-
 ---
 
-- [ ] Follows the comments skill — no inline comments, no unnecessary Go doc comments (see comments.md)
+## API
+
+```go
+func NewBroker() *Broker                                        // singleton
+func NewBrokerPublisher[T any](broker *Broker, name string, contextToAttributes func(ctx context.Context) map[string]string) adapter.MessagePublisher[T]
+func NewBrokerConsumer[T any](broker *Broker, name string, maxRetries int, attributesToContext func(ctx context.Context, attributes map[string]string) context.Context) adapter.MessageConsumer[T] // with the worker
+
+func (b *Broker) Publish(name string, messages ...BrokerMessage) error // raw publish (bypasses the port)
+func (b *Broker) Received(name string) []BrokerMessage                // waits until deliveries settle
+func (b *Broker) Fail()                                               // broker unavailable
+func (b *Broker) FailConsumer(name string, times int)                 // next N deliveries fail (retry)
+func (b *Broker) Disconnect(name string)                              // consumer reports reconnecting
+func (b *Broker) Reset()
+```
+
+- Destinations are plain names (`items.events`, `items.commands`); dead letters go to `<name>.dlq`.
+- A publish to a destination with a consumer delivers on a goroutine; retries happen immediately (no `RETRY_DELAY`).
+  `Received` waits for pending deliveries, so steps can assert right after publishing.
+- `BrokerMessage.Deliveries` counts deliveries of a consumed message (1 + retries).
+
+## Wiring (bootstrap)
+
+```go
+messaging.SetRabbitmqItemEventsPublisher(mock.NewBrokerPublisher[dto.ItemEvent](test.broker,
+    messaging.NameResolver(properties.Properties().Messaging.ItemsEventsExchange), messaging.ContextToAttributes))
+messaging.SetItemCommandsConsumer(mock.NewBrokerConsumer[entrypointDto.CreateItem](test.broker,
+    messaging.NameResolver(properties.Properties().Messaging.ItemsCommandsQueue),
+    properties.Properties().Messaging.ItemsCommands.MaxRetries, messaging.AttributesToContext))
+```
+
+The fakes receive the same hooks as the real ports. `before()` calls `test.broker.Reset()`.
+
+## Steps
+
+| Step | Purpose |
+|---|---|
+| `the broker is unavailable` | every publish fails |
+| `a message of type "T" is published to "D" with the following payload` | raw publish (docstring body, may be invalid JSON) |
+| `the following messages are published to "D"` | table `type \| payload`, published with `PublishBatch` through the port |
+| `the consumer of "D" fails N times` | the next N deliveries fail before the handler runs |
+| `the consumer of "D" loses its connection` | consumer status `reconnecting` until reset |
+| `the broker destination "D" should have received N messages` | count |
+| `the broker destination "D" should have received the N message of type "T"` | type of the Nth message |
+| `the broker destination "D" should have received the N message with "path" field equal to "V"` | JSON body field |
+| `the broker destination "D" should have delivered the N message K times` | deliveries (1 + retries) |
+
+Follow `mock-generic.md`: one instance, reset state not instances, thread-safe.

@@ -1,0 +1,50 @@
+[[- if has "worker" -]]
+package consumer
+
+import (
+	"context"
+	"encoding/json"
+
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/message"
+	"[[.Module]]/pkg/errs"
+	"[[.Module]]/pkg/logger"
+	"[[.Module]]/pkg/rabbitmq"
+)
+
+type rabbitmqConsumer[T any] struct {
+	consumer            rabbitmq.Consumer
+	attributesToContext func(ctx context.Context, attributes map[string]string) context.Context
+}
+
+func NewRabbitmqConsumer[T any](consumer rabbitmq.Consumer, attributesToContext func(ctx context.Context, attributes map[string]string) context.Context) adapter.MessageConsumer[T] {
+	return &rabbitmqConsumer[T]{consumer: consumer, attributesToContext: attributesToContext}
+}
+
+func (r *rabbitmqConsumer[T]) Start(ctx context.Context, handler func(ctx context.Context, msg message.Message[T]) error) error {
+	return r.consumer.Start(ctx, func(ctx context.Context, delivery rabbitmq.Delivery) rabbitmq.Outcome {
+		var payload T
+		if err := json.Unmarshal(delivery.Body, &payload); err != nil {
+			logger.Error(ctx, err, "Undecodable message dead-lettered", map[string]any{"type": delivery.Type})
+			return rabbitmq.DeadLetter
+		}
+		err := handler(r.attributesToContext(ctx, delivery.Headers), message.Message[T]{Type: delivery.Type, Payload: payload, Attributes: delivery.Headers})
+		switch {
+		case err == nil:
+			return rabbitmq.Ack
+		case errs.IsNonRetryable(err):
+			return rabbitmq.DeadLetter
+		default:
+			return rabbitmq.Retry
+		}
+	})
+}
+
+func (r *rabbitmqConsumer[T]) Stop(ctx context.Context) error {
+	return r.consumer.Stop(ctx)
+}
+
+func (r *rabbitmqConsumer[T]) Status() string {
+	return r.consumer.Status()
+}
+[[ end -]]

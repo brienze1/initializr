@@ -9,6 +9,9 @@ import (
 	"[[.Module]]/internal/integration/entrypoint/dto"
 	"[[.Module]]/internal/integration/entrypoint/enums"
 	integrationMiddleware "[[.Module]]/internal/integration/entrypoint/middleware"
+[[- if has "worker"]]
+	"[[.Module]]/pkg/errs"
+[[- end]]
 )
 
 type router struct {
@@ -19,6 +22,9 @@ type router struct {
 	itemController         adapter.ItemController
 	internalAuthentication fiber.Handler
 	middlewares            []fiber.Handler
+[[- if has "worker"]]
+	servesApi              bool
+[[- end]]
 }
 
 func FiberRouter(
@@ -29,6 +35,9 @@ func FiberRouter(
 	pathValidator adapter.PathValidator,
 	internalAuthentication adapter.Middleware,
 	middlewares []adapter.Middleware,
+[[- if has "worker"]]
+	servesApi bool,
+[[- end]]
 ) *router {
 	fiberMiddlewares := make([]fiber.Handler, 0, len(middlewares))
 	for _, groupMiddleware := range middlewares {
@@ -42,6 +51,9 @@ func FiberRouter(
 		pathValidator:          pathValidator,
 		internalAuthentication: middleware.FiberMiddleware(internalAuthentication),
 		middlewares:            fiberMiddlewares,
+[[- if has "worker"]]
+		servesApi:              servesApi,
+[[- end]]
 	}
 }
 
@@ -52,6 +64,14 @@ func (r *router) Route() *fiber.App {
 
 	public := app.Group("")
 	r.registerHealthRoutes(public)
+[[- if has "worker"]]
+	if !r.servesApi {
+		app.Use(func(c *fiber.Ctx) error {
+			return c.Status(fiber.StatusNotFound).JSON(errs.NotFoundError("route not served in worker mode", "RTE-01404").ToDto(""))
+		})
+		return app
+	}
+[[- end]]
 
 	authenticated := app.Group("/v1")
 	for _, groupMiddleware := range r.middlewares {

@@ -144,3 +144,33 @@ Feature: Generate a project through the MCP new tool
     And the response JSON field "result.structuredContent.error.class" should be "invalid_input"
     And the response JSON field "result.structuredContent.error.code" should be "INIT-41400"
     And the path "out" should not exist
+
+  @mcp_generate_entrypoints
+  Scenario: Combined entrypoints are passed as one comma-separated string
+    Given I start the MCP server
+    When I call the MCP tool "new" with arguments:
+      """
+      {"language": "go", "name": "orders", "module": "github.com/acme/orders", "dir": "{{root}}/mcp", "entrypoint": "worker,api", "with": ["rabbitmq"]}
+      """
+    Then the response JSON field "result.isError" should not exist
+    And the response JSON field "result.structuredContent.result.entrypoint" should be "api,worker"
+    And the file "mcp/internal/integration/entrypoint/consumer/item.go" should exist
+    When I run initializr with args "new go --name orders --module github.com/acme/orders --entrypoint api,worker --with rabbitmq --dir cli -o json"
+    Then the exit code should be 0
+    And I compare the files under "mcp" with the files of the same relative path under "cli"
+    And the comparison should report no differences
+    And I compare the files under "cli" with the files of the same relative path under "mcp"
+    And the comparison should report no differences
+
+  @mcp_generate_worker_needs_api
+  Scenario: The worker alone is rejected with the CLI error contract
+    Given I start the MCP server
+    When I call the MCP tool "new" with arguments:
+      """
+      {"language": "go", "name": "orders", "module": "github.com/acme/orders", "dir": "{{root}}/mcp", "entrypoint": "worker"}
+      """
+    Then the response JSON field "result.isError" should be "true"
+    And the response JSON field "result.structuredContent.error.class" should be "invalid_input"
+    And the response JSON field "result.structuredContent.error.field" should be "entrypoint"
+    And the response should contain "use --entrypoint api,worker"
+    And the path "mcp" should not exist

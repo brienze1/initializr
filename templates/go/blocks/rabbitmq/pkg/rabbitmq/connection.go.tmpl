@@ -1,0 +1,129 @@
+package rabbitmq
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"time"
+
+	amqp "github.com/rabbitmq/amqp091-go"
+)
+
+const (
+	minReconnectDelay = time.Second
+	maxReconnectDelay = 30 * time.Second
+)
+
+var ErrNotConnected = errors.New("rabbitmq: not connected")
+
+type Connection interface {
+	Close(ctx context.Context) error
+	channel() (*amqp.Channel, error)
+}
+
+type loggerAdapter interface {
+	Debug(ctx context.Context, message string, metadata ...any)
+	Error(ctx context.Context, err error, message string, metadata ...any)
+}
+
+type connection struct {
+	current *amqp.Connection
+	logger  loggerAdapter
+	done    chan struct{}
+	url     string
+	mutex   sync.RWMutex
+	closed  bool
+}
+
+func NewConnection(url string, logger loggerAdapter) Connection {
+	c := &connection{url: url, logger: logger, done: make(chan struct{})}
+	go c.maintain()
+	return c
+}
+
+func (c *connection) Close(context.Context) error {
+	c.mutex.Lock()
+	if c.closed {
+		c.mutex.Unlock()
+		return nil
+	}
+	c.closed = true
+	current := c.current
+	c.current = nil
+	c.mutex.Unlock()
+	close(c.done)
+	if current == nil {
+		return nil
+	}
+	return current.Close()
+}
+
+func (c *connection) channel() (*amqp.Channel, error) {
+	c.mutex.RLock()
+	defer c.mutex.RUnlock()
+	if c.current == nil {
+		return nil, ErrNotConnected
+	}
+	return c.current.Channel()
+}
+
+func (c *connection) maintain() {
+	ctx := context.Background()
+	delay := minReconnectDelay
+	for {
+		current, err := amqp.Dial(c.url)
+		if err != nil {
+			c.logger.Error(ctx, err, "rabbitmq dial failed", map[string]any{"retryIn": delay.String()})
+			if !c.wait(delay) {
+				return
+			}
+			delay = min(delay*2, maxReconnectDelay)
+			continue
+		}
+		delay = minReconnectDelay
+		closed := current.NotifyClose(make(chan *amqp.Error, 1))
+		if !c.use(current) {
+			_ = current.Close()
+			return
+		}
+		c.logger.Debug(ctx, "rabbitmq connected")
+		select {
+		case <-c.done:
+			return
+		case reason := <-closed:
+			c.forget(current)
+			if reason != nil {
+				c.logger.Error(ctx, reason, "rabbitmq connection lost")
+			}
+		}
+	}
+}
+
+func (c *connection) use(current *amqp.Connection) bool {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	if c.closed {
+		return false
+	}
+	c.current = current
+	return true
+}
+
+func (c *connection) forget(current *amqp.Connection) {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	if c.current == current {
+		c.current = nil
+	}
+}
+
+func (c *connection) wait(delay time.Duration) bool {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-c.done:
+		return false
+	case <-timer.C:
+		return true
+	}
+}

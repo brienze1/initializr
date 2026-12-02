@@ -1,0 +1,43 @@
+#language: en
+#utf-8
+
+@all @jobs
+Feature: Scheduled jobs
+
+  @jobs_succeeded
+  Scenario: A job run records its outcome on the health check
+    Given the header is empty
+    When the scheduled job "count-items" runs
+    And I call "GET" "/health"
+    Then the response field "jobs" should have the key "count-items" equal to "succeeded"
+
+  @jobs_invalid_schedule
+  Scenario: An invalid schedule stops the start
+    Then starting the application with "JOB_COUNT_ITEMS_SCHEDULE" set to "not a cron" should fail with "invalid schedule"
+[[- if has "redis"]]
+
+  @jobs_lock_held
+  Scenario: A job whose lock is held by another replica is skipped
+    Given the header is empty
+    And the job lock "count-items" is held
+    When the scheduled job "count-items" runs
+    And I call "GET" "/health"
+    Then the response field "jobs" should have the key "count-items" equal to "skipped"
+
+  @jobs_lock_fail_open
+  Scenario: With fail-open a job runs when the lock cannot be checked
+    Given the header is empty
+    And the cache is unavailable
+    When the scheduled job "count-items" runs
+    And I call "GET" "/health"
+    Then the response field "jobs" should have the key "count-items" equal to "succeeded"
+
+  @jobs_lock_fail_closed
+  Scenario: With fail-closed a job is skipped when the lock cannot be checked
+    Given the header is empty
+    And the "JOB_COUNT_ITEMS_ON_LOCK_ERROR" env var is set to "fail-closed"
+    And the cache is unavailable
+    When the scheduled job "count-items" runs
+    And I call "GET" "/health"
+    Then the response field "jobs" should have the key "count-items" equal to "skipped"
+[[- end]]

@@ -16,3 +16,12 @@ func (l Language) FindBlock(id string) (Block, bool) {
 	}
 	return Block{}, false
 }
+
+func (l Language) BlockIndex(id string) int {
+	for index, block := range l.Blocks {
+		if strings.EqualFold(block.Id, id) {
+			return index
+		}
+	}
+	return len(l.Blocks)
+}

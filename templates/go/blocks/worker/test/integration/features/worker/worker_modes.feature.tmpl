@@ -1,0 +1,74 @@
+#language: en
+#utf-8
+
+@all @worker_modes
+Feature: The run mode decides what the process serves
+
+  @worker_mode_all
+  Scenario: By default the process runs the api and the worker
+    Given the header is empty
+    When I call "GET" "/health"
+    Then the status returned should be 200
+    And the response should contain the field "status" equal to "ok"
+    And the response should contain the field "mode" equal to "all"
+    And the response field "jobs.count-items" should exist
+[[- if has "rabbitmq"]]
+    And the response field "consumers" should have the key "items.commands" equal to "running"
+
+  @worker_consumer_reconnecting
+  Scenario: A consumer that lost its connection makes the health check unavailable
+    Given the header is empty
+    And the consumer of "items.commands" loses its connection
+    When I call "GET" "/health"
+    Then the status returned should be 503
+    And the response should contain the field "status" equal to "unavailable"
+    And the response field "consumers" should have the key "items.commands" equal to "reconnecting"
+[[- end]]
+
+  @worker_invalid_run_mode
+  Scenario: An unknown run mode stops the start
+    Then starting the application with "RUN_MODE" set to "banana" should fail with "invalid RUN_MODE"
+
+  @run_mode_worker
+  Scenario: In worker mode only the health check is served
+    Given the header is empty
+    When I call "GET" "/health"
+    Then the status returned should be 200
+    And the response should contain the field "mode" equal to "worker"
+    And the response field "jobs.count-items" should exist
+    When I call "GET" "/v1/items"
+    Then the status returned should be 404
+    And the response should contain the field "error.code" equal to "RTE-01404"
+[[- if has "rabbitmq"]]
+
+  @run_mode_worker
+  Scenario: In worker mode commands are consumed
+[[- if has "http-client"]]
+    Given the "POST" request to "/v1/validate-item" returns status 200 with the following response
+      """
+      {"valid": true}
+      """
+[[- end]]
+    When a message of type "item.create" is published to "items.commands" with the following payload
+      """
+      {"name": "Queued"}
+      """
+    Then the broker destination "items.events" should have received 1 messages
+    And the broker destination "items.events" should have received the 1 message with "item.name" field equal to "Queued"
+[[- end]]
+
+  @run_mode_api
+  Scenario: In api mode no consumer or job runs
+    Given the header is empty
+    When I call "GET" "/health"
+    Then the status returned should be 200
+    And the response should contain the field "mode" equal to "api"
+    And the response field "consumers" should be empty
+    And the response field "jobs" should be empty
+[[- if has "rabbitmq"]]
+    When a message of type "item.create" is published to "items.commands" with the following payload
+      """
+      {"name": "Ignored"}
+      """
+    Then the broker destination "items.events" should have received 0 messages
+[[- end]]

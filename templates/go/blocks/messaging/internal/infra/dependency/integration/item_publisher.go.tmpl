@@ -3,11 +3,9 @@ package integration
 import (
 	"sync"
 
-	"[[.Module]]/internal/infra/dependency/database"
+	"[[.Module]]/internal/infra/dependency/messaging"
 	"[[.Module]]/internal/integration/adapter"
 	"[[.Module]]/internal/integration/publisher"
-	"[[.Module]]/pkg/aws"
-	"[[.Module]]/pkg/logger"
 )
 
 var itemPublisherOnce sync.Once
@@ -16,7 +14,7 @@ var itemPublisherInstance adapter.ItemPublisher
 func GetItemPublisher() adapter.ItemPublisher {
 	if itemPublisherInstance == nil {
 		itemPublisherOnce.Do(func() {
-			itemPublisherInstance = publisher.NewItemPublisher(aws.Sqs(database.GetSqs(), logger.LoggerWrapper()))
+			itemPublisherInstance = publisher.NewItemPublisher([[if has "sqs"]]messaging.GetSqsItemEventsPublisher()[[end]][[if and (has "sqs") (has "rabbitmq")]], [[end]][[if has "rabbitmq"]]messaging.GetRabbitmqItemEventsPublisher()[[end]])
 		})
 	}
 	return itemPublisherInstance

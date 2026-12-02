@@ -5,7 +5,7 @@ import (
 
 	"[[.Module]]/internal/application/adapter"
 	"[[.Module]]/internal/application/usecase"
-[[- if has "sqs"]]
+[[- if has "sqs" "rabbitmq"]]
 	"[[.Module]]/internal/domain/enums/itemeventtype"
 [[- end]]
 	"[[.Module]]/pkg/logger"
@@ -14,7 +14,7 @@ import (
 type deleteItem struct {
 	findItem         usecase.FindItem
 	deleteItem       usecase.DeleteItem
-[[- if has "sqs"]]
+[[- if has "sqs" "rabbitmq"]]
 	publishItemEvent usecase.PublishItemEvent
 [[- end]]
 }
@@ -22,14 +22,14 @@ type deleteItem struct {
 func NewDeleteItemService(
 	findItem usecase.FindItem,
 	deleteItemUseCase usecase.DeleteItem,
-[[- if has "sqs"]]
+[[- if has "sqs" "rabbitmq"]]
 	publishItemEvent usecase.PublishItemEvent,
 [[- end]]
 ) adapter.DeleteItemService {
 	return &deleteItem{
 		findItem:         findItem,
 		deleteItem:       deleteItemUseCase,
-[[- if has "sqs"]]
+[[- if has "sqs" "rabbitmq"]]
 		publishItemEvent: publishItemEvent,
 [[- end]]
 	}
@@ -37,7 +37,7 @@ func NewDeleteItemService(
 
 func (d *deleteItem) Delete(ctx context.Context, id string) error {
 	logger.Info(ctx, "Started", map[string]any{"id": id})
-[[- if has "sqs"]]
+[[- if has "sqs" "rabbitmq"]]
 
 	item, err := d.findItem.FindById(ctx, id)
 	if err != nil {
@@ -53,7 +53,7 @@ func (d *deleteItem) Delete(ctx context.Context, id string) error {
 	if err := d.deleteItem.Delete(ctx, id); err != nil {
 		return err
 	}
-[[- if has "sqs"]]
+[[- if has "sqs" "rabbitmq"]]
 
 	if err := d.publishItemEvent.Publish(ctx, itemeventtype.Deleted, item); err != nil {
 		return err

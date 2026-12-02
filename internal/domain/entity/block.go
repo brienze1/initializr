@@ -11,8 +11,10 @@ type Block struct {
 	Description string
 	Kind        enums.BlockKind
 	Status      enums.BlockStatus
+	Family      string
 	Options     []BlockOption
 	Skills      []string
+	Requires    []string
 	Instances   bool
 }
 

@@ -1,0 +1,24 @@
+[[- if has "rabbitmq" -]]
+package errs
+
+import "errors"
+
+type nonRetryableError struct {
+	cause error
+}
+
+func (n nonRetryableError) Error() string { return n.cause.Error() }
+func (n nonRetryableError) Unwrap() error { return n.cause }
+
+func NonRetryableError(err error) error {
+	if err == nil {
+		return nil
+	}
+	return nonRetryableError{cause: err}
+}
+
+func IsNonRetryable(err error) bool {
+	var target nonRetryableError
+	return errors.As(err, &target)
+}
+[[ end -]]

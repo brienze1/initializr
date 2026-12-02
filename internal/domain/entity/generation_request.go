@@ -5,7 +5,10 @@ import (
 	"strings"
 )
 
-const defaultEntrypoint = "api"
+const (
+	defaultEntrypoint   = "api"
+	entrypointSeparator = ","
+)
 
 const (
 	FieldLanguage   = "language"
@@ -23,7 +26,9 @@ type GenerationRequest struct {
 	Language     string
 	TargetDir    string
 	Entrypoint   string
+	Entrypoints  []string
 	Integrations []string
+	Families     []string
 	Instances    []BlockInstance
 	DryRun       bool
 	Force        bool
@@ -31,20 +36,11 @@ type GenerationRequest struct {
 
 func (g *GenerationRequest) Normalize() {
 	g.Language = strings.ToLower(strings.TrimSpace(g.Language))
-	g.Entrypoint = strings.ToLower(strings.TrimSpace(g.Entrypoint))
-	if g.Entrypoint == "" {
-		g.Entrypoint = defaultEntrypoint
-	}
+	g.parseEntrypoints()
 	if strings.TrimSpace(g.TargetDir) == "" {
 		g.TargetDir = g.Name.Value
 	}
-	integrations := []string{}
-	for _, integration := range g.Integrations {
-		id := strings.ToLower(strings.TrimSpace(integration))
-		if id != "" && !slices.Contains(integrations, id) {
-			integrations = append(integrations, id)
-		}
-	}
+	integrations := uniqueIds(g.Integrations)
 	slices.Sort(integrations)
 	g.Integrations = integrations
 	options := map[string]string{}
@@ -54,7 +50,22 @@ func (g *GenerationRequest) Normalize() {
 	g.Options = options
 }
 
+func (g *GenerationRequest) parseEntrypoints() {
+	g.Entrypoints = uniqueIds(strings.Split(g.Entrypoint, entrypointSeparator))
+	if len(g.Entrypoints) == 0 {
+		g.Entrypoints = []string{defaultEntrypoint}
+	}
+	g.Entrypoint = strings.Join(g.Entrypoints, entrypointSeparator)
+}
+
+func (g *GenerationRequest) ensureEntrypoints() {
+	if len(g.Entrypoints) == 0 {
+		g.parseEntrypoints()
+	}
+}
+
 func (g *GenerationRequest) Validate(catalog Catalog, moduleIsValid bool) []FieldError {
+	g.ensureEntrypoints()
 	fieldErrors := []FieldError{}
 	language, languageFound := catalog.FindLanguage(g.Language)
 	if !languageFound {
@@ -65,17 +76,66 @@ func (g *GenerationRequest) Validate(catalog Catalog, moduleIsValid bool) []Fiel
 	if !languageFound {
 		return fieldErrors
 	}
-	fieldErrors = append(fieldErrors, g.validateBlock(language, FieldEntrypoint, g.Entrypoint, true)...)
+	for _, entrypoint := range g.Entrypoints {
+		fieldErrors = append(fieldErrors, g.validateBlock(language, FieldEntrypoint, entrypoint, true)...)
+	}
 	for _, integration := range g.Integrations {
 		fieldErrors = append(fieldErrors, g.validateIntegration(language, ParseBlockInstance(integration))...)
 	}
 	if len(fieldErrors) > 0 {
 		return fieldErrors
 	}
+	if fieldErrors := g.validateRequires(language); len(fieldErrors) > 0 {
+		return fieldErrors
+	}
 	if fieldErrors := g.validateInstances(language); len(fieldErrors) > 0 {
 		return fieldErrors
 	}
 	return g.validateOptions(language)
+}
+
+func (g *GenerationRequest) validateRequires(language Language) []FieldError {
+	for _, entrypoint := range g.Entrypoints {
+		block, _ := language.FindBlock(entrypoint)
+		for _, required := range block.Requires {
+			if !g.selects(required) {
+				return []FieldError{{Field: FieldEntrypoint, Message: "entrypoint \"" + entrypoint + "\" needs \"" + required + "\": use --entrypoint " + strings.Join(append([]string{required}, g.Entrypoints...), entrypointSeparator)}}
+			}
+		}
+	}
+	return nil
+}
+
+func (g *GenerationRequest) selects(id string) bool {
+	return slices.Contains(g.Entrypoints, id) || slices.ContainsFunc(g.Integrations, func(integration string) bool { return ParseBlockInstance(integration).Block == id })
+}
+
+func (g *GenerationRequest) sortEntrypoints(language Language) {
+	slices.SortStableFunc(g.Entrypoints, func(a, b string) int {
+		return language.BlockIndex(a) - language.BlockIndex(b)
+	})
+	g.Entrypoint = strings.Join(g.Entrypoints, entrypointSeparator)
+}
+
+func (g *GenerationRequest) families(language Language) []string {
+	families := []string{}
+	for _, block := range language.Blocks {
+		if block.Family != "" && g.selects(block.Id) && !slices.Contains(families, block.Family) {
+			families = append(families, block.Family)
+		}
+	}
+	return families
+}
+
+func uniqueIds(values []string) []string {
+	ids := []string{}
+	for _, value := range values {
+		id := strings.ToLower(strings.TrimSpace(value))
+		if id != "" && !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	return ids
 }
 
 func (g *GenerationRequest) instances(language Language) []BlockInstance {
@@ -98,6 +158,8 @@ func (g *GenerationRequest) InstanceOption(name, instance string) string {
 }
 
 func (g *GenerationRequest) ResolveOptions(language Language) {
+	g.ensureEntrypoints()
+	g.sortEntrypoints(language)
 	options := map[string]string{}
 	for _, block := range g.selectedBlocks(language) {
 		for _, option := range block.Options {
@@ -112,6 +174,7 @@ func (g *GenerationRequest) ResolveOptions(language Language) {
 		}
 	}
 	g.Options = options
+	g.Families = g.families(language)
 	g.Instances = g.instances(language)
 	for index, instance := range g.Instances {
 		g.Instances[index].Options = map[string]string{}
@@ -278,7 +341,7 @@ func (g *GenerationRequest) findOption(language Language, name string) (BlockOpt
 
 func (g *GenerationRequest) selectedBlocks(language Language) []Block {
 	blocks := []Block{}
-	ids := []string{g.Entrypoint}
+	ids := slices.Clone(g.Entrypoints)
 	for _, integration := range g.Integrations {
 		ids = append(ids, ParseBlockInstance(integration).Block)
 	}

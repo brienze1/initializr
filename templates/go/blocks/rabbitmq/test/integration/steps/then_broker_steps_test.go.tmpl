@@ -1,0 +1,76 @@
+package steps
+
+import (
+	"fmt"
+
+	"github.com/cucumber/godog"
+
+	"[[.Module]]/test/integration/mock"
+)
+
+func registerThenBrokerSteps(ctx *godog.ScenarioContext, test *testUtils) {
+	ctx.Step(`^the broker destination "([^"]*)" should have received (\d+) messages$`, test.theBrokerDestinationShouldHaveReceivedMessages)
+	ctx.Step(`^the broker destination "([^"]*)" should have received the (\d+) message of type "([^"]*)"$`, test.theBrokerDestinationShouldHaveReceivedTheMessageOfType)
+	ctx.Step(`^the broker destination "([^"]*)" should have received the (\d+) message with "([^"]*)" field equal to "([^"]*)"$`, test.theBrokerDestinationShouldHaveReceivedTheMessageWithFieldEqualTo)
+[[- if has "worker"]]
+	ctx.Step(`^the broker destination "([^"]*)" should have delivered the (\d+) message (\d+) times$`, test.theBrokerDestinationShouldHaveDeliveredTheMessageTimes)
+[[- end]]
+}
+
+func (t *testUtils) theBrokerDestinationShouldHaveReceivedMessages(destination string, count int) error {
+	if actual := len(t.broker.Received(destination)); actual != count {
+		return fmt.Errorf("destination %q received %d messages, expected %d", destination, actual, count)
+	}
+	return nil
+}
+
+func (t *testUtils) theBrokerDestinationShouldHaveReceivedTheMessageOfType(destination string, index int, messageType string) error {
+	received, err := t.receivedMessage(destination, index)
+	if err != nil {
+		return err
+	}
+	if received.Type != messageType {
+		return fmt.Errorf("message %d on %q has type %q, expected %q", index, destination, received.Type, messageType)
+	}
+	return nil
+}
+
+func (t *testUtils) theBrokerDestinationShouldHaveReceivedTheMessageWithFieldEqualTo(destination string, index int, field, expected string) error {
+	received, err := t.receivedMessage(destination, index)
+	if err != nil {
+		return err
+	}
+	body, err := parseJSON([]byte(received.Body))
+	if err != nil {
+		return err
+	}
+	value, err := jsonPath(body, field)
+	if err != nil {
+		return err
+	}
+	if actual := render(value); actual != t.expand(expected) {
+		return fmt.Errorf("message %d on %q field %q: expected %q, got %q", index, destination, field, t.expand(expected), actual)
+	}
+	return nil
+}
+[[- if has "worker"]]
+
+func (t *testUtils) theBrokerDestinationShouldHaveDeliveredTheMessageTimes(destination string, index, times int) error {
+	received, err := t.receivedMessage(destination, index)
+	if err != nil {
+		return err
+	}
+	if received.Deliveries != times {
+		return fmt.Errorf("message %d on %q was delivered %d times, expected %d", index, destination, received.Deliveries, times)
+	}
+	return nil
+}
+[[- end]]
+
+func (t *testUtils) receivedMessage(destination string, index int) (mock.BrokerMessage, error) {
+	received := t.broker.Received(destination)
+	if index < 1 || index > len(received) {
+		return mock.BrokerMessage{}, fmt.Errorf("destination %q received %d messages, no message %d", destination, len(received), index)
+	}
+	return received[index-1], nil
+}

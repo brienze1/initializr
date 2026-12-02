@@ -20,6 +20,7 @@ Feature: Generated repositories contain exactly the selected blocks
       | redis       | pkg/redis                                   | items_cache.feature        | REDIS_ADDR       |
       | sqs         | internal/integration/publisher              | items_events.feature       | ITEMS_QUEUE_URL  |
       | http-client | internal/integration/webservice/dto         | items_enrichment.feature   | OUTBOUND_API_URL |
+      | rabbitmq    | pkg/rabbitmq                                | items_messaging.feature    | RABBITMQ_URL     |
 
   @selection_absent
   Scenario Outline: Without <block> none of its code, scenarios or configuration exist
@@ -36,6 +37,7 @@ Feature: Generated repositories contain exactly the selected blocks
       | redis       | pkg/redis                                   | items_cache.feature        | REDIS_ADDR       |
       | sqs         | internal/integration/publisher              | items_events.feature       | ITEMS_QUEUE_URL  |
       | http-client | internal/integration/webservice/dto         | items_enrichment.feature   | OUTBOUND_API_URL |
+      | rabbitmq    | pkg/rabbitmq                                | items_messaging.feature    | RABBITMQ_URL     |
 
   @selection_dependencies
   Scenario Outline: The <block> dependency <module> is required only when <block> is selected
@@ -54,6 +56,7 @@ Feature: Generated repositories contain exactly the selected blocks
       | redis    | github.com/redis/go-redis/v9             |
       | redis    | github.com/alicebob/miniredis/v2         |
       | sqs      | github.com/aws/aws-sdk-go-v2/service/sqs |
+      | rabbitmq | github.com/rabbitmq/amqp091-go           |
 
   @selection_make_targets
   Scenario Outline: The make target <target> exists only when <with> is selected
@@ -69,6 +72,7 @@ Feature: Generated repositories contain exactly the selected blocks
       | postgres --db-schema owned | migrate-down |
       | redis    | compose-up   |
       | sqs      | compose-down |
+      | rabbitmq | compose-up   |
 
   @selection_skills
   Scenario Outline: Block <block> brings the skill <skill> and only when selected
@@ -89,6 +93,9 @@ Feature: Generated repositories contain exactly the selected blocks
       | sqs      | publishers.md       |
       | sqs      | mock-sqs.md         |
       | sqs      | pkg-aws.md          |
+      | rabbitmq | publishers.md       |
+      | rabbitmq | pkg-rabbitmq.md     |
+      | rabbitmq | mock-broker.md      |
 
   @selection_api_skills
   Scenario Outline: The api entrypoint always brings <skill>

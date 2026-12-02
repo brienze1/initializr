@@ -1,0 +1,26 @@
+[[- if has "redis" -]]
+package integration
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/infra/dependency/database"
+	"[[.Module]]/internal/infra/properties"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/persistence"
+	"[[.Module]]/pkg/logger"
+	"[[.Module]]/pkg/redis"
+)
+
+var jobLockOnce sync.Once
+var jobLockInstance adapter.JobLock
+
+func GetJobLock() adapter.JobLock {
+	if jobLockInstance == nil {
+		jobLockOnce.Do(func() {
+			jobLockInstance = persistence.NewJobLockPersistence(redis.Redis(database.GetRedis(), properties.Properties().Application.ServiceName, logger.LoggerWrapper()))
+		})
+	}
+	return jobLockInstance
+}
+[[ end -]]

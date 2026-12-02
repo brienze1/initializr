@@ -25,24 +25,31 @@ Feature: Template trees stay consistent with the catalog
     And the file "{{repo}}/templates/go/claude/skills/blocks/<block>/<skill>" should exist
 
     Examples:
-      | block    | skill            |
-      | api      | controllers.md   |
-      | api      | webservices.md   |
-      | api      | mock-api.md      |
-      | sql      | models.md        |
-      | sql      | mock-database.md |
-      | redis    | mock-redis.md    |
-      | sqs      | publishers.md    |
+      | block     | skill            |
+      | api       | controllers.md   |
+      | api       | webservices.md   |
+      | api       | mock-api.md      |
+      | sql       | models.md        |
+      | sql       | mock-database.md |
+      | redis     | mock-redis.md    |
+      | sqs       | mock-sqs.md      |
+      | messaging | publishers.md    |
+      | rabbitmq  | pkg-rabbitmq.md  |
+      | rabbitmq  | mock-broker.md   |
+      | worker    | consumers.md     |
+      | worker    | jobs.md          |
 
   @template_catalog_overlays
   Scenario: Every available block in the catalog has an overlay folder
     When I run initializr with args "catalog -o json"
     Then the exit code should be 0
-    And the stdout JSON array "result.languages.0.blocks" should have 6 items where "status" is "available"
+    And the stdout JSON array "result.languages.0.blocks" should have 8 items where "status" is "available"
     And the directory "{{repo}}/templates/go/blocks/api" should exist
     And the directory "{{repo}}/templates/go/blocks/postgres" should exist
     And the directory "{{repo}}/templates/go/blocks/mysql" should exist
     And the directory "{{repo}}/templates/go/blocks/redis" should exist
+    And the directory "{{repo}}/templates/go/blocks/rabbitmq" should exist
+    And the directory "{{repo}}/templates/go/blocks/worker" should exist
     And the directory "{{repo}}/templates/go/blocks/sqs" should exist
     And the directory "{{repo}}/templates/go/blocks/http-client" should exist
 

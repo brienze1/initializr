@@ -1,0 +1,249 @@
+package mock
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"sync"
+
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/message"
+[[- if has "worker"]]
+	"[[.Module]]/pkg/errs"
+[[- end]]
+)
+
+const deadLetterSuffix = ".dlq"
+
+type BrokerMessage struct {
+	Attributes map[string]string
+	Body       string
+	Type       string
+	Deliveries int
+}
+
+type Broker struct {
+	destinations  map[string][]*BrokerMessage
+[[- if has "worker"]]
+	subscriptions map[string]*subscription
+	failures      map[string]int
+	disconnected  map[string]bool
+	pending       sync.WaitGroup
+[[- end]]
+	mutex         sync.Mutex
+	unavailable   bool
+}
+
+var brokerInstance *Broker
+
+func NewBroker() *Broker {
+	if brokerInstance == nil {
+		brokerInstance = &Broker{destinations: map[string][]*BrokerMessage{}[[if has "worker"]], subscriptions: map[string]*subscription{}, failures: map[string]int{}, disconnected: map[string]bool{}[[end]]}
+	}
+	return brokerInstance
+}
+
+func (b *Broker) Publish(name string, messages ...BrokerMessage) error {
+	b.mutex.Lock()
+	defer b.mutex.Unlock()
+	if b.unavailable {
+		return errors.New("broker unavailable")
+	}
+	for _, published := range messages {
+		stored := published
+		b.destinations[name] = append(b.destinations[name], &stored)
+[[- if has "worker"]]
+		if subscribed, found := b.subscriptions[name]; found {
+			b.pending.Add(1)
+			go b.deliver(name, &stored, subscribed)
+		}
+[[- end]]
+	}
+	return nil
+}
+
+func (b *Broker) Received(name string) []BrokerMessage {
+[[- if has "worker"]]
+	b.pending.Wait()
+[[- end]]
+	b.mutex.Lock()
+	defer b.mutex.Unlock()
+	received := make([]BrokerMessage, 0, len(b.destinations[name]))
+	for _, stored := range b.destinations[name] {
+		received = append(received, *stored)
+	}
+	return received
+}
+
+func (b *Broker) Fail() {
+	b.mutex.Lock()
+	defer b.mutex.Unlock()
+	b.unavailable = true
+}
+
+func (b *Broker) Reset() {
+[[- if has "worker"]]
+	b.pending.Wait()
+[[- end]]
+	b.mutex.Lock()
+	defer b.mutex.Unlock()
+	b.destinations = map[string][]*BrokerMessage{}
+	b.unavailable = false
+[[- if has "worker"]]
+	b.failures = map[string]int{}
+	b.disconnected = map[string]bool{}
+[[- end]]
+}
+[[- if has "worker"]]
+
+func (b *Broker) FailConsumer(name string, times int) {
+	b.mutex.Lock()
+	defer b.mutex.Unlock()
+	b.failures[name] = times
+}
+
+func (b *Broker) Disconnect(name string) {
+	b.mutex.Lock()
+	defer b.mutex.Unlock()
+	b.disconnected[name] = true
+}
+
+type outcome int
+
+const (
+	ack outcome = iota
+	retry
+	deadLetter
+)
+
+type subscription struct {
+	handle     func(delivered BrokerMessage) outcome
+	maxRetries int
+}
+
+func (b *Broker) subscribe(name string, subscribed *subscription) {
+	b.mutex.Lock()
+	defer b.mutex.Unlock()
+	b.subscriptions[name] = subscribed
+}
+
+func (b *Broker) unsubscribe(name string) {
+	b.mutex.Lock()
+	defer b.mutex.Unlock()
+	delete(b.subscriptions, name)
+}
+
+func (b *Broker) status(name string) string {
+	b.mutex.Lock()
+	defer b.mutex.Unlock()
+	if _, found := b.subscriptions[name]; !found {
+		return "stopped"
+	}
+	if b.disconnected[name] {
+		return "reconnecting"
+	}
+	return "running"
+}
+
+func (b *Broker) deliver(name string, stored *BrokerMessage, subscribed *subscription) {
+	defer b.pending.Done()
+	for {
+		b.mutex.Lock()
+		stored.Deliveries++
+		delivered := *stored
+		failing := b.failures[name] > 0
+		if failing {
+			b.failures[name]--
+		}
+		b.mutex.Unlock()
+		result := retry
+		if !failing {
+			result = subscribed.handle(delivered)
+		}
+		if result == ack {
+			return
+		}
+		if result == deadLetter || delivered.Deliveries > subscribed.maxRetries {
+			b.mutex.Lock()
+			b.destinations[name+deadLetterSuffix] = append(b.destinations[name+deadLetterSuffix], &delivered)
+			b.mutex.Unlock()
+			return
+		}
+	}
+}
+
+type brokerConsumer[T any] struct {
+	broker              *Broker
+	attributesToContext func(ctx context.Context, attributes map[string]string) context.Context
+	name                string
+	maxRetries          int
+}
+
+func NewBrokerConsumer[T any](broker *Broker, name string, maxRetries int, attributesToContext func(ctx context.Context, attributes map[string]string) context.Context) adapter.MessageConsumer[T] {
+	return &brokerConsumer[T]{broker: broker, name: name, maxRetries: maxRetries, attributesToContext: attributesToContext}
+}
+
+func (c *brokerConsumer[T]) Start(ctx context.Context, handler func(ctx context.Context, msg message.Message[T]) error) error {
+	ctx = context.WithoutCancel(ctx)
+	c.broker.subscribe(c.name, &subscription{maxRetries: c.maxRetries, handle: func(delivered BrokerMessage) outcome {
+		var payload T
+		if err := json.Unmarshal([]byte(delivered.Body), &payload); err != nil {
+			return deadLetter
+		}
+		return handled(c.attributesToContext(ctx, delivered.Attributes), handler, message.Message[T]{Type: delivered.Type, Payload: payload, Attributes: delivered.Attributes})
+	}})
+	return nil
+}
+
+func (c *brokerConsumer[T]) Stop(context.Context) error {
+	c.broker.unsubscribe(c.name)
+	return nil
+}
+
+func (c *brokerConsumer[T]) Status() string {
+	return c.broker.status(c.name)
+}
+
+func handled[T any](ctx context.Context, handler func(ctx context.Context, msg message.Message[T]) error, msg message.Message[T]) (result outcome) {
+	defer func() {
+		if recover() != nil {
+			result = retry
+		}
+	}()
+	err := handler(ctx, msg)
+	switch {
+	case err == nil:
+		return ack
+	case errs.IsNonRetryable(err):
+		return deadLetter
+	default:
+		return retry
+	}
+}
+[[- end]]
+
+type brokerPublisher[T any] struct {
+	broker              *Broker
+	contextToAttributes func(ctx context.Context) map[string]string
+	name                string
+}
+
+func NewBrokerPublisher[T any](broker *Broker, name string, contextToAttributes func(ctx context.Context) map[string]string) adapter.MessagePublisher[T] {
+	return &brokerPublisher[T]{broker: broker, name: name, contextToAttributes: contextToAttributes}
+}
+
+func (p *brokerPublisher[T]) Publish(ctx context.Context, msg message.Message[T]) error {
+	return p.PublishBatch(ctx, []message.Message[T]{msg})
+}
+
+func (p *brokerPublisher[T]) PublishBatch(ctx context.Context, msgs []message.Message[T]) error {
+	published := make([]BrokerMessage, 0, len(msgs))
+	for _, msg := range msgs {
+		body, err := json.Marshal(msg.Payload)
+		if err != nil {
+			return err
+		}
+		published = append(published, BrokerMessage{Type: msg.Type, Body: string(body), Attributes: msg.MergedAttributes(p.contextToAttributes(ctx))})
+	}
+	return p.broker.Publish(p.name, published...)
+}

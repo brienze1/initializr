@@ -12,10 +12,20 @@ const (
 	healthUnavailable = "unavailable"
 	databaseUp        = "up"
 	databaseDown      = "down"
+[[- if has "worker"]]
+	consumerRunning   = "running"
+[[- end]]
 )
 
 type Health struct {
+[[- if has "worker"]]
+	Consumers map[string]string `json:"consumers"`
+[[- end]]
 	Databases map[string]string `json:"databases"`
+[[- if has "worker"]]
+	Jobs      map[string]string `json:"jobs"`
+	Mode      string            `json:"mode"`
+[[- end]]
 	Status    string            `json:"status"`
 }
 
@@ -40,8 +50,62 @@ func (h Health) StatusCode() int {
 	}
 	return http.StatusServiceUnavailable
 }
+[[- if has "worker"]]
+
+func (h Health) WithWorker(mode string, consumers, jobs map[string]string) Health {
+	h.Mode = mode
+	h.Consumers = consumers
+	h.Jobs = jobs
+	for _, status := range consumers {
+		if status != consumerRunning {
+			h.Status = healthUnavailable
+		}
+	}
+	return h
+}
+[[- end]]
 [[ else -]]
 package dto
+[[- if has "worker"]]
+
+import "net/http"
+
+const (
+	healthOk          = "ok"
+	healthUnavailable = "unavailable"
+	consumerRunning   = "running"
+)
+
+type Health struct {
+	Consumers map[string]string `json:"consumers"`
+	Jobs      map[string]string `json:"jobs"`
+	Mode      string            `json:"mode"`
+	Status    string            `json:"status"`
+}
+
+func NewHealth() Health {
+	return Health{Status: healthOk}
+}
+
+func (h Health) StatusCode() int {
+	if h.Status == healthOk {
+		return http.StatusOK
+	}
+	return http.StatusServiceUnavailable
+}
+
+func (h Health) WithWorker(mode string, consumers, jobs map[string]string) Health {
+	h.Mode = mode
+	h.Consumers = consumers
+	h.Jobs = jobs
+	for _, status := range consumers {
+		if status != consumerRunning {
+			h.Status = healthUnavailable
+		}
+	}
+	return h
+}
+[[- else]]
 
 type Health struct {
 	Status string `json:"status"`
@@ -50,4 +114,5 @@ type Health struct {
 func NewHealth() Health {
 	return Health{Status: "ok"}
 }
+[[- end]]
 [[ end -]]

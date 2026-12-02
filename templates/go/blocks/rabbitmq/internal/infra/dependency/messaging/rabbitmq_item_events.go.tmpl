@@ -1,0 +1,29 @@
+package messaging
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/infra/dependency/database"
+	"[[.Module]]/internal/infra/properties"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/publisher"
+	"[[.Module]]/internal/integration/publisher/dto"
+	"[[.Module]]/pkg/rabbitmq"
+)
+
+var rabbitmqItemEventsPublisherOnce sync.Once
+var rabbitmqItemEventsPublisherInstance adapter.MessagePublisher[dto.ItemEvent]
+
+func GetRabbitmqItemEventsPublisher() adapter.MessagePublisher[dto.ItemEvent] {
+	if rabbitmqItemEventsPublisherInstance == nil {
+		rabbitmqItemEventsPublisherOnce.Do(func() {
+			rabbitmqItemEventsPublisherInstance = publisher.NewRabbitmqPublisher[dto.ItemEvent](rabbitmq.NewPublisher(database.GetRabbitmq()), NameResolver(properties.Properties().Messaging.ItemsEventsExchange), ContextToAttributes)
+		})
+	}
+	return rabbitmqItemEventsPublisherInstance
+}
+
+func SetRabbitmqItemEventsPublisher(publisher adapter.MessagePublisher[dto.ItemEvent]) {
+	rabbitmqItemEventsPublisherOnce.Do(func() {})
+	rabbitmqItemEventsPublisherInstance = publisher
+}

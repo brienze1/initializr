@@ -2,7 +2,7 @@ package properties
 
 import (
 	"os"
-[[- if .Databases]]
+[[- if or .Databases (and (has "worker") (has "rabbitmq"))]]
 	"strconv"
 [[- end]]
 	"time"
@@ -26,11 +26,21 @@ type properties struct {
 [[- if has "http-client"]]
 	Outbound    *outbound
 [[- end]]
+[[- if has "rabbitmq"]]
+	Rabbitmq    *rabbitmq
+	Messaging   *messaging
+[[- end]]
+[[- if has "worker"]]
+	Jobs        *jobs
+[[- end]]
 }
 
 type application struct {
 	Port            string
 	ServiceName     string
+[[- if has "worker"]]
+	RunMode         string
+[[- end]]
 	ShutdownTimeout time.Duration
 }
 
@@ -84,12 +94,52 @@ type outbound struct {
 	Timeout time.Duration
 }
 [[- end]]
+[[- if has "rabbitmq"]]
+
+type rabbitmq struct {
+	Url string
+}
+
+type messaging struct {
+	ItemsEventsExchange string
+[[- if has "worker"]]
+	ItemsCommandsQueue  string
+	ItemsCommands       *queueConsumer
+[[- end]]
+}
+[[- if has "worker"]]
+
+type queueConsumer struct {
+	Prefetch    int
+	Concurrency int
+	MaxRetries  int
+	RetryDelay  time.Duration
+}
+[[- end]]
+[[- end]]
+[[- if has "worker"]]
+
+type jobs struct {
+	CountItems *scheduledJob
+}
+
+type scheduledJob struct {
+	Schedule    string
+[[- if has "redis"]]
+	LockTtl     time.Duration
+	OnLockError string
+[[- end]]
+}
+[[- end]]
 
 func Properties() *properties {
 	return &properties{
 		Application: &application{
 			Port:            getEnv("PORT", "8080"),
 			ServiceName:     getEnv("SERVICE_NAME", "[[.Name]]"),
+[[- if has "worker"]]
+			RunMode:         getEnv("RUN_MODE", "all"),
+[[- end]]
 			ShutdownTimeout: parseDuration(os.Getenv("SHUTDOWN_TIMEOUT"), 10*time.Second),
 		},
 		Internal: &internal{
@@ -125,6 +175,23 @@ func Properties() *properties {
 			Timeout: parseDuration(os.Getenv("OUTBOUND_API_TIMEOUT"), 2*time.Second),
 		},
 [[- end]]
+[[- if has "rabbitmq"]]
+		Rabbitmq: &rabbitmq{
+			Url: getEnv("RABBITMQ_URL", "amqp://guest:guest@localhost:5672/"),
+		},
+		Messaging: &messaging{
+			ItemsEventsExchange: getEnv("ITEMS_EVENTS_EXCHANGE", "items.events"),
+[[- if has "worker"]]
+			ItemsCommandsQueue:  getEnv("ITEMS_COMMANDS_QUEUE", "items.commands"),
+			ItemsCommands:       newQueueConsumer("ITEMS_COMMANDS"),
+[[- end]]
+		},
+[[- end]]
+[[- if has "worker"]]
+		Jobs: &jobs{
+			CountItems: newScheduledJob("JOB_COUNT_ITEMS", "*/5 * * * *"[[if has "redis"]], 4*time.Minute[[end]]),
+		},
+[[- end]]
 	}
 }
 
@@ -151,6 +218,32 @@ func dbConnection(prefix, defaultPort, defaultParams string) *DbConnection {
 		ConnectionAttributes: os.Getenv(prefix+"_CONNECTION_ATTRIBUTES") != "false",
 	}
 }
+
+[[- end]]
+[[- if has "worker"]]
+[[- if has "rabbitmq"]]
+
+func newQueueConsumer(prefix string) *queueConsumer {
+	return &queueConsumer{
+		Prefetch:    parseInt(os.Getenv(prefix+"_PREFETCH"), 10),
+		Concurrency: parseInt(os.Getenv(prefix+"_CONCURRENCY"), 1),
+		MaxRetries:  parseInt(os.Getenv(prefix+"_MAX_RETRIES"), 3),
+		RetryDelay:  parseDuration(os.Getenv(prefix+"_RETRY_DELAY"), 5*time.Second),
+	}
+}
+[[- end]]
+
+func newScheduledJob(prefix, defaultSchedule string[[if has "redis"]], defaultLockTtl time.Duration[[end]]) *scheduledJob {
+	return &scheduledJob{
+		Schedule:    getEnv(prefix+"_SCHEDULE", defaultSchedule),
+[[- if has "redis"]]
+		LockTtl:     parseDuration(os.Getenv(prefix+"_LOCK_TTL"), defaultLockTtl),
+		OnLockError: getEnv(prefix+"_ON_LOCK_ERROR", "fail-open"),
+[[- end]]
+	}
+}
+[[- end]]
+[[- if or .Databases (and (has "worker") (has "rabbitmq"))]]
 
 func parseInt(value string, fallback int) int {
 	parsed, err := strconv.Atoi(value)

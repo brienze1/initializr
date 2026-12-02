@@ -48,7 +48,7 @@ func newGenerateCommand(root *rootCommand) *cobra.Command {
 	command.Flags().StringVar(&flags.name, "name", "", "project name (lowercase letters, digits and dashes)")
 	command.Flags().StringVar(&flags.module, "module", "", "Go module path, e.g. github.com/acme/orders")
 	command.Flags().StringVar(&flags.dir, "dir", "", "target directory (default ./<name>)")
-	command.Flags().StringVar(&flags.entrypoint, "entrypoint", "", "entrypoint block (default api)")
+	command.Flags().StringVar(&flags.entrypoint, "entrypoint", "", "entrypoint blocks, comma-separated (default api), e.g. api,worker")
 	command.Flags().StringSliceVar(&flags.with, "with", nil, "integration blocks, comma-separated or repeated")
 	command.Flags().StringVar(&flags.auth, optionAuth, "", "authentication of the api's authenticated route group: jwt or none (default jwt)")
 	command.Flags().StringVar(&flags.dbSchema, optionDbSchema, "", "who owns each database schema: external or owned, for all instances or per instance (orders=owned,catalog=external); default external")

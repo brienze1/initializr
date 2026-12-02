@@ -6,7 +6,7 @@ import (
 	"[[.Module]]/internal/application/adapter"
 	"[[.Module]]/internal/application/usecase"
 	"[[.Module]]/internal/domain/entity"
-[[- if has "sqs"]]
+[[- if has "sqs" "rabbitmq"]]
 	"[[.Module]]/internal/domain/enums/itemeventtype"
 [[- end]]
 	"[[.Module]]/pkg/logger"
@@ -15,7 +15,7 @@ import (
 type updateItem struct {
 	findItem         usecase.FindItem
 	updateItem       usecase.UpdateItem
-[[- if has "sqs"]]
+[[- if has "sqs" "rabbitmq"]]
 	publishItemEvent usecase.PublishItemEvent
 [[- end]]
 }
@@ -23,14 +23,14 @@ type updateItem struct {
 func NewUpdateItemService(
 	findItem usecase.FindItem,
 	updateItemUseCase usecase.UpdateItem,
-[[- if has "sqs"]]
+[[- if has "sqs" "rabbitmq"]]
 	publishItemEvent usecase.PublishItemEvent,
 [[- end]]
 ) adapter.UpdateItemService {
 	return &updateItem{
 		findItem:         findItem,
 		updateItem:       updateItemUseCase,
-[[- if has "sqs"]]
+[[- if has "sqs" "rabbitmq"]]
 		publishItemEvent: publishItemEvent,
 [[- end]]
 	}
@@ -48,7 +48,7 @@ func (u *updateItem) Update(ctx context.Context, id, name, description string) (
 	if err := u.updateItem.Update(ctx, item); err != nil {
 		return entity.Item{}, err
 	}
-[[- if has "sqs"]]
+[[- if has "sqs" "rabbitmq"]]
 
 	if err := u.publishItemEvent.Publish(ctx, itemeventtype.Updated, item); err != nil {
 		return entity.Item{}, err

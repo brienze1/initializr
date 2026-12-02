@@ -11,8 +11,10 @@ type Block struct {
 	Kind        string        `json:"kind"`
 	Status      string        `json:"status"`
 	Description string        `json:"description"`
+	Family      string        `json:"family"`
 	Options     []BlockOption `json:"options"`
 	Skills      []string      `json:"skills"`
+	Requires    []string      `json:"requires"`
 	Instances   bool          `json:"instances"`
 }
 
@@ -27,7 +29,9 @@ func (b Block) ToEntity() entity.Block {
 		Kind:        blockkind.GetBlockKind(b.Kind),
 		Status:      blockstatus.GetBlockStatus(b.Status),
 		Options:     options,
+		Family:      b.Family,
 		Skills:      append([]string{}, b.Skills...),
+		Requires:    append([]string{}, b.Requires...),
 		Instances:   b.Instances,
 	}
 }

@@ -1,0 +1,98 @@
+package worker
+
+import (
+	"context"
+[[- if has "rabbitmq"]]
+	"errors"
+[[- end]]
+	"fmt"
+	"slices"
+
+	"[[.Module]]/internal/infra/dependency/lifecycle"
+	"[[.Module]]/internal/infra/properties"
+[[- if has "rabbitmq" "redis"]]
+	"[[.Module]]/internal/integration/adapter"
+[[- end]]
+[[- if has "rabbitmq"]]
+	"[[.Module]]/internal/integration/message"
+[[- end]]
+)
+
+const (
+	ModeApi    = "api"
+	ModeWorker = "worker"
+	ModeAll    = "all"
+)
+[[- if has "rabbitmq"]]
+
+type Consumer struct {
+	start  func(ctx context.Context) error
+	stop   func(ctx context.Context) error
+	status func() string
+	name   string
+}
+
+func NewConsumer[T any](name string, port adapter.MessageConsumer[T], handler func(ctx context.Context, msg message.Message[T]) error) Consumer {
+	return Consumer{
+		name:   name,
+		start:  func(ctx context.Context) error { return port.Start(ctx, handler) },
+		stop:   port.Stop,
+		status: port.Status,
+	}
+}
+[[- end]]
+
+type Worker struct {
+	status    StatusRecorder
+	scheduler *scheduler
+[[- if has "rabbitmq"]]
+	consumers []Consumer
+[[- end]]
+}
+
+func New(status StatusRecorder[[if has "rabbitmq"]], consumers []Consumer[[end]], jobs []Job[[if has "redis"]], lock adapter.JobLock[[end]]) *Worker {
+	return &Worker{status: status[[if has "rabbitmq"]], consumers: consumers[[end]], scheduler: newScheduler(status, jobs[[if has "redis"]], lock[[end]])}
+}
+
+func Validate() error {
+	mode := properties.Properties().Application.RunMode
+	if !slices.Contains([]string{ModeApi, ModeWorker, ModeAll}, mode) {
+		return fmt.Errorf("invalid RUN_MODE %q: use api, worker or all", mode)
+	}
+	return validateSchedules()
+}
+
+func Runs(mode string) bool {
+	return mode != ModeApi
+}
+
+func (w *Worker) Start(ctx context.Context) error {
+[[- if has "rabbitmq"]]
+	for _, consumer := range w.consumers {
+		if err := consumer.start(ctx); err != nil {
+			return err
+		}
+		w.status.TrackConsumer(consumer.name, consumer.status)
+	}
+	lifecycle.GetRegistry().Register("consumers", w.stopConsumers)
+[[- end]]
+	if err := w.scheduler.start(ctx); err != nil {
+		return err
+	}
+	lifecycle.GetRegistry().Register("jobs", w.scheduler.stop)
+	return nil
+}
+
+func (w *Worker) RunJob(ctx context.Context, name string) error {
+	return w.scheduler.run(ctx, name)
+}
+[[- if has "rabbitmq"]]
+
+func (w *Worker) stopConsumers(ctx context.Context) error {
+	failures := make([]error, 0, len(w.consumers))
+	for _, consumer := range w.consumers {
+		failures = append(failures, consumer.stop(ctx))
+	}
+	return errors.Join(failures...)
+}
+[[- end]]

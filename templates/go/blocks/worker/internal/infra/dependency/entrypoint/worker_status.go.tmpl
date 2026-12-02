@@ -1,0 +1,20 @@
+package entrypoint
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/infra/properties"
+	"[[.Module]]/internal/infra/server/worker"
+)
+
+var workerStatusOnce sync.Once
+var workerStatusInstance worker.StatusRecorder
+
+func GetWorkerStatus() worker.StatusRecorder {
+	if workerStatusInstance == nil {
+		workerStatusOnce.Do(func() {
+			workerStatusInstance = worker.NewStatus(properties.Properties().Application.RunMode)
+		})
+	}
+	return workerStatusInstance
+}
