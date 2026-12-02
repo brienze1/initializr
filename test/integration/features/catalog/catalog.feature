@@ -50,11 +50,20 @@ Feature: List the catalog of languages and blocks
     When I run initializr with args "catalog -o json"
     Then the exit code should be 0
     And the stdout JSON field "result.languages.0.blocks.0.id" should be "api"
-    And the stdout JSON array "result.languages.0.blocks.0.options" should have 1 items
-    And the stdout JSON field "result.languages.0.blocks.0.options.0.name" should be "server"
-    And the stdout JSON field "result.languages.0.blocks.0.options.0.default" should be "fiber"
-    And the stdout JSON array "result.languages.0.blocks.0.options.0.values" should contain "fiber"
-    And the stdout JSON array "result.languages.0.blocks.0.options.0.values" should contain "gin"
+    And the stdout JSON array "result.languages.0.blocks.0.options" should have 2 items
+    And the stdout JSON field "result.languages.0.blocks.0.options.1.name" should be "server"
+    And the stdout JSON field "result.languages.0.blocks.0.options.1.default" should be "fiber"
+    And the stdout JSON array "result.languages.0.blocks.0.options.1.values" should contain "fiber"
+    And the stdout JSON array "result.languages.0.blocks.0.options.1.values" should contain "gin"
+
+  @catalog_auth_option
+  Scenario: The api block offers the auth option
+    When I run initializr with args "catalog -o json"
+    Then the exit code should be 0
+    And the stdout JSON field "result.languages.0.blocks.0.options.0.name" should be "auth"
+    And the stdout JSON field "result.languages.0.blocks.0.options.0.default" should be "jwt"
+    And the stdout JSON array "result.languages.0.blocks.0.options.0.values" should contain "none"
+    And the stdout should match "--auth\\s+jwt \\(default\\), none"
 
   @catalog_server_option_text
   Scenario: The text catalog shows the server option with its values
