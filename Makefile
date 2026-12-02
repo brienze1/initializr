@@ -14,7 +14,7 @@ COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
 DATE ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS := -s -w -X github.com/brienze1/initializr/internal/infra/properties.version=$(VERSION) -X github.com/brienze1/initializr/internal/infra/properties.commit=$(COMMIT) -X github.com/brienze1/initializr/internal/infra/properties.date=$(DATE)
 
-.PHONY: setup build validate sort-imports fix-struct-alignment vet check-dead-code dependency-check tests validate-coverage bdd bdd-fast gate-full unit sync-skills templates-gomod
+.PHONY: setup build validate sort-imports fix-struct-alignment vet check-dead-code dependency-check tests validate-coverage bdd bdd-fast gate-full unit sync-skills templates-gomod release-check release-snapshot
 
 setup:
 	go install golang.org/x/tools/cmd/goimports@v0.52.0
@@ -88,3 +88,9 @@ sync-skills:
 
 templates-gomod:
 	./scripts/templates-gomod.sh
+
+release-check:
+	goreleaser check
+
+release-snapshot:
+	goreleaser release --snapshot --clean --skip=publish
