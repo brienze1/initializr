@@ -17,8 +17,8 @@ its implementation.
 
 ## Phase 2: Foundational (blocking)
 
-- [ ] T003 Create the vendor fixture `test/integration/testdata/vendor_terms.json` per `contracts/vendor-terms.md` (terms + the five exemptions)
-- [ ] T004 Add the generic step `^no file under "([^"]*)" should contain a vendor term not allowed by "([^"]*)"$` in new `test/integration/steps/then_vendor_steps_test.go`, registered from `test/integration/steps/step_definitions_test.go`
+- [x] T003 Create the vendor fixture `test/integration/testdata/vendor_terms.json` per `contracts/vendor-terms.md` (terms + the five exemptions)
+- [x] T004 Add the generic step `^no file under "([^"]*)" should contain a term of the fixture "([^"]*)" not allowed by "([^"]*)"$` in new `test/integration/steps/then_terms_steps_test.go`, registered from `test/integration/steps/step_definitions_test.go`
 
 **Checkpoint**: the scan step exists; the vendor scenarios can be run (red).
 
@@ -31,8 +31,8 @@ its implementation.
 
 ### Tests (red first)
 
-- [ ] T005 [P] [US1] Write `test/integration/features/generate/generate_replacing_a_client.feature` (`@replacing_a_client`): default (jwt + middleware + HTTP client sections, no database/cache/broker/tracer section), `--auth none` (no token-validation section), `--with mysql:orders,mysql:catalog` (two database sections naming `GetOrdersDb`/`GetCatalogDb` and `*gorm.DB`), `--with redis` (`GetRedis`, `SetRedis`), `--with sqs` (`GetSqs`), `--with rabbitmq` (`GetRabbitmq`, messaging setters), `--with otel` (`GetTracerProvider`, `SetTracerProvider`); every case asserts the import rule sentence and `import-allowlist.txt` are present
-- [ ] T006 [P] [US1] Write `test/integration/features/gate/seam.feature` (`@all @seam @gate_full`, outline over fiber/gin) per plan "Seam test"
+- [x] T005 [P] [US1] Write `test/integration/features/generate/generate_replacing_a_client.feature` (`@replacing_a_client`): default (jwt + middleware + HTTP client sections, no database/cache/broker/tracer section), `--auth none` (no token-validation section), `--with mysql:orders,mysql:catalog` (two database sections naming `GetOrdersDb`/`GetCatalogDb` and `*gorm.DB`), `--with redis` (`GetRedis`, `SetRedis`), `--with sqs` (`GetSqs`), `--with rabbitmq` (`GetRabbitmq`, messaging setters), `--with otel` (`GetTracerProvider`, `SetTracerProvider`); every case asserts the import rule sentence and `import-allowlist.txt` are present
+- [x] T006 [P] [US1] Write `test/integration/features/gate/seam.feature` (`@all @seam @gate_full`, outline over fiber/gin) per plan "Seam test"
 - [ ] T007 [US1] Run `make bdd-fast TAG=@replacing_a_client` and prove red
 
 ### Implementation
@@ -51,7 +51,7 @@ its implementation.
 
 ### Tests (red first)
 
-- [ ] T012 [US2] Write `test/integration/features/generate/generate_import_boundary.feature`: (a) `@import_boundary` allowlist content per selection (default has uuid, validator, jwx and no gorm; `--auth none` has no jwx; `--with postgres` adds `integration gorm.io/gorm`; `--with otel,sqs` adds `integration go.opentelemetry.io/otel`; `--with otel` alone does not), the Makefile's `validate` calls `check-imports`, `scripts/check-imports.awk` exists; (b) `@import_boundary_violation @gate_full` outline over the five violation kinds — generate, `make check-imports` exits 0, write the violating file with "the file … exists with content", `make check-imports` exits non-zero and stdout names the package and import; plus the allowlist-extension case (third-party import in integration fails, add the line, passes)
+- [x] T012 [US2] Write `test/integration/features/generate/generate_import_boundary.feature`: (a) `@import_boundary` allowlist content per selection (default has uuid, validator, jwx and no gorm; `--auth none` has no jwx; `--with postgres` adds `integration gorm.io/gorm`; `--with otel,sqs` adds `integration go.opentelemetry.io/otel`; `--with otel` alone does not), the Makefile's `validate` calls `check-imports`, `scripts/check-imports.awk` exists; (b) `@import_boundary_violation @gate_full` outline over the five violation kinds — generate, `make check-imports` exits 0, write the violating file with "the file … exists with content", `make check-imports` exits non-zero and stdout names the package and import; plus the allowlist-extension case (third-party import in integration fails, add the line, passes)
 - [ ] T013 [US2] Run `make bdd-fast TAG=@import_boundary` and prove red
 
 ### Implementation
@@ -72,7 +72,7 @@ its implementation.
 
 ### Tests (red first)
 
-- [ ] T020 [US3] Write `test/integration/features/generate/generate_vendor_neutrality.feature` (`@all @vendor_neutrality`): outline over the selections in spec Clarifications (default, `--auth none`, `--server gin`, postgres, mysql, redis, sqs, http-client, rabbitmq, otel, `--entrypoint api,worker --with rabbitmq`, everything) with the matching token list; a scope-guard row proving a selected term IS found (`--with redis` repo contains "Redis" in `.claude/skills/pkg-redis.md`)
+- [x] T020 [US3] Write `test/integration/features/generate/generate_vendor_neutrality.feature` (`@all @vendor_neutrality`): outline over the selections in spec Clarifications (default, `--auth none`, `--server gin`, postgres, mysql, redis, sqs, http-client, rabbitmq, otel, `--entrypoint api,worker --with rabbitmq`, everything) with the matching token list; a scope-guard row proving a selected term IS found (`--with redis` repo contains "Redis" in `.claude/skills/pkg-redis.md`)
 - [ ] T021 [US3] Run `make bdd-fast TAG=@vendor_neutrality` and prove red (default row lists the R4 mentions)
 
 ### Implementation (one skill block at a time; rules unchanged, examples neutral)
@@ -81,22 +81,22 @@ its implementation.
 - [ ] T023 [US3] Neutralise `templates/go/claude/skills/core/{persistence,adapters,entities,pkg-errs,pkg-lifecycle,pkg-logger,pkg-generic,naming-conventions}.md`
 - [ ] T024 [US3] Neutralise `templates/go/claude/skills/core/{bdd-testing,bdd-step-definitions,bdd-feature-files,mock-generic,testing-setup,unit-testing}.md`; move vendor mock detail into `templates/go/claude/skills/blocks/{redis/mock-redis,sqs/mock-sqs,sql/mock-database,rabbitmq/mock-broker}.md`
 - [ ] T025 [US3] Neutralise `templates/go/claude/skills/blocks/api/{controllers,dtos,error-handler,webservices,mock-api,pkg-http}.md` and drop the other framework from `templates/go/claude/skills/options/server/{fiber,gin}/rest-router.md`
-- [ ] T026 [US3] Remove the Redis example from `templates/shared/claude/skills/speckit-specify/SKILL.md.tmpl`, and neutralise any remaining hit the scan reports in `templates/go/claude/commands/*.md.tmpl`, `templates/go/claude/root/CLAUDE.md.tmpl`, `templates/go/base/**` (CLAUDE.md "Only the outermost boundary is faked" list stays per selection)
+- [ ] T026 [US3] Remove the Redis example from `templates/shared/claude/skills/speckit-specify/SKILL.md.tmpl` and the PostgreSQL example from the shared `.specify/templates/plan-template.md`, and neutralise any remaining hit the scan reports in `templates/go/claude/commands/*.md.tmpl`, `templates/go/claude/root/CLAUDE.md.tmpl`, `templates/go/base/**` (CLAUDE.md "Only the outermost boundary is faked" list stays per selection)
 - [ ] T027 [US3] Run `make sync-skills`, then `make bdd-fast TAG=@vendor_neutrality` and `TAG=@skill_drift` green
 
 ---
 
 ## Phase 6: User Story 4 — catalog and dry run (P2)
 
-- [ ] T028 [P] [US4] Extend `test/integration/features/catalog/catalog.feature` (`@catalog_text`): header matches `ID\s+KIND\s+STATUS\s+REQUIRES\s+DESCRIPTION`, the worker row matches `worker\s+entrypoint\s+available\s+api\s`, the api row shows `-`
-- [ ] T029 [P] [US4] Extend `test/integration/features/generate/generate_dry_run.feature` (`@dry_run_every_block`): dry run with `--entrypoint api,worker --with postgres,mysql:b,redis,sqs,http-client,rabbitmq,otel` equals the real run's `result.created`
+- [x] T028 [P] [US4] Extend `test/integration/features/catalog/catalog.feature` (`@catalog_text`): header matches `ID\s+KIND\s+STATUS\s+REQUIRES\s+DESCRIPTION`, the worker row matches `worker\s+entrypoint\s+available\s+api\s`, the api row shows `-`
+- [x] T029 [P] [US4] Extend `test/integration/features/generate/generate_dry_run.feature` (`@dry_run_every_block`): dry run with `--entrypoint api,worker --with postgres,mysql:b,redis,sqs,http-client,rabbitmq,otel` equals the real run's `result.created`
 - [ ] T030 [US4] Prove red (`make bdd-fast TAG=@catalog_text`), then add the REQUIRES column in `internal/infra/server/cli/presenter.go` `catalogText` (Infrastructure block skills); `make sort-imports`; green
 
 ---
 
 ## Phase 7: User Story 5 — accurate docs and example (P2)
 
-- [ ] T031 [US5] Write `test/integration/features/generate/generate_docs.feature` (`@generated_docs`): CLAUDE.md auth wording (jwt vs none), compose row with `--with rabbitmq`, `make check-imports` row; items_crud.feature exact Background block for jwt, jwt+http-client, none+http-client, and none (no Background, `Feature: Item CRUD` + one blank line + `  @items_create`)
+- [x] T031 [US5] Write `test/integration/features/generate/generate_docs.feature` (`@generated_docs`): CLAUDE.md auth wording (jwt vs none), compose row with `--with rabbitmq`, `make check-imports` row; items_crud.feature exact Background block for jwt, jwt+http-client, none+http-client, and none (no Background, `Feature: Item CRUD` + one blank line + `  @items_create`)
 - [ ] T032 [US5] Prove red, then fix `templates/go/blocks/api/test/integration/features/items/items_crud.feature.tmpl` trim markers and the auth/compose wording in `templates/go/claude/root/CLAUDE.md.tmpl`; green
 - [ ] T033 [US5] Update initializr `README.md`: every available block (postgres, mysql, redis, sqs, http-client, rabbitmq, otel; worker entrypoint), named instances `<block>:<name>`, `--db-schema`, `--auth`, `--server`, `--entrypoint api,worker`, the generated `make check-imports`/`replacing-a-client.md`, and the gate counts read from `generated_repo_gate.feature` (`@gate` rows / `@gate_full` rows + seam + violation scenarios)
 

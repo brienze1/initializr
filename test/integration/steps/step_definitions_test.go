@@ -127,6 +127,7 @@ func InitializeScenario(ctx *godog.ScenarioContext, repo string, filesystem *moc
 	registerThenOutputSteps(ctx, test)
 	registerThenJSONSteps(ctx, test)
 	registerThenFileSteps(ctx, test)
+	registerThenTermSteps(ctx, test)
 	registerThenCompareSteps(ctx, test)
 	registerThenApiSteps(ctx, test)
 }

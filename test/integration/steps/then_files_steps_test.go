@@ -20,6 +20,7 @@ func registerThenFileSteps(ctx *godog.ScenarioContext, test *testUtils) {
 	ctx.Step(`^the path "([^"]*)" should have mode "([0-7]+)"$`, test.thePathShouldHaveMode)
 	ctx.Step(`^the directory "([^"]*)" should contain only the files$`, test.theDirectoryShouldContainOnlyTheFiles)
 	ctx.Step(`^no file under "([^"]*)" should match "([^"]*)"$`, test.noFileUnderShouldMatch)
+	ctx.Step(`^the file "([^"]*)" should contain the text$`, test.theFileShouldContainTheText)
 }
 
 func (t *testUtils) theFileShouldExist(path string) error {
@@ -118,6 +119,17 @@ func (t *testUtils) noFileUnderShouldMatch(dir, pattern string) error {
 		if expression.Match(content) {
 			return fmt.Errorf("file %q matches %q", file, pattern)
 		}
+	}
+	return nil
+}
+
+func (t *testUtils) theFileShouldContainTheText(path string, expected *godog.DocString) error {
+	content, err := os.ReadFile(t.path(path))
+	if err != nil {
+		return err
+	}
+	if !strings.Contains(string(content), expected.Content) {
+		return fmt.Errorf("file %q does not contain:\n%s\n--- actual ---\n%s", path, expected.Content, content)
 	}
 	return nil
 }

@@ -112,7 +112,7 @@ templates/go/
 .claude/skills/                                                          synced by make sync-skills
 README.md                                                                [Docs]       blocks/options/flags, gates
 test/integration/
-├── steps/then_vendor_steps_test.go                                      [Tests]      NEW generic scan step
+├── steps/then_terms_steps_test.go                                       [Tests]      NEW generic scan step
 ├── testdata/vendor_terms.json                                           [Tests]      NEW fixture
 ├── testdata/seam/{fiber,gin}/...                                        [Tests]      NEW replacement files
 ├── testdata/golden/default.{files,sha256}                               [Tests]      regenerated on purpose
@@ -209,10 +209,10 @@ Fixture `vendor_terms.json`:
 }
 ```
 
-New generic step: `^no file under "([^"]*)" should contain a vendor term not allowed by "([^"]*)"$` — the second
-argument is the selection tokens (`redis,server=gin,auth=jwt`, the same tokens the fixture uses). Whole-word,
+New generic step: `^no file under "([^"]*)" should contain a term of the fixture "([^"]*)" not allowed by "([^"]*)"$`
+— the third argument is the selection tokens (`redis,server=gin,auth=jwt`, the same tokens the fixture uses). Whole-word,
 case-sensitive match; `go.mod`/`go.sum` excluded; on failure lists `path:line: term`. Lives in a new
-`then_vendor_steps_test.go` (keeps `then_files_steps_test.go` under the size limit).
+`then_terms_steps_test.go` (keeps `then_files_steps_test.go` under the size limit).
 
 Rewording principle (R4): keep every rule; replace vendor examples with neutral ones (`Get<Name>Db` / `*gorm.DB` →
 "the database client getter returning the library's standard type"; Redis → cache; SQS/SNS/S3 → queue / topic / object

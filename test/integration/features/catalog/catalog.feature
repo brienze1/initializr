@@ -96,7 +96,7 @@ Feature: List the catalog of languages and blocks
     And the stdout should contain "api"
     And the stdout should contain "http-client"
     And the stdout should contain "planned"
-    And the stdout should match "ID\s+KIND\s+STATUS\s+DESCRIPTION"
+    And the stdout should match "ID\s+KIND\s+STATUS\s+REQUIRES\s+DESCRIPTION"
     And the stdout should not match "\x1b\["
 
   @catalog_requires
@@ -113,3 +113,12 @@ Feature: List the catalog of languages and blocks
     And the stdout JSON field "result.languages.0.blocks.8.id" should be "otel"
     And the stdout JSON field "result.languages.0.blocks.8.requires" should not exist
     And the stdout JSON field "result.languages.0.blocks.8.pairs" should not exist
+
+  @catalog_requires_text
+  Scenario: The text catalog shows what each block requires
+    When I run initializr with args "catalog"
+    Then the exit code should be 0
+    And the stdout should match "(?m)^worker\s+entrypoint\s+available\s+api\s+Message consumers"
+    And the stdout should match "(?m)^api\s+entrypoint\s+available\s+-\s+REST API"
+    And the stdout should match "(?m)^redis\s+integration\s+available\s+-\s+"
+    And the stdout should match "(?m)^otel\s+integration\s+available\s+-\s+OpenTelemetry"

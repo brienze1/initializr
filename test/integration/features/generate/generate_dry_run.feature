@@ -46,3 +46,17 @@ Feature: Preview a generation without writing
     And the stdout should match "Would create \d+ files in .*preview"
     And the stdout should not match "\x1b\["
     And the path "preview" should not exist
+
+  @dry_run_every_block
+  Scenario: A dry run with every available block lists exactly the files a real run creates
+    When I run initializr with args "new go --name orders --module github.com/acme/orders --entrypoint api,worker --with postgres,mysql:b,redis,sqs,http-client,rabbitmq,otel --dir preview --dry-run -o json"
+    Then the exit code should be 0
+    And the stdout JSON field "result.dryRun" should be "true"
+    And the path "preview" should not exist
+    And the stdout JSON array "result.created" should contain "internal/infra/dependency/telemetry/tracer_provider.go"
+    And the stdout JSON array "result.created" should contain "import-allowlist.txt"
+    And the stdout JSON array "result.created" should contain ".claude/skills/replacing-a-client.md"
+    And I save the stdout JSON field "result.created" as "planned"
+    When I run initializr with args "new go --name orders --module github.com/acme/orders --entrypoint api,worker --with postgres,mysql:b,redis,sqs,http-client,rabbitmq,otel --dir preview -o json"
+    Then the exit code should be 0
+    And the stdout JSON field "result.created" should equal the saved "planned"
