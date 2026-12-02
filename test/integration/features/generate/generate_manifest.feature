@@ -72,6 +72,22 @@ Feature: A generated repository records what generated it
     And the stdout JSON object "managed" should have the key ".claude/skills/models.md"
     And the stdout JSON object "managed" should not have the key ".claude/skills/pkg-aws.md"
 
+  @manifest_instances
+  Scenario: Named database instances and per-instance options round-trip through upgrade
+    When I run initializr with args "new go --name orders --module github.com/acme/orders --with mysql:orders,postgres:billing --db-schema orders=owned --dir out -o json"
+    Then the exit code should be 0
+    When I run "cat .initializr.json" in "out"
+    Then the stdout JSON array "integrations" should contain "mysql:orders"
+    And the stdout JSON array "integrations" should contain "postgres:billing"
+    And the stdout JSON field "options.db-schema" should be "orders=owned,billing=external"
+    When I run initializr with args "upgrade --dir out -o json"
+    Then the exit code should be 0
+    And the stdout JSON array "result.integrations" should contain "mysql:orders"
+    And the stdout JSON field "result.options.db-schema" should be "orders=owned,billing=external"
+    And the stdout JSON array "result.created" should have 0 items
+    And the stdout JSON array "result.updated" should have 0 items
+    And the stdout JSON array "result.removed" should have 0 items
+
   @manifest_dry_run
   Scenario: A dry run lists the manifest and writes nothing
     When I run initializr with args "new go --name orders --module github.com/acme/orders --dir preview --dry-run -o json"

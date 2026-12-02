@@ -46,7 +46,7 @@ d7ddf09970aae4f225d66df98e935a0a2028a27716017e4c2ac42f3e922e844d  ./.claude/skil
 213d1fd2fc9199f46dd2cb76c3506e0021240344397bad39bc76ac608cbd7992  ./.claude/skills/webservices.md
 e238914c886c33cc1d412407a2d0fbfe6b6fff4e2160deec58f251ab0bba2a78  ./.env.example
 400b8fc290a83cbd81450eb430f8342c1100e8bf315af4982004c109ea3d900c  ./.gitignore
-3e2f5f26ad51c7acdc38f56987553025a01b3eb142b397195d6d1ca2eb981f5c  ./.initializr.json
+1b573f85c372bbc74c1d1fd3b63d978b5ff494b9921a1137a4eca94a49c89412  ./.initializr.json
 75c841962fa35af8fea2f61680c6ae19ca6c4bd88c7d64616ed0465ee01d97f3  ./.specify/init-options.json
 c8a3bbe85e99b472b6e92f5d9f292a1a2e173ac31e65c8b7652898c5b8cc1fe9  ./.specify/integration.json
 ad51ef8e11c0b1bf7ccbdddd64d2a6bd36f421dea44b587ae505db763bab3c5f  ./.specify/integrations/claude.manifest.json
