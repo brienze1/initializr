@@ -1,0 +1,51 @@
+package server
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/infra/dependency/entrypoint"
+[[- if has "redis"]]
+	"[[.Module]]/internal/infra/dependency/integration"
+[[- end]]
+[[- if has "rabbitmq"]]
+	"[[.Module]]/internal/infra/dependency/messaging"
+[[- end]]
+	"[[.Module]]/internal/infra/properties"
+	"[[.Module]]/internal/infra/server/worker"
+)
+
+var workerOnce sync.Once
+var workerInstance *worker.Worker
+
+func GetWorker() *worker.Worker {
+	if workerInstance == nil {
+		workerOnce.Do(func() {
+			workerInstance = worker.New(
+				entrypoint.GetWorkerStatus(),
+[[- if has "rabbitmq"]]
+				[]worker.Consumer{
+					worker.NewConsumer(messaging.NameResolver(properties.Properties().Messaging.ItemsCommandsQueue), messaging.GetItemCommandsConsumer(), entrypoint.GetItemConsumer().Create),
+				},
+[[- end]]
+				[]worker.Job{countItemsJob()},
+[[- if has "redis"]]
+				integration.GetJobLock(),
+[[- end]]
+			)
+		})
+	}
+	return workerInstance
+}
+
+func countItemsJob() worker.Job {
+	job := properties.Properties().Jobs.CountItems
+	return worker.Job{
+		Name:       worker.CountItemsJob,
+		Schedule:   job.Schedule,
+		Run:        entrypoint.GetCountItemsJob().Run,
+[[- if has "redis"]]
+		LockTtl:    job.LockTtl,
+		FailClosed: func() bool { return properties.Properties().Jobs.CountItems.OnLockError == worker.FailClosed },
+[[- end]]
+	}
+}

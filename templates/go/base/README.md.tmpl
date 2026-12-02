@@ -24,6 +24,12 @@ The `item` resource is an example: study it, then replace it with your own domai
 [[- if has "sqs"]]
 | `sqs` | `item.created`, `item.updated` and `item.deleted` events published to an SQS queue |
 [[- end]]
+[[- if has "rabbitmq"]]
+| `rabbitmq` | `item.created`, `item.updated` and `item.deleted` events published to the `items.events` exchange (routing key = event type)[[if has "worker"]]; `item.create` commands consumed from `items.commands` with retries (`items.commands.retry`) and a dead-letter queue (`items.commands.dlq`)[[end]] |
+[[- end]]
+[[- if has "worker"]]
+| `worker` | message consumers and scheduled jobs (`count-items`) in the same binary, selected at runtime by `RUN_MODE`[[if has "redis"]]; each job tick runs on one replica only (Redis lock)[[end]] |
+[[- end]]
 [[- if has "http-client"]]
 | `http-client` | new items are validated by an outbound HTTP API (`POST $OUTBOUND_API_URL/v1/validate-item`) before they are stored |
 [[- end]]
@@ -31,7 +37,13 @@ The `item` resource is an example: study it, then replace it with your own domai
 
 Without a database block, items live in an in-process store and are lost when the service stops.
 [[- end]]
-[[- if has "sqs"]]
+[[- if has "worker"]]
+
+`RUN_MODE` picks what the process runs: `api` (HTTP routes only), `worker` (consumers and jobs; HTTP serves only
+`/health`) or `all` (both, the default). `/health` reports the mode, each consumer (`running`, `reconnecting`,
+`stopped`) and each job's last outcome, and answers 503 while a consumer is not running.
+[[- end]]
+[[- if has "sqs" "rabbitmq"]]
 
 If an event cannot be published after a change was stored, the request fails with 500 and the change stays stored.
 The production-grade fix is the transactional outbox pattern.
@@ -45,6 +57,9 @@ All configuration comes from environment variables; `.env.example` lists them wi
 |---|---|---|
 | `PORT` | `8080` | HTTP port |
 | `SERVICE_NAME` | `[[.Name]]` | service name in logs[[if has "redis"]] and cache keys[[end]] |
+[[- if has "worker"]]
+| `RUN_MODE` | `all` | `api`, `worker` or `all` |
+[[- end]]
 | `LOG_LEVEL` | `INFO` | `OFF`, `ERROR`, `INFO` or `DEBUG` |
 | `SHUTDOWN_TIMEOUT` | `10s` | on SIGTERM/SIGINT, how long the service waits for in-flight requests before it closes its connections |
 | `INTERNAL_API_KEY_HEADER` / `INTERNAL_API_KEY` | `X-Api-Key` / empty | header and key the internal route group requires (empty key: every internal call is rejected) |
@@ -66,6 +81,21 @@ All configuration comes from environment variables; `.env.example` lists them wi
 [[- if has "sqs"]]
 | `AWS_REGION` / `AWS_ENDPOINT_URL` / `ITEMS_QUEUE_URL` | `us-east-1` / `http://localhost:9324` / local queue | SQS settings (the endpoint points at the local emulator) |
 [[- end]]
+[[- if has "rabbitmq"]]
+| `RABBITMQ_URL` | `amqp://guest:guest@localhost:5672/` | broker address (local default only); the connection reconnects with backoff |
+| `ITEMS_EVENTS_EXCHANGE` | `items.events` | exchange item events are published to |
+[[- if has "worker"]]
+| `ITEMS_COMMANDS_QUEUE` | `items.commands` | queue (and exchange) the item commands are consumed from |
+| `ITEMS_COMMANDS_PREFETCH` / `_CONCURRENCY` | `10` / `1` | unacknowledged messages per consumer and parallel handlers |
+| `ITEMS_COMMANDS_MAX_RETRIES` / `_RETRY_DELAY` | `3` / `5s` | retries after the first delivery, and the wait between them, before a message is dead-lettered |
+[[- end]]
+[[- end]]
+[[- if has "worker"]]
+| `JOB_COUNT_ITEMS_SCHEDULE` | `*/5 * * * *` | cron schedule (5 fields or `@every 1h`) of the `count-items` job |
+[[- if has "redis"]]
+| `JOB_COUNT_ITEMS_LOCK_TTL` / `_ON_LOCK_ERROR` | `4m` / `fail-open` | how long a tick holds its lock, and whether the job runs (`fail-open`) or skips (`fail-closed`) when the lock cannot be checked |
+[[- end]]
+[[- end]]
 [[- if has "http-client"]]
 | `OUTBOUND_API_URL` / `OUTBOUND_API_TIMEOUT` | `http://localhost:9001` / `2s` | the validation API and its timeout |
 [[- end]]
@@ -85,7 +115,7 @@ Never commit real credentials; `.env` is git-ignored.
 
 ```bash
 make setup
-[[- if has "postgres" "mysql" "redis" "sqs"]]
+[[- if has "postgres" "mysql" "redis" "sqs" "rabbitmq"]]
 make compose-up      # starts the local dependencies in containers
 [[- end]]
 make run             # serves on http://localhost:8080

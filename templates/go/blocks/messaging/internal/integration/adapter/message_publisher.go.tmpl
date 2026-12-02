@@ -1,0 +1,12 @@
+package adapter
+
+import (
+	"context"
+
+	"[[.Module]]/internal/integration/message"
+)
+
+type MessagePublisher[T any] interface {
+	Publish(ctx context.Context, msg message.Message[T]) error
+	PublishBatch(ctx context.Context, msgs []message.Message[T]) error
+}

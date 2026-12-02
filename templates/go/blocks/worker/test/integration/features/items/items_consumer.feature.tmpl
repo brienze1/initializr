@@ -1,0 +1,70 @@
+[[- if has "rabbitmq" -]]
+#language: en
+#utf-8
+
+@all @items_consumer
+Feature: Item commands are consumed with acknowledgement, retries and a dead-letter queue
+
+  @consumer_ack
+  Scenario: A valid item.create command creates the item and publishes item.created
+    When a message of type "item.create" is published to "items.commands" with the following payload
+      """
+      {"name": "Consumed", "description": "from the queue"}
+      """
+    Then the broker destination "items.commands" should have delivered the 1 message 1 times
+    And the broker destination "items.commands.dlq" should have received 0 messages
+    And the broker destination "items.events" should have received 1 messages
+    And the broker destination "items.events" should have received the 1 message of type "item.created"
+    And the broker destination "items.events" should have received the 1 message with "item.name" field equal to "Consumed"
+
+  @consumer_retry
+  Scenario: A handler that fails twice is retried and the item is created once
+    Given the consumer of "items.commands" fails 2 times
+    When a message of type "item.create" is published to "items.commands" with the following payload
+      """
+      {"name": "Retried"}
+      """
+    Then the broker destination "items.commands" should have delivered the 1 message 3 times
+    And the broker destination "items.commands.dlq" should have received 0 messages
+    And the broker destination "items.events" should have received 1 messages
+
+  @consumer_exhausted
+  Scenario: A message that keeps failing is dead-lettered after the last retry
+    Given the consumer of "items.commands" fails 5 times
+    When a message of type "item.create" is published to "items.commands" with the following payload
+      """
+      {"name": "Exhausted"}
+      """
+    Then the broker destination "items.commands" should have delivered the 1 message 4 times
+    And the broker destination "items.commands.dlq" should have received 1 messages
+    And the broker destination "items.events" should have received 0 messages
+
+  @consumer_invalid_payload
+  Scenario: An invalid payload is dead-lettered without retries
+    When a message of type "item.create" is published to "items.commands" with the following payload
+      """
+      {"name": ""}
+      """
+    Then the broker destination "items.commands" should have delivered the 1 message 1 times
+    And the broker destination "items.commands.dlq" should have received 1 messages
+    And the broker destination "items.events" should have received 0 messages
+
+  @consumer_not_json
+  Scenario: A payload that is not JSON is dead-lettered without retries
+    When a message of type "item.create" is published to "items.commands" with the following payload
+      """
+      not json
+      """
+    Then the broker destination "items.commands" should have delivered the 1 message 1 times
+    And the broker destination "items.commands.dlq" should have received 1 messages
+
+  @consumer_unsupported_type
+  Scenario: An unsupported message type is dead-lettered without retries
+    When a message of type "item.archive" is published to "items.commands" with the following payload
+      """
+      {"name": "Archived"}
+      """
+    Then the broker destination "items.commands" should have delivered the 1 message 1 times
+    And the broker destination "items.commands.dlq" should have received the 1 message of type "item.archive"
+    And the broker destination "items.events" should have received 0 messages
+[[ end -]]

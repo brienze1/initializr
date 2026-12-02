@@ -16,7 +16,12 @@ import "github.com/gofiber/fiber/v2"
 
 func (r *router) registerHealthRoutes(public fiber.Router) {
 	public.Get("/health", func(c *fiber.Ctx) error {
+[[- if has "worker"]]
+		response := r.healthController.Check(c.UserContext())
+		return c.Status(response.StatusCode()).JSON(response)
+[[- else]]
 		return c.Status(fiber.StatusOK).JSON(r.healthController.Check(c.UserContext()))
+[[- end]]
 	})
 }
 [[ end -]]

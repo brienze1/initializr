@@ -12,6 +12,9 @@ import (
 	"[[.Module]]/internal/integration/entrypoint/dto"
 	"[[.Module]]/internal/integration/entrypoint/enums"
 	integrationMiddleware "[[.Module]]/internal/integration/entrypoint/middleware"
+[[- if has "worker"]]
+	"[[.Module]]/pkg/errs"
+[[- end]]
 )
 
 type router struct {
@@ -22,6 +25,9 @@ type router struct {
 	itemController         adapter.ItemController
 	internalAuthentication gin.HandlerFunc
 	middlewares            []gin.HandlerFunc
+[[- if has "worker"]]
+	servesApi              bool
+[[- end]]
 }
 
 func GinRouter(
@@ -32,6 +38,9 @@ func GinRouter(
 	pathValidator adapter.PathValidator,
 	internalAuthentication adapter.Middleware,
 	middlewares []adapter.Middleware,
+[[- if has "worker"]]
+	servesApi bool,
+[[- end]]
 ) *router {
 	ginMiddlewares := make([]gin.HandlerFunc, 0, len(middlewares))
 	for _, groupMiddleware := range middlewares {
@@ -45,6 +54,9 @@ func GinRouter(
 		pathValidator:          pathValidator,
 		internalAuthentication: middleware.GinMiddleware(internalAuthentication),
 		middlewares:            ginMiddlewares,
+[[- if has "worker"]]
+		servesApi:              servesApi,
+[[- end]]
 	}
 }
 
@@ -58,6 +70,14 @@ func (r *router) Route() http.Handler {
 
 	public := app.Group("")
 	r.registerHealthRoutes(public)
+[[- if has "worker"]]
+	if !r.servesApi {
+		app.NoRoute(func(c *gin.Context) {
+			c.JSON(http.StatusNotFound, errs.NotFoundError("route not served in worker mode", "RTE-01404").ToDto(""))
+		})
+		return app
+	}
+[[- end]]
 
 	authenticated := app.Group("/v1", r.middlewares...)
 	r.registerItemRoutes(authenticated)

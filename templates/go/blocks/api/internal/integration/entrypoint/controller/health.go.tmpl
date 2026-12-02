@@ -11,16 +11,19 @@ import (
 )
 
 type health struct {
-	checkHealth appAdapter.CheckHealthService
+	checkHealth  appAdapter.CheckHealthService
+[[- if has "worker"]]
+	workerStatus adapter.WorkerStatus
+[[- end]]
 }
 
-func NewHealth(checkHealth appAdapter.CheckHealthService) adapter.HealthController {
-	return &health{checkHealth: checkHealth}
+func NewHealth(checkHealth appAdapter.CheckHealthService[[if has "worker"]], workerStatus adapter.WorkerStatus[[end]]) adapter.HealthController {
+	return &health{checkHealth: checkHealth[[if has "worker"]], workerStatus: workerStatus[[end]]}
 }
 
 func (h *health) Check(ctx context.Context) dto.Health {
 	logger.Debug(ctx, "Started")
-	response := dto.NewHealth(h.checkHealth.Check(ctx))
+	response := dto.NewHealth(h.checkHealth.Check(ctx))[[if has "worker"]].WithWorker(h.workerStatus.Mode(), h.workerStatus.Consumers(), h.workerStatus.Jobs())[[end]]
 	logger.Debug(ctx, "Finished", response)
 	return response
 }
@@ -35,16 +38,26 @@ import (
 	"[[.Module]]/pkg/logger"
 )
 
+[[ if has "worker" -]]
+type health struct {
+	workerStatus adapter.WorkerStatus
+}
+
+func NewHealth(workerStatus adapter.WorkerStatus) adapter.HealthController {
+	return &health{workerStatus: workerStatus}
+}
+[[- else -]]
 type health struct{}
 
 func NewHealth() adapter.HealthController {
 	return &health{}
 }
+[[- end]]
 
 func (h *health) Check(ctx context.Context) dto.Health {
 	logger.Debug(ctx, "Started")
 
-	response := dto.NewHealth()
+	response := dto.NewHealth()[[if has "worker"]].WithWorker(h.workerStatus.Mode(), h.workerStatus.Consumers(), h.workerStatus.Jobs())[[end]]
 
 	logger.Debug(ctx, "Finished", response)
 	return response

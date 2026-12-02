@@ -1,0 +1,17 @@
+package messaging
+
+import "context"
+
+func NameResolver(name string) string {
+	return name
+}
+
+func ContextToAttributes(ctx context.Context) map[string]string {
+	return map[string]string{}
+}
+[[- if and (has "worker") (has "rabbitmq")]]
+
+func AttributesToContext(ctx context.Context, attributes map[string]string) context.Context {
+	return ctx
+}
+[[- end]]

@@ -59,6 +59,10 @@ func (s *SqsClient) SendMessage(ctx context.Context, params *sqs.SendMessageInpu
     return &sqs.SendMessageOutput{MessageId: &msgId}, nil
 }
 
+func (s *SqsClient) SendMessageBatch(ctx context.Context, params *sqs.SendMessageBatchInput, optFns ...func(*sqs.Options)) (*sqs.SendMessageBatchOutput, error) {
+    // records every entry like SendMessage and returns them all as Successful
+}
+
 // Inspection methods
 func (s *SqsClient) GetMessages(queueUrl string) []SqsMessage { ... }
 func (s *SqsClient) GetMessageCount(queueUrl string) int { ... }

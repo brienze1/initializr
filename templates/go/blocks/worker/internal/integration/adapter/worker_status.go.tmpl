@@ -1,0 +1,7 @@
+package adapter
+
+type WorkerStatus interface {
+	Mode() string
+	Consumers() map[string]string
+	Jobs() map[string]string
+}

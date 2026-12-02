@@ -1,0 +1,25 @@
+package messaging
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/infra/dependency/database"
+	"[[.Module]]/internal/infra/properties"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/publisher"
+	"[[.Module]]/internal/integration/publisher/dto"
+	"[[.Module]]/pkg/aws"
+	"[[.Module]]/pkg/logger"
+)
+
+var sqsItemEventsPublisherOnce sync.Once
+var sqsItemEventsPublisherInstance adapter.MessagePublisher[dto.ItemEvent]
+
+func GetSqsItemEventsPublisher() adapter.MessagePublisher[dto.ItemEvent] {
+	if sqsItemEventsPublisherInstance == nil {
+		sqsItemEventsPublisherOnce.Do(func() {
+			sqsItemEventsPublisherInstance = publisher.NewSqsPublisher[dto.ItemEvent](aws.Sqs(database.GetSqs(), logger.LoggerWrapper()), NameResolver(properties.Properties().Aws.ItemsQueueUrl), ContextToAttributes)
+		})
+	}
+	return sqsItemEventsPublisherInstance
+}

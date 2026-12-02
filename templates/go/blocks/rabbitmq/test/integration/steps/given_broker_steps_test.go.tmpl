@@ -1,0 +1,55 @@
+package steps
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+
+	"github.com/cucumber/godog"
+
+	"[[.Module]]/internal/infra/dependency/messaging"
+	"[[.Module]]/internal/integration/message"
+	"[[.Module]]/test/integration/mock"
+)
+
+func registerGivenBrokerSteps(ctx *godog.ScenarioContext, test *testUtils) {
+	ctx.Step(`^the broker is unavailable$`, test.theBrokerIsUnavailable)
+	ctx.Step(`^a message of type "([^"]*)" is published to "([^"]*)" with the following payload$`, test.aMessageOfTypeIsPublishedToWithTheFollowingPayload)
+	ctx.Step(`^the following messages are published to "([^"]*)"$`, test.theFollowingMessagesArePublishedTo)
+[[- if has "worker"]]
+	ctx.Step(`^the consumer of "([^"]*)" fails (\d+) times$`, test.theConsumerOfFailsTimes)
+	ctx.Step(`^the consumer of "([^"]*)" loses its connection$`, test.theConsumerOfLosesItsConnection)
+[[- end]]
+}
+
+func (t *testUtils) theBrokerIsUnavailable() error {
+	t.broker.Fail()
+	return nil
+}
+
+func (t *testUtils) aMessageOfTypeIsPublishedToWithTheFollowingPayload(messageType, destination string, payload *godog.DocString) error {
+	return t.broker.Publish(destination, mock.BrokerMessage{Type: messageType, Body: t.expand(payload.Content), Attributes: map[string]string{}})
+}
+
+func (t *testUtils) theFollowingMessagesArePublishedTo(destination string, table *godog.Table) error {
+	if len(table.Rows) < 2 || len(table.Rows[0].Cells) != 2 {
+		return fmt.Errorf("expected a table with the columns type and payload")
+	}
+	msgs := make([]message.Message[json.RawMessage], 0, len(table.Rows)-1)
+	for _, row := range table.Rows[1:] {
+		msgs = append(msgs, message.New(row.Cells[0].Value, json.RawMessage(t.expand(row.Cells[1].Value))))
+	}
+	return mock.NewBrokerPublisher[json.RawMessage](t.broker, destination, messaging.ContextToAttributes).PublishBatch(context.Background(), msgs)
+}
+[[- if has "worker"]]
+
+func (t *testUtils) theConsumerOfFailsTimes(destination string, times int) error {
+	t.broker.FailConsumer(destination, times)
+	return nil
+}
+
+func (t *testUtils) theConsumerOfLosesItsConnection(destination string) error {
+	t.broker.Disconnect(destination)
+	return nil
+}
+[[- end]]

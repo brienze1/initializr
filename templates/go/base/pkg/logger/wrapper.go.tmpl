@@ -1,4 +1,4 @@
-[[- if or (eq (option "auth") "jwt") (has "http-client") (has "sqs") -]]
+[[- if or (eq (option "auth") "jwt") (has "http-client") (has "sqs" "rabbitmq") -]]
 package logger
 
 import "context"

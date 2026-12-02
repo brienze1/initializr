@@ -1,0 +1,77 @@
+package rabbitmq
+
+import (
+	"context"
+	"errors"
+
+	amqp "github.com/rabbitmq/amqp091-go"
+)
+
+const contentType = "application/json"
+
+var ErrNotConfirmed = errors.New("rabbitmq: publishing not confirmed by the broker")
+
+type Publishing struct {
+	Headers    map[string]string
+	Body       []byte
+	RoutingKey string
+	Type       string
+}
+
+type Publisher interface {
+	Publish(ctx context.Context, exchange string, publishings ...Publishing) error
+}
+
+type publisher struct {
+	connection Connection
+}
+
+func NewPublisher(connection Connection) Publisher {
+	return &publisher{connection: connection}
+}
+
+func (p *publisher) Publish(ctx context.Context, exchange string, publishings ...Publishing) error {
+	channel, err := p.connection.channel()
+	if err != nil {
+		return err
+	}
+	defer channel.Close()
+	if err := channel.Confirm(false); err != nil {
+		return err
+	}
+	if err := declareExchange(channel, exchange); err != nil {
+		return err
+	}
+	confirmations := make([]*amqp.DeferredConfirmation, 0, len(publishings))
+	for _, publishing := range publishings {
+		confirmation, err := channel.PublishWithDeferredConfirmWithContext(ctx, exchange, publishing.RoutingKey, false, false, amqp.Publishing{
+			ContentType:  contentType,
+			DeliveryMode: amqp.Persistent,
+			Type:         publishing.Type,
+			Headers:      table(publishing.Headers),
+			Body:         publishing.Body,
+		})
+		if err != nil {
+			return err
+		}
+		confirmations = append(confirmations, confirmation)
+	}
+	for _, confirmation := range confirmations {
+		acknowledged, err := confirmation.WaitContext(ctx)
+		if err != nil {
+			return err
+		}
+		if !acknowledged {
+			return ErrNotConfirmed
+		}
+	}
+	return nil
+}
+
+func table(headers map[string]string) amqp.Table {
+	values := make(amqp.Table, len(headers))
+	for name, value := range headers {
+		values[name] = value
+	}
+	return values
+}

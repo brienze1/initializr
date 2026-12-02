@@ -1,0 +1,34 @@
+[[- if has "rabbitmq" -]]
+package pkg_test
+
+import (
+	"errors"
+	"testing"
+
+	"[[.Module]]/pkg/errs"
+)
+
+func TestNonRetryableError(t *testing.T) {
+	cause := errs.BadRequestError("invalid", "TST-07400")
+	wrapped := errs.NonRetryableError(cause)
+	if !errs.IsNonRetryable(wrapped) {
+		t.Fatal("wrapped errors must be non-retryable")
+	}
+	var baseErr errs.BaseError
+	if !errors.As(wrapped, &baseErr) || baseErr.Code() != "TST-07400" {
+		t.Fatal("the cause must stay reachable through errors.As")
+	}
+	if wrapped.Error() != cause.Error() {
+		t.Fatalf("message = %q, want %q", wrapped.Error(), cause.Error())
+	}
+}
+
+func TestNonRetryableErrorEdges(t *testing.T) {
+	if errs.NonRetryableError(nil) != nil {
+		t.Fatal("wrapping nil must return nil")
+	}
+	if errs.IsNonRetryable(errors.New("plain")) {
+		t.Fatal("plain errors are retryable")
+	}
+}
+[[ end -]]

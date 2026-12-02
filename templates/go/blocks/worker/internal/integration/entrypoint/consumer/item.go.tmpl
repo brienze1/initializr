@@ -1,0 +1,63 @@
+[[- if has "rabbitmq" -]]
+package consumer
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+
+	appAdapter "[[.Module]]/internal/application/adapter"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/dto"
+	"[[.Module]]/internal/integration/entrypoint/validator"
+	"[[.Module]]/internal/integration/message"
+	"[[.Module]]/pkg/errs"
+	"[[.Module]]/pkg/logger"
+)
+
+const createItemType = "item.create"
+
+type item struct {
+	validator  validator.Validate
+	createItem appAdapter.CreateItemService
+}
+
+func NewItem(createItem appAdapter.CreateItemService) adapter.ItemConsumer {
+	return &item{createItem: createItem, validator: validator.CustomValidator()}
+}
+
+func (i *item) Create(ctx context.Context, msg message.Message[dto.CreateItem]) (err error) {
+	logger.Info(ctx, "Started", map[string]any{"type": msg.Type}, msg.Payload)
+	defer recoverPanic(ctx, msg, &err)
+
+	if msg.Type != createItemType {
+		return errs.NonRetryableError(errs.BadRequestError(fmt.Sprintf("unsupported message type %q", msg.Type), "CON-01400"))
+	}
+	if err := i.validator.Struct("CON-02400", &msg.Payload); err != nil {
+		return errs.NonRetryableError(err)
+	}
+	created, err := i.createItem.Create(ctx, msg.Payload.ToEntity())
+	if err != nil {
+		return classify(err)
+	}
+
+	logger.Info(ctx, "Finished", map[string]any{"type": msg.Type}, created)
+	return nil
+}
+
+func classify(err error) error {
+	var baseErr errs.BaseError
+	if errors.As(err, &baseErr) && baseErr.StatusCode() < http.StatusInternalServerError {
+		return errs.NonRetryableError(err)
+	}
+	return err
+}
+
+func recoverPanic(ctx context.Context, input any, err *error) {
+	if recovered := recover(); recovered != nil {
+		*err = errs.PanicError(fmt.Sprint("recovered panic: ", recovered))
+		logger.Error(ctx, *err, "Panic occurred", input)
+	}
+}
+[[ end -]]

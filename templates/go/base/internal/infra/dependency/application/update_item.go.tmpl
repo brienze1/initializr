@@ -14,7 +14,7 @@ var updateItemServiceInstance adapter.UpdateItemService
 func GetUpdateItemService() adapter.UpdateItemService {
 	if updateItemServiceInstance == nil {
 		updateItemServiceOnce.Do(func() {
-			updateItemServiceInstance = service.NewUpdateItemService(integration.GetItemPersistence(), integration.GetItemPersistence()[[if has "sqs"]], integration.GetItemPublisher()[[end]])
+			updateItemServiceInstance = service.NewUpdateItemService(integration.GetItemPersistence(), integration.GetItemPersistence()[[if has "sqs" "rabbitmq"]], integration.GetItemPublisher()[[end]])
 		})
 	}
 	return updateItemServiceInstance

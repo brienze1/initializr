@@ -1,0 +1,78 @@
+#language: en
+#utf-8
+
+@all @items_messaging
+Feature: Item changes publish events to the broker
+
+[[ if or (eq (option "auth") "jwt") (has "http-client") -]]
+  Background:
+[[ end -]]
+[[ if eq (option "auth") "jwt" -]]
+    Given the header contains a token with the scopes "items:read items:write"
+[[ end -]]
+[[ if has "http-client" -]]
+    [[if eq (option "auth") "jwt"]]And[[else]]Given[[end]] the "POST" request to "/v1/validate-item" returns status 200 with the following response
+      """
+      {"valid": true}
+      """
+[[ end -]]
+
+  @messaging_created
+  Scenario: Creating an item publishes item.created to items.events
+    When I call "POST" "/v1/items" with the following payload
+      """
+      {"name": "Broadcast"}
+      """
+    Then the status returned should be 201
+    And I save the response field "id" as "item_id"
+    And the broker destination "items.events" should have received 1 messages
+    And the broker destination "items.events" should have received the 1 message of type "item.created"
+    And the broker destination "items.events" should have received the 1 message with "item.id" field equal to "{{item_id}}"
+    And the broker destination "items.events" should have received the 1 message with "item.name" field equal to "Broadcast"
+[[- if has "sqs"]]
+    And the sqs queue "items" should have 1 messages published
+    And the sqs queue "items" should have the 1 message published with "item.id" field equal to "{{item_id}}"
+[[- end]]
+
+  @messaging_updated_deleted
+  Scenario: Updating and deleting publish item.updated and item.deleted to items.events
+    Given I call "POST" "/v1/items" with the following payload
+      """
+      {"name": "Routed"}
+      """
+    And I save the response field "id" as "item_id"
+    When I call "PUT" "/v1/items/{{item_id}}" with the following payload
+      """
+      {"name": "Rerouted"}
+      """
+    And I call "DELETE" "/v1/items/{{item_id}}"
+    Then the broker destination "items.events" should have received 3 messages
+    And the broker destination "items.events" should have received the 2 message of type "item.updated"
+    And the broker destination "items.events" should have received the 2 message with "item.name" field equal to "Rerouted"
+    And the broker destination "items.events" should have received the 3 message of type "item.deleted"
+
+  @messaging_broker_unavailable
+  Scenario: A broker failure returns 500 and keeps the item stored
+    Given the broker is unavailable
+    When I call "POST" "/v1/items" with the following payload
+      """
+      {"name": "Unrouted"}
+      """
+    Then the status returned should be 500
+    And the response should contain the field "error.code" equal to "PUB-01500"
+    When I call "GET" "/v1/items"
+    Then the response should contain the field "items" array length equal to 1
+[[- if has "sqs"]]
+    And the sqs queue "items" should have 1 messages published
+[[- end]]
+
+  @messaging_batch
+  Scenario: A batch is published in order through the publisher port
+    When the following messages are published to "items.audit"
+      | type         | payload             |
+      | item.created | {"item": {"id": 1}} |
+      | item.deleted | {"item": {"id": 1}} |
+    Then the broker destination "items.audit" should have received 2 messages
+    And the broker destination "items.audit" should have received the 1 message of type "item.created"
+    And the broker destination "items.audit" should have received the 2 message of type "item.deleted"
+    And the broker destination "items.audit" should have received the 2 message with "item.id" field equal to "1"

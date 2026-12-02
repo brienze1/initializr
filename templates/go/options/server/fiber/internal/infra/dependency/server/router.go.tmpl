@@ -6,7 +6,13 @@ import (
 	"github.com/gofiber/fiber/v2"
 
 	"[[.Module]]/internal/infra/dependency/entrypoint"
+[[- if has "worker"]]
+	"[[.Module]]/internal/infra/properties"
+[[- end]]
 	"[[.Module]]/internal/infra/server/router"
+[[- if has "worker"]]
+	"[[.Module]]/internal/infra/server/worker"
+[[- end]]
 	"[[.Module]]/internal/integration/adapter"
 	"[[.Module]]/internal/integration/entrypoint/middleware"
 )
@@ -28,6 +34,9 @@ func GetApp() *fiber.App {
 					middleware.NewTraceMiddleware(),
 					middleware.NewErrorHandlerMiddleware(entrypoint.GetErrorHandler()),
 				},
+[[- if has "worker"]]
+				properties.Properties().Application.RunMode != worker.ModeWorker,
+[[- end]]
 			).Route()
 		})
 	}

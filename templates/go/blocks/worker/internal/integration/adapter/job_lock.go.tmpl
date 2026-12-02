@@ -1,0 +1,12 @@
+[[- if has "redis" -]]
+package adapter
+
+import (
+	"context"
+	"time"
+)
+
+type JobLock interface {
+	Acquire(ctx context.Context, job string, ttl time.Duration) (bool, error)
+}
+[[ end -]]

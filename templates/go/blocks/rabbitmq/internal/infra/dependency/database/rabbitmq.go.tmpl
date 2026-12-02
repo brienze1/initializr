@@ -1,0 +1,23 @@
+package database
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/infra/dependency/lifecycle"
+	"[[.Module]]/internal/infra/properties"
+	"[[.Module]]/pkg/logger"
+	"[[.Module]]/pkg/rabbitmq"
+)
+
+var rabbitmqOnce sync.Once
+var rabbitmqInstance rabbitmq.Connection
+
+func GetRabbitmq() rabbitmq.Connection {
+	if rabbitmqInstance == nil {
+		rabbitmqOnce.Do(func() {
+			rabbitmqInstance = rabbitmq.NewConnection(properties.Properties().Rabbitmq.Url, logger.LoggerWrapper())
+			lifecycle.GetRegistry().Register("rabbitmq", rabbitmqInstance.Close)
+		})
+	}
+	return rabbitmqInstance
+}

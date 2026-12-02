@@ -1,0 +1,37 @@
+[[- if has "redis" -]]
+package persistence
+
+import (
+	"context"
+	"time"
+
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/pkg/logger"
+	"[[.Module]]/pkg/redis"
+)
+
+const (
+	jobLockPrefix = "jobs:lock:"
+	jobLockValue  = "locked"
+)
+
+type jobLockPersistence struct {
+	redis redis.RedisHelper
+}
+
+func NewJobLockPersistence(redis redis.RedisHelper) adapter.JobLock {
+	return &jobLockPersistence{redis: redis}
+}
+
+func (j *jobLockPersistence) Acquire(ctx context.Context, job string, ttl time.Duration) (bool, error) {
+	logger.Debug(ctx, "Started", map[string]any{"job": job})
+
+	acquired, err := j.redis.PutIfAbsent(ctx, jobLockPrefix+job, jobLockValue, ttl)
+	if err != nil {
+		return false, err
+	}
+
+	logger.Debug(ctx, "Finished", map[string]any{"job": job, "acquired": acquired})
+	return acquired, nil
+}
+[[ end -]]

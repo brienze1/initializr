@@ -8,8 +8,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
 
 	"golang.org/x/mod/modfile"
 	"golang.org/x/mod/semver"
@@ -24,6 +26,7 @@ type block struct {
 	Kind      string   `json:"kind"`
 	Status    string   `json:"status"`
 	Options   []option `json:"options"`
+	Requires  []string `json:"requires"`
 	Instances bool     `json:"instances"`
 }
 
@@ -39,10 +42,11 @@ type atom struct {
 }
 
 type integrationAtom struct {
-	suffix    string
-	block     string
-	options   [][2]string
-	instances bool
+	suffix     string
+	block      string
+	options    [][2]string
+	instances  bool
+	entrypoint bool
 }
 
 type correction struct {
@@ -105,23 +109,44 @@ func main() {
 		fmt.Println("locked", atom.key)
 	}
 	run(repo, "go", "build", "-o", binary, "./cmd/initializr")
-	corrections := map[string]correction{}
-	for _, combination := range combinations(atoms) {
-		directory := filepath.Join(work, "combination", combination.key)
-		args := append([]string{"new", "go", "--name", "lockfile", "--module", "example.com/lockfile", "--dir", directory, "-o", "json"}, combination.args...)
-		run(repo, binary, args...)
-		merged := readLockfile(directory)
-		run(directory, "go", "mod", "tidy")
-		if fix, needed := diffLockfiles(merged, readLockfile(directory)); needed {
-			corrections[combination.key] = fix
-			fmt.Println("corrected", combination.key)
-		}
-	}
+	corrections := verifyCombinations(repo, binary, work, combinations(atoms))
 	content, err := json.MarshalIndent(corrections, "", "  ")
 	check(err)
 	check(os.WriteFile(filepath.Join(modules, "corrections.json"), append(content, '\n'), 0o644))
 	fmt.Printf("verified %d combinations, %d need corrections\n", len(combinations(atoms)), len(corrections))
 	fmt.Println("previous lockfiles (if any) were moved to", filepath.Join(work, "previous-modules"))
+}
+
+func verifyCombinations(repo, binary, work string, combined []atom) map[string]correction {
+	corrections := map[string]correction{}
+	var mutex sync.Mutex
+	var group sync.WaitGroup
+	pending := make(chan atom)
+	for range runtime.NumCPU() {
+		group.Go(func() {
+			for combination := range pending {
+				directory := filepath.Join(work, "combination", combination.key)
+				args := append([]string{"new", "go", "--name", "lockfile", "--module", "example.com/lockfile", "--dir", directory, "-o", "json"}, combination.args...)
+				run(repo, binary, args...)
+				merged := readLockfile(directory)
+				run(directory, "go", "mod", "tidy")
+				fix, needed := diffLockfiles(merged, readLockfile(directory))
+				check(os.RemoveAll(directory))
+				if needed {
+					mutex.Lock()
+					corrections[combination.key] = fix
+					mutex.Unlock()
+					fmt.Println("corrected", combination.key)
+				}
+			}
+		})
+	}
+	for _, combination := range combined {
+		pending <- combination
+	}
+	close(pending)
+	group.Wait()
+	return corrections
 }
 
 type lockfile struct {
@@ -210,19 +235,30 @@ func catalogAtoms(path string) []atom {
 	slices.SortFunc(integrations, func(a, b integrationAtom) int { return strings.Compare(a.suffix, b.suffix) })
 	atoms := []atom{}
 	for _, entrypoint := range language.Blocks {
-		if entrypoint.Status != "available" || entrypoint.Kind != "entrypoint" {
+		if entrypoint.Status != "available" || entrypoint.Kind != "entrypoint" || len(entrypoint.Requires) > 0 {
 			continue
 		}
+		addOns := append(slices.Clone(integrations), addOnEntrypoints(language, entrypoint.Id)...)
+		slices.SortFunc(addOns, func(a, b integrationAtom) int { return strings.Compare(a.suffix, b.suffix) })
 		for _, assignment := range optionAssignments(entrypoint) {
 			base := atom{key: assignment.key, args: append([]string{"--entrypoint", entrypoint.Id}, optionArgs(assignment.options)...)}
 			atoms = append(atoms, base)
-			for _, integration := range integrations {
-				combined := withIntegrations(base, []integrationAtom{integration})
-				atoms = append(atoms, combined)
+			for _, addOn := range addOns {
+				atoms = append(atoms, withIntegrations(base, []integrationAtom{addOn}))
 			}
 		}
 	}
 	return atoms
+}
+
+func addOnEntrypoints(language catalog, base string) []integrationAtom {
+	addOns := []integrationAtom{}
+	for _, block := range language.Blocks {
+		if block.Status == "available" && block.Kind == "entrypoint" && slices.Contains(block.Requires, base) {
+			addOns = append(addOns, integrationAtom{suffix: block.Id, block: block.Id, entrypoint: true})
+		}
+	}
+	return addOns
 }
 
 func withIntegrations(base atom, integrations []integrationAtom) atom {
@@ -232,6 +268,11 @@ func withIntegrations(base atom, integrations []integrationAtom) atom {
 	args := slices.Clone(base.args)
 	for index, integration := range integrations {
 		suffixes = append(suffixes, integration.suffix)
+		if integration.entrypoint {
+			entrypointArg := slices.Index(args, "--entrypoint") + 1
+			args[entrypointArg] += "," + integration.block
+			continue
+		}
 		if !integration.instances {
 			selections = append(selections, integration.block)
 			args = append(args, optionArgs(integration.options)...)

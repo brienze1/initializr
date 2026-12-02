@@ -41,6 +41,7 @@
       "id": "postgres",
       "kind": "integration",
       "status": "available",
+      "family": "sql",
       "description": "Postgres persistence with GORM; named instances (postgres:<name>); optional versioned migrations (in-memory SQLite in BDD)",
       "options": [
         {
@@ -64,6 +65,7 @@
       "id": "mysql",
       "kind": "integration",
       "status": "available",
+      "family": "sql",
       "description": "MySQL persistence with GORM; named instances (mysql:<name>); optional versioned migrations (in-memory SQLite in BDD)",
       "options": [
         {
@@ -98,6 +100,7 @@
       "id": "sqs",
       "kind": "integration",
       "status": "available",
+      "family": "messaging",
       "description": "SQS event publishing for item changes (in-memory SQS in BDD)",
       "options": [],
       "skills": [
@@ -113,6 +116,33 @@
       "description": "Outbound HTTP call that validates items before they are stored (httptest server in BDD)",
       "options": [],
       "skills": []
+    },
+    {
+      "id": "rabbitmq",
+      "kind": "integration",
+      "status": "available",
+      "family": "messaging",
+      "description": "RabbitMQ publishing and consuming behind library-neutral ports, with retry and dead-letter queues (in-memory broker in BDD)",
+      "options": [],
+      "skills": [
+        "publishers.md",
+        "pkg-rabbitmq.md",
+        "mock-broker.md"
+      ]
+    },
+    {
+      "id": "worker",
+      "kind": "entrypoint",
+      "status": "available",
+      "requires": [
+        "api"
+      ],
+      "description": "Message consumers and scheduled jobs in the same binary as the api, selected at runtime by RUN_MODE (api, worker, all)",
+      "options": [],
+      "skills": [
+        "consumers.md",
+        "jobs.md"
+      ]
     },
     {
       "id": "kafka-consumer",

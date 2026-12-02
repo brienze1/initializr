@@ -3,17 +3,29 @@ package aws
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"strconv"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/sqs"
+	"github.com/aws/aws-sdk-go-v2/service/sqs/types"
 )
+
+const maxBatchSize = 10
 
 type SqsApi interface {
 	SendMessage(ctx context.Context, params *sqs.SendMessageInput, optFns ...func(*sqs.Options)) (*sqs.SendMessageOutput, error)
+	SendMessageBatch(ctx context.Context, params *sqs.SendMessageBatchInput, optFns ...func(*sqs.Options)) (*sqs.SendMessageBatchOutput, error)
+}
+
+type SqsMessage struct {
+	Body       any
+	Attributes map[string]string
 }
 
 type SqsHelperAdapter interface {
-	SendMessage(ctx context.Context, queueUrl string, message any) error
+	SendMessage(ctx context.Context, queueUrl string, message SqsMessage) error
+	SendMessageBatch(ctx context.Context, queueUrl string, messages []SqsMessage) error
 }
 
 type loggerAdapter interface {
@@ -30,16 +42,57 @@ func Sqs(client SqsApi, logger loggerAdapter) SqsHelperAdapter {
 	return &sqsHelper{client: client, logger: logger}
 }
 
-func (s *sqsHelper) SendMessage(ctx context.Context, queueUrl string, message any) error {
+func (s *sqsHelper) SendMessage(ctx context.Context, queueUrl string, message SqsMessage) error {
 	s.logger.Debug(ctx, "Started", map[string]any{"queueUrl": queueUrl})
-	body, err := json.Marshal(message)
+	body, err := json.Marshal(message.Body)
 	if err != nil {
 		return err
 	}
-	if _, err := s.client.SendMessage(ctx, &sqs.SendMessageInput{QueueUrl: aws.String(queueUrl), MessageBody: aws.String(string(body))}); err != nil {
+	input := &sqs.SendMessageInput{QueueUrl: aws.String(queueUrl), MessageBody: aws.String(string(body)), MessageAttributes: messageAttributes(message.Attributes)}
+	if _, err := s.client.SendMessage(ctx, input); err != nil {
 		s.logger.Error(ctx, err, "sqs send failed", map[string]any{"queueUrl": queueUrl})
 		return err
 	}
 	s.logger.Debug(ctx, "Finished", map[string]any{"queueUrl": queueUrl})
 	return nil
+}
+
+func (s *sqsHelper) SendMessageBatch(ctx context.Context, queueUrl string, messages []SqsMessage) error {
+	s.logger.Debug(ctx, "Started", map[string]any{"queueUrl": queueUrl, "messages": len(messages)})
+	for start := 0; start < len(messages); start += maxBatchSize {
+		entries, err := batchEntries(messages[start:min(start+maxBatchSize, len(messages))])
+		if err != nil {
+			return err
+		}
+		output, err := s.client.SendMessageBatch(ctx, &sqs.SendMessageBatchInput{QueueUrl: aws.String(queueUrl), Entries: entries})
+		if err == nil && len(output.Failed) > 0 {
+			err = errors.New("sqs rejected " + strconv.Itoa(len(output.Failed)) + " messages of the batch")
+		}
+		if err != nil {
+			s.logger.Error(ctx, err, "sqs batch send failed", map[string]any{"queueUrl": queueUrl})
+			return err
+		}
+	}
+	s.logger.Debug(ctx, "Finished", map[string]any{"queueUrl": queueUrl, "messages": len(messages)})
+	return nil
+}
+
+func batchEntries(messages []SqsMessage) ([]types.SendMessageBatchRequestEntry, error) {
+	entries := make([]types.SendMessageBatchRequestEntry, 0, len(messages))
+	for index, message := range messages {
+		body, err := json.Marshal(message.Body)
+		if err != nil {
+			return nil, err
+		}
+		entries = append(entries, types.SendMessageBatchRequestEntry{Id: aws.String(strconv.Itoa(index)), MessageBody: aws.String(string(body)), MessageAttributes: messageAttributes(message.Attributes)})
+	}
+	return entries, nil
+}
+
+func messageAttributes(attributes map[string]string) map[string]types.MessageAttributeValue {
+	values := make(map[string]types.MessageAttributeValue, len(attributes))
+	for name, value := range attributes {
+		values[name] = types.MessageAttributeValue{DataType: aws.String("String"), StringValue: aws.String(value)}
+	}
+	return values
 }

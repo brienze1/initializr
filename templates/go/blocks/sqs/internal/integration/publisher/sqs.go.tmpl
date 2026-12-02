@@ -1,0 +1,54 @@
+package publisher
+
+import (
+	"context"
+
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/message"
+	"[[.Module]]/pkg/aws"
+	"[[.Module]]/pkg/logger"
+)
+
+const typeAttribute = "type"
+
+type sqsPublisher[T any] struct {
+	sqs                 aws.SqsHelperAdapter
+	contextToAttributes func(ctx context.Context) map[string]string
+	queueUrl            string
+}
+
+func NewSqsPublisher[T any](sqs aws.SqsHelperAdapter, queueUrl string, contextToAttributes func(ctx context.Context) map[string]string) adapter.MessagePublisher[T] {
+	return &sqsPublisher[T]{sqs: sqs, queueUrl: queueUrl, contextToAttributes: contextToAttributes}
+}
+
+func (s *sqsPublisher[T]) Publish(ctx context.Context, msg message.Message[T]) error {
+	logger.Debug(ctx, "Started", map[string]any{"queueUrl": s.queueUrl, "type": msg.Type})
+
+	if err := s.sqs.SendMessage(ctx, s.queueUrl, s.sqsMessage(ctx, msg)); err != nil {
+		return err
+	}
+
+	logger.Debug(ctx, "Finished", map[string]any{"queueUrl": s.queueUrl, "type": msg.Type})
+	return nil
+}
+
+func (s *sqsPublisher[T]) PublishBatch(ctx context.Context, msgs []message.Message[T]) error {
+	logger.Debug(ctx, "Started", map[string]any{"queueUrl": s.queueUrl, "messages": len(msgs)})
+
+	sqsMessages := make([]aws.SqsMessage, 0, len(msgs))
+	for _, msg := range msgs {
+		sqsMessages = append(sqsMessages, s.sqsMessage(ctx, msg))
+	}
+	if err := s.sqs.SendMessageBatch(ctx, s.queueUrl, sqsMessages); err != nil {
+		return err
+	}
+
+	logger.Debug(ctx, "Finished", map[string]any{"queueUrl": s.queueUrl, "messages": len(msgs)})
+	return nil
+}
+
+func (s *sqsPublisher[T]) sqsMessage(ctx context.Context, msg message.Message[T]) aws.SqsMessage {
+	attributes := msg.MergedAttributes(s.contextToAttributes(ctx))
+	attributes[typeAttribute] = msg.Type
+	return aws.SqsMessage{Body: msg.Payload, Attributes: attributes}
+}

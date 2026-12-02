@@ -1,0 +1,23 @@
+[[- if has "rabbitmq" -]]
+package entrypoint
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/infra/dependency/application"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/consumer"
+)
+
+var itemConsumerOnce sync.Once
+var itemConsumerInstance adapter.ItemConsumer
+
+func GetItemConsumer() adapter.ItemConsumer {
+	if itemConsumerInstance == nil {
+		itemConsumerOnce.Do(func() {
+			itemConsumerInstance = consumer.NewItem(application.GetCreateItemService())
+		})
+	}
+	return itemConsumerInstance
+}
+[[ end -]]

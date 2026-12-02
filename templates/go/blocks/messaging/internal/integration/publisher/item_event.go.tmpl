@@ -5,27 +5,29 @@ import (
 
 	"[[.Module]]/internal/domain/entity"
 	"[[.Module]]/internal/domain/enums"
-	"[[.Module]]/internal/infra/properties"
 	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/message"
 	"[[.Module]]/internal/integration/publisher/dto"
-	"[[.Module]]/pkg/aws"
 	"[[.Module]]/pkg/errs"
 	"[[.Module]]/pkg/logger"
 )
 
 type itemPublisher struct {
-	sqs aws.SqsHelperAdapter
+	publishers []adapter.MessagePublisher[dto.ItemEvent]
 }
 
-func NewItemPublisher(sqs aws.SqsHelperAdapter) adapter.ItemPublisher {
-	return &itemPublisher{sqs: sqs}
+func NewItemPublisher(publishers ...adapter.MessagePublisher[dto.ItemEvent]) adapter.ItemPublisher {
+	return &itemPublisher{publishers: publishers}
 }
 
 func (i *itemPublisher) Publish(ctx context.Context, eventType enums.ItemEventType, item entity.Item) error {
 	logger.Debug(ctx, "Started", map[string]any{"type": eventType}, item)
 
-	if err := i.sqs.SendMessage(ctx, properties.Properties().Aws.ItemsQueueUrl, dto.NewItemEvent(eventType, item)); err != nil {
-		return errs.InternalServerError(err, "PUB-01500", "failed to publish "+eventType.String())
+	event := message.New(eventType.String(), dto.NewItemEvent(eventType, item))
+	for _, publisher := range i.publishers {
+		if err := publisher.Publish(ctx, event); err != nil {
+			return errs.InternalServerError(err, "PUB-01500", "failed to publish "+eventType.String())
+		}
 	}
 
 	logger.Debug(ctx, "Finished", map[string]any{"type": eventType}, item)

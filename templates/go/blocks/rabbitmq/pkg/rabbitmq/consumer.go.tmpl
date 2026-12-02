@@ -1,0 +1,217 @@
+[[- if has "worker" -]]
+package rabbitmq
+
+import (
+	"context"
+	"sync"
+	"time"
+
+	amqp "github.com/rabbitmq/amqp091-go"
+)
+
+const (
+	StatusRunning      = "running"
+	StatusReconnecting = "reconnecting"
+	StatusStopped      = "stopped"
+	retryCountHeader   = "x-retry-count"
+)
+
+type Outcome int
+
+const (
+	Ack Outcome = iota
+	Retry
+	DeadLetter
+)
+
+type Delivery struct {
+	Headers    map[string]string
+	Body       []byte
+	Type       string
+	RetryCount int
+}
+
+type ConsumerConfig struct {
+	Queue       string
+	Prefetch    int
+	Concurrency int
+	MaxRetries  int
+	RetryDelay  time.Duration
+}
+
+type Handler func(ctx context.Context, delivery Delivery) Outcome
+
+type Consumer interface {
+	Start(ctx context.Context, handler Handler) error
+	Stop(ctx context.Context) error
+	Status() string
+}
+
+type consumer struct {
+	connection Connection
+	logger     loggerAdapter
+	stop       chan struct{}
+	done       chan struct{}
+	status     string
+	config     ConsumerConfig
+	stopOnce   sync.Once
+	mutex      sync.RWMutex
+}
+
+func NewConsumer(connection Connection, config ConsumerConfig, logger loggerAdapter) Consumer {
+	return &consumer{connection: connection, config: config, logger: logger, status: StatusStopped, stop: make(chan struct{}), done: make(chan struct{})}
+}
+
+func (c *consumer) Start(ctx context.Context, handler Handler) error {
+	c.setStatus(StatusReconnecting)
+	go c.run(context.WithoutCancel(ctx), handler)
+	return nil
+}
+
+func (c *consumer) Stop(ctx context.Context) error {
+	c.stopOnce.Do(func() { close(c.stop) })
+	select {
+	case <-c.done:
+		c.setStatus(StatusStopped)
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (c *consumer) Status() string {
+	c.mutex.RLock()
+	defer c.mutex.RUnlock()
+	return c.status
+}
+
+func (c *consumer) setStatus(status string) {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	c.status = status
+}
+
+func (c *consumer) run(ctx context.Context, handler Handler) {
+	defer close(c.done)
+	for {
+		if err := c.consume(ctx, handler); err != nil {
+			c.logger.Error(ctx, err, "rabbitmq consumer interrupted", map[string]any{"queue": c.config.Queue})
+		}
+		c.setStatus(StatusReconnecting)
+		timer := time.NewTimer(minReconnectDelay)
+		select {
+		case <-c.stop:
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+	}
+}
+
+func (c *consumer) consume(ctx context.Context, handler Handler) error {
+	channel, err := c.connection.channel()
+	if err != nil {
+		return err
+	}
+	defer channel.Close()
+	if err := declareQueue(channel, c.config); err != nil {
+		return err
+	}
+	if err := channel.Qos(c.config.Prefetch, 0, false); err != nil {
+		return err
+	}
+	deliveries, err := channel.Consume(c.config.Queue, c.config.Queue, false, false, false, false, nil)
+	if err != nil {
+		return err
+	}
+	closed := channel.NotifyClose(make(chan *amqp.Error, 1))
+	c.setStatus(StatusRunning)
+	var workers sync.WaitGroup
+	for range max(c.config.Concurrency, 1) {
+		workers.Go(func() {
+			for delivery := range deliveries {
+				c.handle(ctx, channel, delivery, handler)
+			}
+		})
+	}
+	select {
+	case <-c.stop:
+		err = channel.Cancel(c.config.Queue, false)
+	case reason := <-closed:
+		if reason != nil {
+			err = reason
+		}
+	}
+	workers.Wait()
+	return err
+}
+
+func (c *consumer) handle(ctx context.Context, channel *amqp.Channel, delivery amqp.Delivery, handler Handler) {
+	retryCount := retryCount(delivery.Headers)
+	outcome := safeOutcome(ctx, handler, Delivery{Headers: headers(delivery.Headers), Body: delivery.Body, Type: delivery.Type, RetryCount: retryCount})
+	if outcome == Retry && retryCount >= c.config.MaxRetries {
+		outcome = DeadLetter
+	}
+	var err error
+	switch outcome {
+	case Ack:
+		err = delivery.Ack(false)
+	case Retry:
+		err = c.retry(ctx, channel, delivery, retryCount+1)
+	default:
+		err = delivery.Nack(false, false)
+	}
+	if err != nil {
+		c.logger.Error(ctx, err, "rabbitmq settlement failed", map[string]any{"queue": c.config.Queue})
+	}
+}
+
+func (c *consumer) retry(ctx context.Context, channel *amqp.Channel, delivery amqp.Delivery, retryCount int) error {
+	retryHeaders := amqp.Table{}
+	for name, value := range delivery.Headers {
+		retryHeaders[name] = value
+	}
+	retryHeaders[retryCountHeader] = int64(retryCount)
+	err := channel.PublishWithContext(ctx, "", c.config.Queue+retrySuffix, false, false, amqp.Publishing{
+		ContentType:  delivery.ContentType,
+		DeliveryMode: amqp.Persistent,
+		Type:         delivery.Type,
+		Headers:      retryHeaders,
+		Body:         delivery.Body,
+	})
+	if err != nil {
+		return delivery.Nack(false, true)
+	}
+	return delivery.Ack(false)
+}
+
+func safeOutcome(ctx context.Context, handler Handler, delivery Delivery) (outcome Outcome) {
+	defer func() {
+		if recover() != nil {
+			outcome = Retry
+		}
+	}()
+	return handler(ctx, delivery)
+}
+
+func retryCount(values amqp.Table) int {
+	switch count := values[retryCountHeader].(type) {
+	case int32:
+		return int(count)
+	case int64:
+		return int(count)
+	default:
+		return 0
+	}
+}
+
+func headers(values amqp.Table) map[string]string {
+	result := make(map[string]string, len(values))
+	for name, value := range values {
+		if text, ok := value.(string); ok {
+			result[name] = text
+		}
+	}
+	return result
+}
+[[- end]]

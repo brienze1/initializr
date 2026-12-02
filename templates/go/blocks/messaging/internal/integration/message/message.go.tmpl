@@ -1,0 +1,20 @@
+package message
+
+import "maps"
+
+type Message[T any] struct {
+	Attributes map[string]string
+	Payload    T
+	Type       string
+}
+
+func New[T any](messageType string, payload T) Message[T] {
+	return Message[T]{Type: messageType, Payload: payload, Attributes: map[string]string{}}
+}
+
+func (m Message[T]) MergedAttributes(base map[string]string) map[string]string {
+	attributes := make(map[string]string, len(base)+len(m.Attributes))
+	maps.Copy(attributes, base)
+	maps.Copy(attributes, m.Attributes)
+	return attributes
+}

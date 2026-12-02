@@ -1,0 +1,14 @@
+[[- if has "rabbitmq" -]]
+package adapter
+
+import (
+	"context"
+
+	"[[.Module]]/internal/integration/entrypoint/dto"
+	"[[.Module]]/internal/integration/message"
+)
+
+type ItemConsumer interface {
+	Create(ctx context.Context, msg message.Message[dto.CreateItem]) error
+}
+[[ end -]]

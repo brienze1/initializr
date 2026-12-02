@@ -25,6 +25,9 @@ type RedisHelper interface {
 }
 ```
 
+With a scheduled-job worker the helper also exposes `PutIfAbsent(ctx, key, value, ttl) (bool, error)` (`SET NX` with
+a TTL), used by the job lock — see `jobs.md`.
+
 ---
 
 ## Implementation

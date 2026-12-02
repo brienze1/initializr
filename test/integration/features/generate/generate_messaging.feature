@@ -34,7 +34,7 @@ Feature: Messaging ports, the rabbitmq block and sqs on the same port
     And the file "out/pkg/rabbitmq/connection.go" should exist
     And the file "out/pkg/rabbitmq/topology.go" should exist
     And the file "out/pkg/rabbitmq/publisher.go" should exist
-    And the file "out/pkg/rabbitmq/consumer.go" should exist
+    And the path "out/pkg/rabbitmq/consumer.go" should not exist
     And the file "out/internal/integration/publisher/rabbitmq.go" should contain "func NewRabbitmqPublisher[T any]"
     And the file "out/internal/infra/dependency/database/rabbitmq.go" should contain "func GetRabbitmq() rabbitmq.Connection"
     And the file "out/internal/infra/dependency/database/rabbitmq.go" should contain "lifecycle.GetRegistry().Register("
@@ -72,8 +72,10 @@ Feature: Messaging ports, the rabbitmq block and sqs on the same port
     And the file "out/internal/integration/adapter/message_consumer.go" should contain "Start(ctx context.Context, handler func(ctx context.Context, msg message.Message[T]) error) error"
     And the file "out/internal/integration/adapter/message_consumer.go" should contain "Stop(ctx context.Context) error"
     And the file "out/internal/integration/adapter/message_consumer.go" should contain "Status() string"
-    And the file "out/internal/integration/entrypoint/consumer/item.go" should contain "Create(ctx context.Context, msg message.Message[dto.CreateItem]) error"
+    And the file "out/internal/integration/adapter/item_consumer.go" should contain "Create(ctx context.Context, msg message.Message[dto.CreateItem]) error"
+    And the file "out/internal/integration/entrypoint/consumer/item.go" should contain "func NewItem(createItem appAdapter.CreateItemService) adapter.ItemConsumer"
     And the file "out/internal/integration/entrypoint/consumer/rabbitmq.go" should contain "func NewRabbitmqConsumer[T any]"
+    And the file "out/pkg/rabbitmq/consumer.go" should exist
     And the file "out/internal/infra/dependency/messaging/item_commands.go" should contain "func GetItemCommandsConsumer() adapter.MessageConsumer[dto.CreateItem]"
     And the file "out/internal/infra/dependency/messaging/item_commands.go" should contain "func SetItemCommandsConsumer(consumer adapter.MessageConsumer[dto.CreateItem])"
     And the file "out/internal/infra/dependency/messaging/item_commands.go" should contain "NameResolver(properties.Properties().Messaging.ItemsCommandsQueue)"

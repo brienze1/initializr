@@ -17,7 +17,7 @@ var generateInputDescriptions = map[string]string{
 	"name":       "project name (lowercase letters, digits and dashes)",
 	"module":     "Go module path, e.g. github.com/acme/orders",
 	"dir":        "target directory (default ./<name>); relative paths resolve against the server's working directory, so prefer absolute paths",
-	"entrypoint": "entrypoint block (default api)",
+	"entrypoint": "entrypoint blocks, comma-separated (default api), e.g. api,worker",
 	"with":       "integration blocks, e.g. [\"postgres\", \"redis\"]",
 	"options":    "block options by name, e.g. {\"server\": \"gin\", \"auth\": \"none\"} (see the catalog tool for each block's options)",
 	"dryRun":     "list the files without writing anything",

@@ -1,0 +1,29 @@
+package job
+
+import (
+	"context"
+
+	appAdapter "[[.Module]]/internal/application/adapter"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/pkg/logger"
+)
+
+type countItems struct {
+	listItems appAdapter.ListItemsService
+}
+
+func NewCountItems(listItems appAdapter.ListItemsService) adapter.CountItemsJob {
+	return &countItems{listItems: listItems}
+}
+
+func (c *countItems) Run(ctx context.Context) error {
+	logger.Info(ctx, "Started")
+
+	items, err := c.listItems.List(ctx)
+	if err != nil {
+		return err
+	}
+
+	logger.Info(ctx, "Finished", map[string]any{"count": len(items)})
+	return nil
+}

@@ -1,0 +1,21 @@
+package entrypoint
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/infra/dependency/application"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/job"
+)
+
+var countItemsJobOnce sync.Once
+var countItemsJobInstance adapter.CountItemsJob
+
+func GetCountItemsJob() adapter.CountItemsJob {
+	if countItemsJobInstance == nil {
+		countItemsJobOnce.Do(func() {
+			countItemsJobInstance = job.NewCountItems(application.GetListItemsService())
+		})
+	}
+	return countItemsJobInstance
+}

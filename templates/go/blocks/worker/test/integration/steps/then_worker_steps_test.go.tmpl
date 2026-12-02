@@ -1,0 +1,42 @@
+package steps
+
+import (
+	"fmt"
+
+	"github.com/cucumber/godog"
+)
+
+func registerThenWorkerSteps(ctx *godog.ScenarioContext, test *testUtils) {
+	ctx.Step(`^the response field "([^"]*)" should have the key "([^"]*)" equal to "([^"]*)"$`, test.theResponseFieldShouldHaveTheKeyEqualTo)
+	ctx.Step(`^the response field "([^"]*)" should be empty$`, test.theResponseFieldShouldBeEmpty)
+}
+
+func (t *testUtils) theResponseFieldShouldHaveTheKeyEqualTo(field, key, expected string) error {
+	value, err := jsonPath(t.response.body, field)
+	if err != nil {
+		return err
+	}
+	entries, isObject := value.(map[string]any)
+	if !isObject {
+		return fmt.Errorf("field %q is not an object", field)
+	}
+	actual, found := entries[key]
+	if !found {
+		return fmt.Errorf("field %q has no key %q", field, key)
+	}
+	if render(actual) != t.expand(expected) {
+		return fmt.Errorf("field %q key %q: expected %q, got %q", field, key, t.expand(expected), render(actual))
+	}
+	return nil
+}
+
+func (t *testUtils) theResponseFieldShouldBeEmpty(field string) error {
+	value, err := jsonPath(t.response.body, field)
+	if err != nil {
+		return err
+	}
+	if entries, isObject := value.(map[string]any); !isObject || len(entries) > 0 {
+		return fmt.Errorf("field %q: expected an empty object, got %s", field, render(value))
+	}
+	return nil
+}

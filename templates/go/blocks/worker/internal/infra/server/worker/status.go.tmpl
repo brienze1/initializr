@@ -1,0 +1,57 @@
+package worker
+
+import (
+	"maps"
+	"sync"
+
+	"[[.Module]]/internal/integration/adapter"
+)
+
+type StatusRecorder interface {
+	adapter.WorkerStatus
+	TrackConsumer(name string, status func() string)
+	RecordJob(name, outcome string)
+}
+
+type status struct {
+	consumers map[string]func() string
+	jobs      map[string]string
+	mode      string
+	mutex     sync.RWMutex
+}
+
+func NewStatus(mode string) StatusRecorder {
+	return &status{mode: mode, consumers: map[string]func() string{}, jobs: map[string]string{}}
+}
+
+func (s *status) Mode() string {
+	return s.mode
+}
+
+func (s *status) Consumers() map[string]string {
+	s.mutex.RLock()
+	defer s.mutex.RUnlock()
+	consumers := make(map[string]string, len(s.consumers))
+	for name, current := range s.consumers {
+		consumers[name] = current()
+	}
+	return consumers
+}
+
+func (s *status) Jobs() map[string]string {
+	s.mutex.RLock()
+	defer s.mutex.RUnlock()
+	return maps.Clone(s.jobs)
+}
+
+func (s *status) TrackConsumer(name string, current func() string) {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	s.consumers[name] = current
+}
+
+func (s *status) RecordJob(name, outcome string) {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	s.jobs[name] = outcome
+}

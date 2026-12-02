@@ -6,7 +6,7 @@ import (
 	"[[.Module]]/internal/application/adapter"
 	"[[.Module]]/internal/application/usecase"
 	"[[.Module]]/internal/domain/entity"
-[[- if has "sqs"]]
+[[- if has "sqs" "rabbitmq"]]
 	"[[.Module]]/internal/domain/enums/itemeventtype"
 [[- end]]
 	"[[.Module]]/pkg/logger"
@@ -17,7 +17,7 @@ type createItem struct {
 	validateItem     usecase.ValidateItem
 [[- end]]
 	createItem       usecase.CreateItem
-[[- if has "sqs"]]
+[[- if has "sqs" "rabbitmq"]]
 	publishItemEvent usecase.PublishItemEvent
 [[- end]]
 }
@@ -27,7 +27,7 @@ func NewCreateItemService(
 	validateItem usecase.ValidateItem,
 [[- end]]
 	createItemUseCase usecase.CreateItem,
-[[- if has "sqs"]]
+[[- if has "sqs" "rabbitmq"]]
 	publishItemEvent usecase.PublishItemEvent,
 [[- end]]
 ) adapter.CreateItemService {
@@ -36,7 +36,7 @@ func NewCreateItemService(
 		validateItem:     validateItem,
 [[- end]]
 		createItem:       createItemUseCase,
-[[- if has "sqs"]]
+[[- if has "sqs" "rabbitmq"]]
 		publishItemEvent: publishItemEvent,
 [[- end]]
 	}
@@ -55,7 +55,7 @@ func (c *createItem) Create(ctx context.Context, item entity.Item) (entity.Item,
 	if err != nil {
 		return entity.Item{}, err
 	}
-[[- if has "sqs"]]
+[[- if has "sqs" "rabbitmq"]]
 
 	if err := c.publishItemEvent.Publish(ctx, itemeventtype.Created, created); err != nil {
 		return entity.Item{}, err

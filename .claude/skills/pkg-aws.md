@@ -73,10 +73,19 @@ type DynamoDbHelperAdapter interface {
 
 ### SQS
 ```go
+type SqsMessage struct {
+    Body       any               // JSON-encoded as the message body
+    Attributes map[string]string // sent as String message attributes
+}
+
 type SqsHelperAdapter interface {
-    SendMessage(ctx context.Context, queueUrl string, message any) error
+    SendMessage(ctx context.Context, queueUrl string, message SqsMessage) error
+    SendMessageBatch(ctx context.Context, queueUrl string, messages []SqsMessage) error // chunks of 10; any failed entry → error
 }
 ```
+
+The publisher port implementation (`publisher.NewSqsPublisher[T]`, see `publishers.md`) builds `SqsMessage`s from the
+envelope: body = payload, attribute `type` = message type, plus the merged attributes.
 
 ### SNS
 ```go

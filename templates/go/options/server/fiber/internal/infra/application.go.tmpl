@@ -7,13 +7,28 @@ import (
 	"[[.Module]]/internal/infra/dependency/lifecycle"
 	"[[.Module]]/internal/infra/dependency/server"
 	"[[.Module]]/internal/infra/properties"
+[[- if has "worker"]]
+	"[[.Module]]/internal/infra/server/worker"
+[[- end]]
 	"[[.Module]]/pkg/logger"
 )
 
 func Start(ctx context.Context) error {
+[[- if has "worker"]]
+	if err := worker.Validate(); err != nil {
+		return err
+	}
+[[- end]]
 	port := properties.Properties().Application.Port
 	app := server.GetApp()
 	lifecycle.GetRegistry().Register("http server", app.ShutdownWithContext)
+[[- if has "worker"]]
+	if worker.Runs(properties.Properties().Application.RunMode) {
+		if err := server.GetWorker().Start(ctx); err != nil {
+			return errors.Join(err, shutdown())
+		}
+	}
+[[- end]]
 	serveErr := make(chan error, 1)
 	logger.Info(ctx, "Starting application", map[string]any{"port": port})
 	go func() {

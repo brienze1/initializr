@@ -1,0 +1,133 @@
+package worker
+
+import (
+	"context"
+	"fmt"
+[[- if has "redis"]]
+	"time"
+[[- end]]
+
+	"github.com/robfig/cron/v3"
+
+	"[[.Module]]/internal/infra/properties"
+[[- if has "redis"]]
+	"[[.Module]]/internal/integration/adapter"
+[[- end]]
+	"[[.Module]]/pkg/errs"
+	"[[.Module]]/pkg/logger"
+)
+
+const (
+	CountItemsJob = "count-items"
+[[- if has "redis"]]
+	FailClosed    = "fail-closed"
+[[- end]]
+	jobIdle       = "idle"
+	jobSucceeded  = "succeeded"
+	jobFailed     = "failed"
+[[- if has "redis"]]
+	jobSkipped    = "skipped"
+[[- end]]
+)
+
+type Job struct {
+	Run        func(ctx context.Context) error
+	Name       string
+	Schedule   string
+[[- if has "redis"]]
+	FailClosed func() bool
+	LockTtl    time.Duration
+[[- end]]
+}
+
+type scheduler struct {
+	cron   *cron.Cron
+	status StatusRecorder
+[[- if has "redis"]]
+	lock   adapter.JobLock
+[[- end]]
+	jobs   map[string]Job
+}
+
+func newScheduler(status StatusRecorder, jobs []Job[[if has "redis"]], lock adapter.JobLock[[end]]) *scheduler {
+	byName := make(map[string]Job, len(jobs))
+	for _, job := range jobs {
+		byName[job.Name] = job
+	}
+	return &scheduler{status: status, jobs: byName[[if has "redis"]], lock: lock[[end]]}
+}
+
+func validateSchedules() error {
+	jobs := properties.Properties().Jobs
+	for name, schedule := range map[string]string{CountItemsJob: jobs.CountItems.Schedule} {
+		if _, err := cron.ParseStandard(schedule); err != nil {
+			return fmt.Errorf("invalid schedule %q for job %q", schedule, name)
+		}
+	}
+	return nil
+}
+
+func (s *scheduler) start(ctx context.Context) error {
+	ctx = context.WithoutCancel(ctx)
+	s.cron = cron.New(cron.WithChain(cron.SkipIfStillRunning(cron.DiscardLogger)))
+	for name, job := range s.jobs {
+		s.status.RecordJob(name, jobIdle)
+		if _, err := s.cron.AddFunc(job.Schedule, func() { _ = s.run(ctx, name) }); err != nil {
+			return fmt.Errorf("invalid schedule %q for job %q", job.Schedule, name)
+		}
+	}
+	s.cron.Start()
+	return nil
+}
+
+func (s *scheduler) stop(ctx context.Context) error {
+	if s.cron == nil {
+		return nil
+	}
+	select {
+	case <-s.cron.Stop().Done():
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (s *scheduler) run(ctx context.Context, name string) error {
+	job, found := s.jobs[name]
+	if !found {
+		return fmt.Errorf("unknown job %q", name)
+	}
+[[- if has "redis"]]
+	if !s.acquire(ctx, job) {
+		s.status.RecordJob(name, jobSkipped)
+		return nil
+	}
+[[- end]]
+	if err := safeRun(ctx, job); err != nil {
+		logger.Error(ctx, err, "Job failed", map[string]any{"job": name})
+		s.status.RecordJob(name, jobFailed)
+		return err
+	}
+	s.status.RecordJob(name, jobSucceeded)
+	return nil
+}
+[[- if has "redis"]]
+
+func (s *scheduler) acquire(ctx context.Context, job Job) bool {
+	acquired, err := s.lock.Acquire(ctx, job.Name, job.LockTtl)
+	if err != nil {
+		logger.Error(ctx, err, "Job lock unavailable", map[string]any{"job": job.Name, "failClosed": job.FailClosed()})
+		return !job.FailClosed()
+	}
+	return acquired
+}
+[[- end]]
+
+func safeRun(ctx context.Context, job Job) (err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			err = errs.PanicError(fmt.Sprint("recovered panic: ", recovered))
+		}
+	}()
+	return job.Run(ctx)
+}

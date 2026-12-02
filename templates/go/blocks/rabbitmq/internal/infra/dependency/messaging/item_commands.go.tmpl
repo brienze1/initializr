@@ -1,0 +1,40 @@
+[[- if has "worker" -]]
+package messaging
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/infra/dependency/database"
+	"[[.Module]]/internal/infra/properties"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/consumer"
+	"[[.Module]]/internal/integration/entrypoint/dto"
+	"[[.Module]]/pkg/logger"
+	"[[.Module]]/pkg/rabbitmq"
+)
+
+var itemCommandsConsumerOnce sync.Once
+var itemCommandsConsumerInstance adapter.MessageConsumer[dto.CreateItem]
+
+func GetItemCommandsConsumer() adapter.MessageConsumer[dto.CreateItem] {
+	if itemCommandsConsumerInstance == nil {
+		itemCommandsConsumerOnce.Do(func() {
+			settings := properties.Properties().Messaging.ItemsCommands
+			config := rabbitmq.ConsumerConfig{
+				Queue:       NameResolver(properties.Properties().Messaging.ItemsCommandsQueue),
+				Prefetch:    settings.Prefetch,
+				Concurrency: settings.Concurrency,
+				MaxRetries:  settings.MaxRetries,
+				RetryDelay:  settings.RetryDelay,
+			}
+			itemCommandsConsumerInstance = consumer.NewRabbitmqConsumer[dto.CreateItem](rabbitmq.NewConsumer(database.GetRabbitmq(), config, logger.LoggerWrapper()), AttributesToContext)
+		})
+	}
+	return itemCommandsConsumerInstance
+}
+
+func SetItemCommandsConsumer(consumer adapter.MessageConsumer[dto.CreateItem]) {
+	itemCommandsConsumerOnce.Do(func() {})
+	itemCommandsConsumerInstance = consumer
+}
+[[ end -]]
