@@ -32,8 +32,12 @@ in-memory only, default output byte-identical (golden test).
   that atom. `scripts/lockfiles` resolves every atom once against a shared **universe**: all atoms are tidied, the
   highest version of each module wins, then each atom is tidied again starting from those versions. So every atom
   agrees on every shared version. A generated repository's `go.mod` is the header from `base/go.mod.tmpl` plus the
-  union of its atoms' requirements (direct if direct in any atom). Its `go.sum` is the union of their sums. The gate
-  proves the union is tidy: `go mod tidy` must leave both files unchanged. Generation stays offline.
+  union of its atoms' requirements (direct if direct in any atom). Its `go.sum` is the union of their sums. The union is
+  not always exactly what `go mod tidy` writes: an atom may keep an indirect requirement only to hold a version up,
+  which another atom in the combination makes redundant. So the script also generates and tidies **every** allowed
+  combination and records the difference in `templates/go/modules/corrections.json` (a few KB; today only dropped
+  requirements), which the renderer applies after the union. The gate proves the result is tidy: `go mod tidy` must
+  leave both files unchanged. Generation stays offline.
 - **D6 — Golden output.** `test/integration/testdata/golden/default.sha256` holds the checksums of every file the
   default invocation (`new go --name orders --module github.com/acme/orders`) produced before this work.
   `go.mod`/`go.sum` are excluded: dependency versions are owned by the lockfile script and move with refreshes

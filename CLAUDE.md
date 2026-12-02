@@ -44,7 +44,8 @@ initializr/
   value per option (`api.server-gin`), and that base plus one integration (`api.server-gin+redis`). A generated
   repo's `go.mod`/`go.sum` is the union of its atoms. After changing anything that affects imports or adding a
   block/option, run `make templates-gomod` (`scripts/lockfiles`): it resolves every atom against one shared set of
-  versions so the union stays tidy — the gate's `go mod tidy` check proves it.
+  versions, then tidies every allowed combination and records what the union got wrong in
+  `modules/corrections.json` — the gate's `go mod tidy` check proves the result.
 - The default output is pinned by `test/integration/testdata/golden/` (checksums, `go.mod`/`go.sum` excluded). Change
   it only on purpose, regenerating both files from a default `new go --name orders --module github.com/acme/orders`.
 - The Go skills' source of truth is `templates/go/claude/skills/`; run `make sync-skills` after editing them — the
