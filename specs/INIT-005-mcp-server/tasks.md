@@ -88,10 +88,10 @@ on stdin close.
 
 ## Phase 8: Polish & cross-cutting
 
-- [ ] T017 Self-review against the CLAUDE.md checklist: the SDK is imported only under `internal/infra/` (`grep -rn modelcontextprotocol internal pkg cmd`), step files are under 200 lines, the steps are generic, and no comments break comments.md
-- [ ] T018 `make validate` green (sort-imports, betteralign, vet, deadcode, govulncheck, tests and coverage ≥ 65%)
-- [ ] T019 Rebase onto a freshly fetched `origin/main` before the PR. If INIT-004 (#14) merged, add description entries for its new `dto.GenerateRequest` fields in `generate_tool.go` and a schema-property assertion per field in `mcp_server.feature` (FR-013). On conflicts in `internal/infra/`, `cmd/` or the DTO, keep both sides
-- [ ] T020 `make gate-full` green
+- [x] T017 Self-review against the CLAUDE.md checklist: the SDK is imported only under `internal/infra/` (`grep -rn modelcontextprotocol internal pkg cmd`), step files are under 200 lines, the steps are generic, and no comments break comments.md
+- [x] T018 `make validate` green (sort-imports, betteralign, vet, deadcode, govulncheck, tests and coverage ≥ 65%)
+- [x] T019 Rebase onto a freshly fetched `origin/main` before the PR. If INIT-004 (#14) merged, add description entries for its new `dto.GenerateRequest` fields in `generate_tool.go` and a schema-property assertion per field in `mcp_server.feature` (FR-013). On conflicts in `internal/infra/`, `cmd/` or the DTO, keep both sides
+- [x] T020 `make gate-full` green
 
 ---
 
