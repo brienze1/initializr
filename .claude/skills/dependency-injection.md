@@ -50,7 +50,7 @@ internal/
 └── infra/
     └── dependency/
         ├── database/
-        │   ├── redis.go              ← database.GetRedis()
+        │   ├── cache.go              ← database.GetCache()
         │   ├── main_db.go            ← database.GetMainDb()
         │   └── readonly_db.go        ← database.GetReadonlyDb()
         ├── integration/
@@ -76,15 +76,18 @@ internal/
 | Element | Pattern | Example |
 |---|---|---|
 | Package | Type-based sub-folder | `database`, `integration`, `application`, `http` |
-| Getter | `Get{DependencyName}()` | `database.GetRedis()`, `integration.GetUserPersistence()` |
-| Setter | `Set{DependencyName}(instance)` | `database.SetRedis(mockRedis)` |
-| Return type | Adapter interface or common lib interface | `adapter.UserPersistence`, `redis.UniversalClient`, `*gorm.DB` |
+| Getter | `Get{DependencyName}()` | `database.GetMainDb()`, `integration.GetUserPersistence()` |
+| Setter | `Set{DependencyName}(instance)` | `database.SetMainDb(testDb)` |
+| Return type | Adapter interface or common lib interface | `adapter.UserPersistence`, `httpClient.Client`, `*sql.DB` |
+
+The getters this repository really has, with their return types and test hooks, are listed per external client in
+`replacing-a-client.md`.
 
 ---
 
 ### Rule 4: Singleton with sync.Once (ALL Factories — No Exceptions)
 
-**Every factory MUST be a singleton** using `sync.Once` + a cached instance variable. This applies to ALL factories without exception — external infrastructure factories (DB, Redis, HTTP, broker, storage) AND inner-layer factories (persistence, webservice, publisher, service, handler). The instance is created once and reused for the lifetime of the application. There are NO non-singleton factories in this architecture.
+**Every factory MUST be a singleton** using `sync.Once` + a cached instance variable. This applies to ALL factories without exception — external infrastructure factories (DB, cache, HTTP, broker, storage) AND inner-layer factories (persistence, webservice, publisher, service, handler). The instance is created once and reused for the lifetime of the application. There are NO non-singleton factories in this architecture.
 
 > **Note:** Comments in code examples throughout this skill are for teaching purposes only. In actual code, follow the comments skill — no inline comments inside function bodies (see `comments.md`).
 
@@ -92,24 +95,24 @@ internal/
 package database
 
 import (
+    "database/sql"
     "sync"
-    "github.com/redis/go-redis/v9"
 )
 
-var redisConnOnce sync.Once
-var redisConn redis.UniversalClient
+var mainDbOnce sync.Once
+var mainDbConn *sql.DB
 
-func GetRedis() redis.UniversalClient {
-    if redisConn == nil {
-        redisConnOnce.Do(func() {
-            client := openRedisConn()
-            redisConn = client
-            lifecycle.GetRegistry().Register("redis", func(context.Context) error {
-                return client.Close()
+func GetMainDb() *sql.DB {
+    if mainDbConn == nil {
+        mainDbOnce.Do(func() {
+            db := openMainDb()
+            mainDbConn = db
+            lifecycle.GetRegistry().Register("main database", func(context.Context) error {
+                return db.Close()
             })
         })
     }
-    return redisConn
+    return mainDbConn
 }
 ```
 
@@ -117,12 +120,12 @@ func GetRedis() redis.UniversalClient {
 
 ### Rule 5: Setter for ONE-TIME Mock Injection — ONLY for External Dependencies
 
-Setters are ONLY for factories that wrap **external infrastructure dependencies** — things that are mocked in BDD tests (databases, Redis, HTTP clients, message brokers, cloud storage, etc.). These are the outermost layer dependencies.
+Setters are ONLY for factories that wrap **external infrastructure dependencies** — things that are mocked in BDD tests (databases, caches, HTTP clients, message brokers, cloud storage, etc.). These are the outermost layer dependencies.
 
-**CRITICAL: Setters are for ONE-TIME injection only.** Mock instances are created once in `InitializeScenario` and injected once via setters. Between BDD scenarios, only the mock's internal STATE is reset (via `mock.Reset()`, `ClearDB()`, `ClearRedis()`) — the setter is NOT called again. The mock instance lives forever; only its accumulated data is cleared.
+**CRITICAL: Setters are for ONE-TIME injection only.** Mock instances are created once in `InitializeScenario` and injected once via setters. Between BDD scenarios, only the mock's internal STATE is reset (via `mock.Reset()`, `ClearDB()`, `ClearCache()`) — the setter is NOT called again. The mock instance lives forever; only its accumulated data is cleared.
 
 **Factories that MUST have setters** (external/injectable):
-- Database connections (`SetMainDb`, `SetRedis`)
+- Database and cache connections (`SetMainDb`, `SetCache`)
 - HTTP clients (`SetHttpClient`)
 - Cloud storage (`SetCloudStorage`)
 - Message broker producers (`SetBrokerProducer`)
@@ -141,12 +144,12 @@ The rule: **if it's in the middle of the codebase (application/integration layer
 
 ```go
 // GOOD — external dependency, has setter for ONE-TIME injection
-func SetRedis(client redis.UniversalClient) {
-    redisConnOnce.Do(func() {})
-    redisConn = client
+func SetCache(client cacheclient.Client) {
+    cacheOnce.Do(func() {})
+    cacheInstance = client
 }
 
-func SetMainDb(db *gorm.DB) {
+func SetMainDb(db *sql.DB) {
     mainDbOnce.Do(func() {})
     mainDbConn = db
 }
@@ -166,20 +169,20 @@ func SetProcessOrderService(instance adapter.ProcessOrderService) {  // WRONG �
 In BDD tests, mocks are injected ONCE in `InitializeScenario`, and only mock STATE is reset in `before()`:
 ```go
 // InitializeScenario — ONE-TIME injection (runs once per test suite)
-database.SetRedis(test.redis)
+database.SetCache(test.cache)
 database.SetMainDb(test.mainDb.DbConn)
 storage.SetCloudStorage(test.cloudStorage)
 broker.SetBrokerBuilder(test.broker.Builder)
 
 // before() — resets mock STATE only (runs before every scenario)
 func before() {
-    mock.ClearRedis(t.redis)       // clear accumulated keys
+    mock.ClearCache(t.cache)       // clear accumulated keys
     t.broker.Reset()                // clear accumulated messages
     t.cloudStorage.Reset()          // clear accumulated files
     t.mainDb.ClearDB()              // truncate tables
 
     // BAD — never re-inject mocks in before() (that happens once in InitializeScenario)
-    // database.SetRedis(test.redis)  // WRONG — do not call setters per-scenario
+    // database.SetCache(test.cache)  // WRONG — do not call setters per-scenario
     // BAD — never inject service/persistence/controller mocks
     // dependency.SetProcessOrderService(mockService)  // WRONG
 }
@@ -192,8 +195,8 @@ func before() {
 Adapters for infra dependencies (in `internal/infra/adapter/`) are only needed when a library does NOT provide a suitable interface.
 
 **No adapter needed** (library already provides an interface):
-- `*gorm.DB` — used as-is, SQLite works in tests with the same interface
-- `redis.UniversalClient` — used as-is, miniredis implements the same interface
+- The database handle (`*sql.DB`, or the ORM's handle) — used as-is, an in-memory database works in tests with the same type
+- The cache library's client interface — used as-is, an in-memory cache server implements the same interface
 - `http.Client` interface — if already abstracted in `pkg/http`
 
 **Adapter needed** (library has no interface):
@@ -202,8 +205,8 @@ Adapters for infra dependencies (in `internal/infra/adapter/`) are only needed w
 
 ```go
 // No adapter needed — library interface is sufficient
-func GetRedis() redis.UniversalClient { ... }
-func GetMainDb() *gorm.DB { ... }
+func GetCache() cacheclient.Client { ... }
+func GetMainDb() *sql.DB { ... }
 
 // Adapter needed — no common interface exists
 func GetCloudStorage() adapter.CloudStorage { ... }
@@ -296,7 +299,7 @@ package main
 
 func main() {
     // Local overrides for development
-    database.SetRedis(localRedisClient)
+    database.SetCache(localCacheClient)
     ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
     defer stop()
     _ = application.Start(ctx)
@@ -332,8 +335,8 @@ The service stops gracefully: on SIGTERM/SIGINT it stops intake, waits for in-fl
 5. **Replacing a factory keeps the contract.** A team swapping the body of a getter for its own construction (a
    different driver setup, its own client library) keeps the `Register` line for whatever it builds. Nothing outside
    the getter changes.
-6. **Neutral names.** Name closers after what they close: `"<instance> database"`, `"redis"`, `"sqs"`,
-   `"http client"`, `"http server"`.
+6. **Neutral names.** Name closers after what they close: `"<instance> database"`, the client's name (`"cache"`,
+   `"queue"`, `"broker"`), `"http client"`, `"http server"`.
 ---
 
 ## Code Examples
@@ -346,34 +349,32 @@ package database
 
 import (
     "context"
+    "database/sql"
     "fmt"
     "sync"
 
     "myproject/internal/infra/dependency/lifecycle"
     "myproject/internal/infra/properties"
-    "gorm.io/driver/mysql"
-    "gorm.io/gorm"
 )
 
 var mainDbOnce sync.Once
-var mainDbConn *gorm.DB
+var mainDbConn *sql.DB
 
-func GetMainDb() *gorm.DB {
+func GetMainDb() *sql.DB {
     if mainDbConn == nil {
         mainDbOnce.Do(func() {
             config := properties.Properties().Database.Main
             dsn := fmt.Sprintf("%s:%s@tcp(%s:%s)/%s?parseTime=true",
                 config.User, config.Password, config.Host, config.Port, config.Name)
-            db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{})
+            db, err := sql.Open(config.Driver, dsn)
             if err != nil {
                 panic("failed to connect to main database: " + err.Error())
             }
-            sqlDb, err := db.DB()
-            if err != nil {
-                panic("failed to configure the main database pool: " + err.Error())
+            if err := db.PingContext(context.Background()); err != nil {
+                panic("failed to reach the main database: " + err.Error())
             }
             lifecycle.GetRegistry().Register("main database", func(context.Context) error {
-                return sqlDb.Close()
+                return db.Close()
             })
             mainDbConn = db
         })
@@ -381,7 +382,7 @@ func GetMainDb() *gorm.DB {
     return mainDbConn
 }
 
-func SetMainDb(db *gorm.DB) {
+func SetMainDb(db *sql.DB) {
     mainDbOnce.Do(func() {})
     mainDbConn = db
 }
@@ -389,10 +390,12 @@ func SetMainDb(db *gorm.DB) {
 
 ---
 
-### Example 2 — Infrastructure factory (Redis)
+### Example 2 — Infrastructure factory (cache client)
+
+`cacheclient` stands for the cache library the block ships; the cache block's own `pkg-*` skill shows the real getter.
 
 ```go
-// File: internal/infra/dependency/database/redis.go
+// File: internal/infra/dependency/database/cache.go
 package database
 
 import (
@@ -402,34 +405,34 @@ import (
 
     "myproject/internal/infra/dependency/lifecycle"
     "myproject/internal/infra/properties"
-    "github.com/redis/go-redis/v9"
+    "example.com/cacheclient"
 )
 
-var redisConnOnce sync.Once
-var redisConn redis.UniversalClient
+var cacheOnce sync.Once
+var cacheInstance cacheclient.Client
 
-func GetRedis() redis.UniversalClient {
-    if redisConn == nil {
-        redisConnOnce.Do(func() {
-            client := openRedisConn()
-            redisConn = client
-            lifecycle.GetRegistry().Register("redis", func(context.Context) error {
+func GetCache() cacheclient.Client {
+    if cacheInstance == nil {
+        cacheOnce.Do(func() {
+            client := openCache()
+            cacheInstance = client
+            lifecycle.GetRegistry().Register("cache", func(context.Context) error {
                 return client.Close()
             })
         })
     }
-    return redisConn
+    return cacheInstance
 }
 
-func SetRedis(client redis.UniversalClient) {
-    redisConnOnce.Do(func() {})
-    redisConn = client
+func SetCache(client cacheclient.Client) {
+    cacheOnce.Do(func() {})
+    cacheInstance = client
 }
 
-func openRedisConn() redis.UniversalClient {
-    props := properties.Properties().Redis
-    opts := &redis.Options{
-        Addr:         props.Host + ":" + props.Port,
+func openCache() cacheclient.Client {
+    props := properties.Properties().Cache
+    client := cacheclient.New(cacheclient.Options{
+        Addr:         props.Addr,
         Password:     props.Password,
         Username:     props.Username,
         DialTimeout:  5 * time.Second,
@@ -437,10 +440,9 @@ func openRedisConn() redis.UniversalClient {
         WriteTimeout: 3 * time.Second,
         MaxRetries:   3,
         PoolSize:     10,
-    }
-    client := redis.NewClient(opts)
-    if _, err := client.Ping(context.TODO()).Result(); err != nil {
-        panic("failed to connect to redis: " + err.Error())
+    })
+    if err := client.Ping(context.TODO()); err != nil {
+        panic("failed to connect to the cache: " + err.Error())
     }
     return client
 }
@@ -722,8 +724,8 @@ Each node is created once (singleton), cached, and reused. The tree is lazy — 
 ```go
 // BAD — monolithic injector that wires everything in one place
 type injector struct {
-    db      *gorm.DB
-    redis   redis.UniversalClient
+    db      *sql.DB
+    cache   cacheclient.Client
     service adapter.ProcessOrderService
     handler adapter.Handler
 }
@@ -744,7 +746,7 @@ Use distributed factories instead — each dependency owns its own creation.
 
 ```go
 // BAD — factory receives deps as params
-func GetUserPersistence(db *gorm.DB) adapter.UserPersistence {  // WRONG
+func GetUserPersistence(db *sql.DB) adapter.UserPersistence {  // WRONG
     return persistence.NewUserPersistence(db)
 }
 
@@ -764,13 +766,13 @@ func GetUserPersistence() adapter.UserPersistence {
 ```go
 // BAD — external dependency factory without setter (tests can't inject mock)
 var dbOnce sync.Once
-var dbConn *gorm.DB
+var dbConn *sql.DB
 
-func GetMainDb() *gorm.DB {
+func GetMainDb() *sql.DB {
     dbOnce.Do(func() { dbConn = openConnection() })
     return dbConn
 }
-// Missing SetMainDb — tests can't inject SQLite mock
+// Missing SetMainDb — tests can't inject the in-memory database
 ```
 
 ---
@@ -797,7 +799,7 @@ func SetHandler(instance adapter.Handler) {  // WRONG
 }
 ```
 
-Inner layer factories (services, persistence, webservices, publishers, controllers) must NOT have setters. They are tested through the real code path — we mock their external dependencies (DB, Redis, HTTP, brokers), not the implementations themselves.
+Inner layer factories (services, persistence, webservices, publishers, controllers) must NOT have setters. They are tested through the real code path — we mock their external dependencies (DB, cache, HTTP, brokers), not the implementations themselves.
 
 ---
 
@@ -842,7 +844,7 @@ func ResetAll() {
 
 // GOOD — before() hook resets mock STATE only
 func (t *testUtils) before() {
-    mock.ClearRedis(t.redis)
+    mock.ClearCache(t.cache)
     t.broker.Reset()
     t.cloudStorage.Reset()
     t.mainDb.ClearDB()
@@ -876,7 +878,7 @@ func ResetUserPersistence() {       // WRONG — FORBIDDEN
 }
 ```
 
-**Factories NEVER have `Reset*()` functions — no external factory, no inner-layer factory, no factory of any kind.** Mock instances are injected ONCE via setters and live forever. Between BDD scenarios, only mock STATE is reset (via `mock.Reset()`, `ClearDB()`, `ClearRedis()`). The factories themselves are never touched after initial setup.
+**Factories NEVER have `Reset*()` functions — no external factory, no inner-layer factory, no factory of any kind.** Mock instances are injected ONCE via setters and live forever. Between BDD scenarios, only mock STATE is reset (via `mock.Reset()`, `ClearDB()`, `ClearCache()`). The factories themselves are never touched after initial setup.
 
 ---
 
@@ -884,7 +886,7 @@ func ResetUserPersistence() {       // WRONG — FORBIDDEN
 
 ```go
 // BAD — creates a new instance every call
-func GetMainDb() *gorm.DB {
+func GetMainDb() *sql.DB {
     return openConnection()  // WRONG — no caching, creates new conn each time
 }
 ```
@@ -896,16 +898,15 @@ func GetMainDb() *gorm.DB {
 ```go
 // BAD — application.go (or main.go) knows every client and closes them by hand
 func shutdown() {
-    sqlDb, _ := database.GetMainDb().DB()
-    _ = sqlDb.Close()                // WRONG — a replaced getter silently stops being closed
-    _ = database.GetRedis().Close()  // WRONG — opens Redis at shutdown if it was never used
+    _ = database.GetMainDb().Close()  // WRONG — a replaced getter silently stops being closed
+    _ = database.GetCache().Close()   // WRONG — opens the cache at shutdown if it was never used
 }
 
 // BAD — registering from a setter (the injected fake belongs to the test)
-func SetRedis(client redis.UniversalClient) {
-    redisConnOnce.Do(func() {})
-    redisConn = client
-    lifecycle.GetRegistry().Register("redis", func(context.Context) error { return client.Close() })  // WRONG
+func SetCache(client cacheclient.Client) {
+    cacheOnce.Do(func() {})
+    cacheInstance = client
+    lifecycle.GetRegistry().Register("cache", func(context.Context) error { return client.Close() })  // WRONG
 }
 
 // GOOD — the getter that opens the client registers its closer (Rule 9)
@@ -920,7 +921,7 @@ When creating or reviewing a factory, verify every item:
 - [ ] Lives in `internal/infra/dependency/{type}/` organized by concern
 - [ ] Uses `sync.Once` + cached instance for singleton initialization (ALL factories, no exceptions)
 - [ ] Has a `Get{Name}()` getter that returns the cached instance
-- [ ] **External dependency factories** (DB, Redis, HTTP, broker, storage) have `Set{Name}()` setter for ONE-TIME mock injection
+- [ ] **External dependency factories** (DB, cache, HTTP, broker, storage) have `Set{Name}()` setter for ONE-TIME mock injection
 - [ ] **Inner layer factories** (services, persistence, webservices, publishers, controllers) do NOT have setters
 - [ ] **No `Reset*()` functions on ANY factory** — factories NEVER have reset functions, period
 - [ ] Setter consumes `sync.Once` to prevent real initialization

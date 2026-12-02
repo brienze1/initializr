@@ -114,8 +114,9 @@ func ClientError(description, code string, status int, responseBody ...io.ReadCl
 ```go
 func DbError(err error) BaseError
 ```
-- **Auto-detects** the error type from GORM:
-  - `gorm.ErrRecordNotFound` → NotFoundError (404)
+- Present when a database block is selected (its file ships with that block).
+- **Auto-detects** the error type returned by the database client:
+  - The client's "record not found" error → NotFoundError (404)
   - Unique constraint violation → BadRequestError (400)
   - Everything else → InternalServerError (500)
 
@@ -187,7 +188,7 @@ To add a new error type, copy this pattern and adjust: status code, retries, abo
 - Factory functions are **exported** (`BadRequestError()`, `NotFoundError()`)
 - All implement `BaseError` interface
 - Error codes are assigned at the **origin** where the error is thrown (see Error Handler skill)
-- `DbError` is the only "smart" factory — it auto-detects GORM error types
+- `DbError` is the only "smart" factory — it auto-detects the database client's error types
 
 ---
 

@@ -1,12 +1,12 @@
 ---
 name: Models (Clean Architecture)
-description: This skill should be used when the user asks to "create a model", "add a database model", "create a persistence model", "add a GORM model", "create a MongoDB model", "create a DynamoDB model", "add a table mapping", or mentions anything about models in the internal/integration/persistence/model/ package.
+description: This skill should be used when the user asks to "create a model", "add a database model", "create a persistence model", "add a GORM model", "create a document-store model", "create a key-value store model", "add a table mapping", "write a GORM query", or mentions anything about models in the internal/integration/persistence/model/ package.
 version: 1.0.0
 ---
 
 # Models — Golang Clean Architecture
 
-Models are the database abstraction layer. They map between domain entities and database representations (SQL, MongoDB, DynamoDB, etc.). Models are to databases what DTOs are to API contracts — they own the tags, conversion logic, and database-specific behavior.
+Models are the database abstraction layer. They map between domain entities and database representations (SQL, document stores, key-value stores, etc.). Models are to databases what DTOs are to API contracts — they own the tags, conversion logic, and database-specific behavior.
 
 ---
 
@@ -207,14 +207,15 @@ func (u *User) AfterFind(tx *gorm.DB) error {
 
 ---
 
-### Type 2: MongoDB Models (BSON)
+### Type 2: Document-Store Models
 
-MongoDB models use `bson:` tags for document field mapping.
+Document-store models use the document driver's field tag for document field mapping. The examples write the tag key as
+`doc:`; use whatever key the selected driver reads.
 
 **Key characteristics:**
-- `bson:` tags for field names
-- `bson:"_id"` for the document ID
-- `bson:",inline"` for embedding
+- Field tags for field names
+- The document id mapped to the store's id field (`doc:"_id,omitempty"`)
+- Inline/embedded documents via the driver's inline tag option
 - Can have aggregation pipeline helpers
 
 ```go
@@ -223,21 +224,20 @@ package model
 import (
     "time"
     "myproject/internal/domain/entity"
-    "go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 type User struct {
-    ID        primitive.ObjectID `bson:"_id,omitempty"`
-    Name      string             `bson:"name"`
-    Email     string             `bson:"email"`
-    Status    string             `bson:"status"`
-    CreatedAt time.Time          `bson:"created_at"`
-    UpdatedAt time.Time          `bson:"updated_at"`
+    ID        string    `doc:"_id,omitempty"`
+    Name      string    `doc:"name"`
+    Email     string    `doc:"email"`
+    Status    string    `doc:"status"`
+    CreatedAt time.Time `doc:"created_at"`
+    UpdatedAt time.Time `doc:"updated_at"`
 }
 
 func (u *User) ToEntity() entity.User {
     return entity.User{
-        Id:     u.ID.Hex(),
+        Id:     u.ID,
         Name:   u.Name,
         Email:  u.Email,
         Status: u.Status,
@@ -255,7 +255,8 @@ func NewUser(user entity.User) User {
 }
 ```
 
-MongoDB models may also need inner methods for complex document operations:
+Document-store models may also need inner methods for complex document operations (`docstore` stands for the driver's
+package):
 
 ```go
 // Collection name helper
@@ -264,23 +265,24 @@ func (User) CollectionName() string {
 }
 
 // Index definitions
-func (User) Indexes() []mongo.IndexModel {
-    return []mongo.IndexModel{
-        {Keys: bson.D{{Key: "email", Value: 1}}, Options: options.Index().SetUnique(true)},
+func (User) Indexes() []docstore.Index {
+    return []docstore.Index{
+        {Keys: []string{"email"}, Unique: true},
     }
 }
 ```
 
 ---
 
-### Type 3: Key-Value NoSQL Models (DynamoDB)
+### Type 3: Key-Value Store Models
 
-DynamoDB models use `dynamodbav:` tags for attribute mapping.
+Key-value store models use the store SDK's attribute tag for attribute mapping. The examples write the tag key as `kv:`;
+use whatever key the selected SDK reads.
 
 **Key characteristics:**
-- `dynamodbav:` tags for attribute names
+- Attribute tags for attribute names
 - Partition key and sort key attributes
-- Simple flat structures (DynamoDB favors denormalization)
+- Simple flat structures (key-value stores favor denormalization)
 
 ```go
 package model
@@ -290,11 +292,11 @@ import (
 )
 
 type Session struct {
-    UserId    string `dynamodbav:"user_id"`
-    SessionId string `dynamodbav:"session_id"`
-    Token     string `dynamodbav:"token"`
-    ExpiresAt string `dynamodbav:"expires_at"`
-    CreatedAt string `dynamodbav:"created_at"`
+    UserId    string `kv:"user_id"`
+    SessionId string `kv:"session_id"`
+    Token     string `kv:"token"`
+    ExpiresAt string `kv:"expires_at"`
+    CreatedAt string `kv:"created_at"`
 }
 
 func (s *Session) ToEntity() entity.Session {
@@ -315,6 +317,88 @@ func NewSession(session entity.Session) Session {
     }
 }
 ```
+
+---
+
+## Querying with GORM (Persistence How-To)
+
+`persistence.md` states the store-neutral rules (query builder only, portable SQL, one getter per instance, `errs.DbError`).
+This section is how those rules apply to GORM, the client this block ships.
+
+### The database client
+
+- `Get<Name>Db()` in `internal/infra/dependency/database/<name>_db.go` returns `*gorm.DB` (GORM's standard handle);
+  `Set<Name>Db` replaces it in tests. Persistence constructors receive the `*gorm.DB` and keep it in a `db` field.
+- Every query starts with `p.db.WithContext(ctx)` and ends by reading `.Error` (`First(&m).Error`, `Find(&ms).Error`,
+  `Create(&m).Error`).
+
+### Allowed GORM methods (fluent API only — never `Raw`, never `Scan`)
+
+- `Where()`, `Or()`, `Not()`
+- `Select()`, `Omit()`
+- `First()`, `Find()`, `Last()`, `Take()`
+- `Create()`, `Save()`, `Update()`, `Updates()`, `Delete()`
+- `Preload()`, `Joins()`
+- `Limit()`, `Offset()`, `Order()`, `Group()`, `Having()`
+- `Count()`, `Pluck()`, `Distinct()`
+- `Model()`, `Table()`
+- `Scopes()` for reusable query conditions
+- Subqueries via `p.db.Where("column IN (?)", p.db.Model(...).Select(...))`
+
+```go
+// BAD — raw SQL (FORBIDDEN)
+err := p.db.Raw("SELECT * FROM users WHERE id = ?", userId).Scan(&userModel).Error
+
+// BAD — Scan (FORBIDDEN)
+err := p.db.Table("users").Where("id = ?", userId).Scan(&userModel).Error
+
+// GOOD — GORM fluent API
+err := p.db.WithContext(ctx).
+    Model(&userModel).
+    Where("id = ?", userId).
+    First(&userModel).Error
+
+// GOOD — relationships loaded with Preload (never by calling another persistence)
+err := p.db.WithContext(ctx).
+    Model(&orderModel).
+    Preload("User").
+    Preload("Items.Product").
+    Where("id = ?", orderId).
+    First(&orderModel).Error
+
+// GOOD — subquery using GORM (not raw SQL)
+err := p.db.WithContext(ctx).
+    Model(&orderModel).
+    Where("user_id IN (?)",
+        p.db.Model(&model.Assignment{}).
+            Select("user_id").
+            Where("project_id = ?", projectId),
+    ).
+    Find(&orders).Error
+
+// GOOD — GORM scopes for reusable conditions
+func ActiveScope(db *gorm.DB) *gorm.DB {
+    return db.Where("deleted_at IS NULL AND status = ?", "active")
+}
+
+err := p.db.WithContext(ctx).
+    Scopes(ActiveScope).
+    Where("user_id = ?", userId).
+    Find(&orders).Error
+```
+
+### GORM errors → `errs.DbError`
+
+`errs.DbError(err)` (`pkg/errs/db_error.go`) maps GORM errors:
+- `gorm.ErrRecordNotFound` → `NotFoundError`
+- `gorm.ErrDuplicatedKey` or a unique/duplicate constraint message → `BadRequestError`
+- Everything else → `InternalServerError`
+
+### BDD: SQLite in memory
+
+BDD swaps the production database for in-memory SQLite through GORM (see `mock-database.md`), which is why queries stay
+on the GORM builder and portable SQL. Tables are created from the models with `AutoMigrate` in
+`test/integration/mock/db.go` only — production code never calls `AutoMigrate`.
 
 ---
 
@@ -645,7 +729,7 @@ When creating or reviewing a model, verify every item:
 - [ ] Lives in `internal/integration/persistence/model/` and declares `package model`
 - [ ] **One struct per file** — no multiple struct definitions in the same file
 - [ ] Name does NOT contain "Model"
-- [ ] Has appropriate database tags (`gorm:`, `bson:`, `dynamodbav:`, etc.)
+- [ ] Has appropriate database tags (`gorm:` for SQL, the document driver's or key-value SDK's tag for those stores, etc.)
 - [ ] GORM models have `json:` tags alongside for BDD test support
 - [ ] GORM models have `TableName()` method (always explicit)
 - [ ] Has `ToEntity()` method for model → entity conversion

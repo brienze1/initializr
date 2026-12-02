@@ -8,7 +8,7 @@ version: 1.0.0
 
 The REST router lives in the infrastructure layer and is responsible for framework-specific HTTP handling. Following Clean Architecture, the framework is fully decoupled from the integration layer through a custom context abstraction and middleware adapter pattern. If the framework is swapped, only the infra layer changes — the integration layer remains untouched.
 
-**Framework choice:** Any HTTP framework can be used (gin, Echo, Chi, etc.). The examples below use gin, but the pattern is identical for any framework — only the `infra/server/context/` and `infra/server/middleware/` wrappers change. The integration layer is always framework-free.
+**Framework choice:** Any HTTP framework can be used. The examples below use gin, but the pattern is identical for any framework — only the `infra/server/context/` and `infra/server/middleware/` wrappers change. The integration layer is always framework-free.
 
 ---
 
@@ -23,7 +23,7 @@ internal/
 └── infra/
     └── server/
         ├── context/                    ← Framework context wrapper (swap point)
-        │   └── gin.go                  ← Replace with echo.go, chi.go, etc.
+        │   └── gin.go                  ← Replace with <framework>.go for another framework
         ├── middleware/                 ← Framework middleware adapter (swap point)
         │   └── gin_middleware.go       ← GinMiddleware, GinHandler, UnhandledErrors
         └── router/                     ← Route definitions
@@ -63,7 +63,7 @@ type MiddlewareContext interface {
 }
 ```
 
-**Framework context wrapper** (gin example — replace with Echo, Chi, etc. as needed) — `internal/infra/server/context/gin.go`:
+**Framework context wrapper** (gin example — replace with another framework's wrapper as needed) — `internal/infra/server/context/gin.go`:
 ```go
 package context
 
@@ -167,7 +167,7 @@ How the wrapper maps the contract onto `*gin.Context`:
 
 The query and form validators below also read `Query` and `FormParam` (and file uploads `FormFile`). When a route first needs one of them, add the method to `MiddlewareContext` and delegate it in `ginCtx` to `c.Query`, `c.PostForm` and `c.FormFile`.
 
-This way, swapping the framework means only replacing `infra/server/context/` and `infra/server/middleware/` — the entire integration layer (controllers, middlewares, validators) stays untouched. For example, an Echo wrapper would implement the same `MiddlewareContext` interface delegating to `echo.Context`.
+This way, swapping the framework means only replacing `infra/server/context/` and `infra/server/middleware/` — the entire integration layer (controllers, middlewares, validators) stays untouched. For example, another framework's wrapper would implement the same `MiddlewareContext` interface delegating to that framework's request context type.
 
 ---
 
@@ -1024,8 +1024,8 @@ import (
     "myproject/internal/application/usecase"
     "myproject/internal/integration/adapter"
     "myproject/pkg/errs"
-    "github.com/lestrrat-go/jwx/v2/jwk"
-    "github.com/lestrrat-go/jwx/v2/jwt"
+    "<the JWT library>/jwk" // the JWT library's key-set package
+    "<the JWT library>/jwt" // the JWT library's token package
 )
 
 type authorizationValidator struct {
@@ -1525,7 +1525,7 @@ When creating or reviewing router infrastructure, verify every item:
 
 - [ ] Framework context wrapped in custom context implementing `adapter.MiddlewareContext`
 - [ ] `GinMiddleware()` adapter converts `adapter.Middleware` → `gin.HandlerFunc`; route handlers are `func(c *gin.Context) error` wrapped in `GinHandler()`
-- [ ] Integration layer has ZERO framework imports (no gin, echo, etc.)
+- [ ] Integration layer has ZERO framework imports (no HTTP framework packages)
 - [ ] Router split into separate files per controller/domain
 - [ ] Main router file only handles setup, global middleware, and delegation
 - [ ] Router has the `public`, `authenticated` and `internal` groups; authenticated routes declare a `dto.RouteRequirement`

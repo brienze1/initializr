@@ -75,6 +75,20 @@ func (s *SqsClient) Reset() {
 }
 ```
 
+## Steps
+
+The core BDD skills write queue steps with neutral nouns (`the queue "Q" ...`); with this block the steps name the
+SQS queue explicitly and live in `then_queue_steps_test.go`:
+
+| Step | Purpose |
+|---|---|
+| `the queue is unavailable` | every send fails |
+| `the sqs queue "url" should have N messages published` | counts SQS messages for the queue URL |
+| `the sqs queue "url" should have the N message published with "field" field equal to "value"` | validates the Nth message body field |
+| `the sqs queue "url" should have the N message published with "attr" message attribute equal to "value"` | validates a message attribute (add generically when needed) |
+| `the following event is received via sqs` + JSON | simulates an inbound SQS message (event-driven entrypoints) |
+| `the sns topic "arn" should have N messages published` | counts SNS messages, when an SNS mock is added the same way |
+
 **Lifecycle:** The SQS mock is created once and injected once in `InitializeScenario`. The `Reset()` method clears all accumulated messages between BDD scenarios. The mock instance is never recreated or re-injected — only its internal state is cleared.
 
 ---

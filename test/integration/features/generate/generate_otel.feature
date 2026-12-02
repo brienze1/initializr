@@ -186,8 +186,9 @@ Feature: The otel block traces every client through one replaceable tracer provi
   Scenario: The shipped skills describe tracing without vendor names
     When I run initializr with args "new go --name orders --module github.com/acme/orders --with sqs --dir out -o json"
     Then the exit code should be 0
-    And the file "out/.claude/skills/pkg-http.md" should contain "OpenTelemetry"
-    And the file "out/.claude/skills/pkg-aws.md" should contain "OpenTelemetry"
+    And the file "out/.claude/skills/pkg-http.md" should contain "tracing transport"
+    And the file "out/.claude/skills/pkg-http.md" should not contain "OpenTelemetry"
+    And the file "out/.claude/skills/pkg-aws.md" should not contain "OpenTelemetry"
     And no file under "out/.claude/skills" should match "(?i)datadog|dd-trace|DD_TRACE"
 
   @otel_skill_content

@@ -33,8 +33,8 @@ internal/
         └── ...
 ```
 
-Publishers declare `package publisher`. Port implementations for a broker (`NewSqsPublisher[T]`,
-`NewRabbitmqPublisher[T]`, …) also live in `internal/integration/publisher/`; the broker client mechanics
+Publishers declare `package publisher`. Port implementations for a broker (`New{Broker}Publisher[T]`,
+one per queue or broker the service publishes to) also live in `internal/integration/publisher/`; the broker client mechanics
 (connections, confirms, batching limits) live in `pkg/<broker>/`.
 
 ---
@@ -90,7 +90,7 @@ func NewItemPublisher(publishers ...adapter.MessagePublisher[dto.ItemEvent]) ada
 
 // BAD — broker client inside the publisher
 func NewItemPublisher() adapter.ItemPublisher {
-    connection := rabbitmq.NewConnection("amqp://localhost", ...) // WRONG — construction belongs to a getter
+    connection := brokerclient.NewConnection(os.Getenv("BROKER_URL"), ...) // WRONG — construction belongs to a getter
     ...
 }
 ```
@@ -106,9 +106,9 @@ already accepted by earlier ports are not retracted.
 |---|---|---|
 | Publisher struct | unexported `{name}Publisher` | `itemPublisher` |
 | Publisher constructor | `New{Name}Publisher(...)` returning the adapter | `NewItemPublisher(...) adapter.ItemPublisher` |
-| Port implementation | unexported generic `{broker}Publisher[T]` | `rabbitmqPublisher[T]` |
-| Port constructor | `New{Broker}Publisher[T any](...) adapter.MessagePublisher[T]` | `NewSqsPublisher[T any](...)` |
-| Port getter | `messaging.Get{Broker}{Subject}Publisher()` | `GetRabbitmqItemEventsPublisher()` |
+| Port implementation | unexported generic `{broker}Publisher[T]` | `brokerPublisher[T]` (named after the broker) |
+| Port constructor | `New{Broker}Publisher[T any](...) adapter.MessagePublisher[T]` | `NewQueuePublisher[T any](...)` |
+| Port getter | `messaging.Get{Broker}{Subject}Publisher()` | `GetBrokerItemEventsPublisher()` |
 
 ---
 
@@ -143,8 +143,8 @@ Getters in `internal/infra/dependency/messaging/` build each port and return it 
 name goes through `NameResolver`, and every port receives the `ContextToAttributes` hook:
 
 ```go
-publisher.NewRabbitmqPublisher[dto.ItemEvent](
-    rabbitmq.NewPublisher(database.GetRabbitmq()),
+publisher.NewBrokerPublisher[dto.ItemEvent](
+    brokerclient.NewPublisher(database.GetBroker()),
     NameResolver(properties.Properties().Messaging.ItemsEventsExchange),
     ContextToAttributes,
 )
@@ -201,7 +201,7 @@ func (i *itemPublisher) Publish(ctx context.Context, eventType enums.ItemEventTy
 
 ## Anti-Patterns
 
-- Importing a broker library outside `pkg/<broker>/` (`amqp091-go`, the AWS SDK types) — use the pkg types.
+- Importing a broker library outside `pkg/<broker>/` (the broker client module, the cloud SDK types) — use the pkg types.
 - Encoding the envelope (type, attributes) into the body — the body is the payload.
 - Reading properties or building clients inside a publisher.
 - One port interface per message type — the generic port is shared; only the payload type changes.

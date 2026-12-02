@@ -20,9 +20,9 @@ outcome on `/health`.
 internal/
 ├── integration/
 │   ├── adapter/count_items_job.go          ← job adapter: Run(ctx) error
-│   ├── adapter/job_lock.go                 ← JobLock (with redis)
+│   ├── adapter/job_lock.go                 ← JobLock (with the cache block)
 │   ├── entrypoint/job/count_items.go       ← job controller
-│   └── persistence/job_lock.go             ← lock on the cache (with redis)
+│   └── persistence/job_lock.go             ← lock on the cache (with the cache block)
 └── infra/
     ├── dependency/entrypoint/count_items_job.go
     ├── dependency/server/worker.go         ← job list: name, schedule, controller, lock policy
@@ -47,7 +47,7 @@ type CountItemsJob interface {
 - Schedules are validated at start, before anything is built: `invalid schedule "x" for job "name"` stops the process.
 - A run still in progress makes the next tick skip (`SkipIfStillRunning`).
 
-### Rule 4: The Lock (with redis)
+### Rule 4: The Lock (with the cache block)
 
 - Key `jobs:lock:<job>` (prefixed with the service name by the cache helper), `SET NX` with `JOB_<NAME>_LOCK_TTL`.
 - The lock is **never released early**: the TTL keeps other replicas from running the same tick. Keep the TTL below

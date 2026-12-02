@@ -8,6 +8,12 @@ version: 1.0.0
 
 Persistence files are the integration layer's data access implementations. They implement use case interfaces (via integration adapters), interact with databases through models, and return domain entities. They are the bridge between the application layer's contracts and the actual data stores.
 
+This skill is store-neutral. In the examples, `dbclient.Client` stands for whatever database client the instance's
+dependency getter returns (`Get<Name>Db()`; `myproject/pkg/dbclient` is a placeholder import), and its query-builder
+calls (`Where`, `First`, `Find`, `Preload`, …) stand for the equivalent calls of the client in use; `cacheclient.Client`
+stands for the cache helper from `pkg/` (a `Get(ctx, key, &dest) error` / `Put(ctx, key, value) error` wrapper). The
+client-specific how-to — model tags, the exact query-builder calls, how its errors map — lives in the selected database block's `models.md`.
+
 ---
 
 ## Core Rules
@@ -53,11 +59,11 @@ type UserPersistence interface {
 
 // Implementation: internal/integration/persistence/user.go
 type userPersistence struct {
-    db    *gorm.DB
-    cache redis.Client
+    db    dbclient.Client
+    cache cacheclient.Client
 }
 
-func NewUserPersistence(db *gorm.DB, cache redis.Client) adapter.UserPersistence {
+func NewUserPersistence(db dbclient.Client, cache cacheclient.Client) adapter.UserPersistence {
     return &userPersistence{db: db, cache: cache}
 }
 ```
@@ -78,10 +84,10 @@ The struct is **always unexported** — it lives inside the package only, expose
 ```go
 // GOOD — unexported struct, exported constructor returning adapter
 type credentialPersistence struct {
-    db *gorm.DB
+    db dbclient.Client
 }
 
-func NewCredentialPersistence(db *gorm.DB) adapter.CredentialPersistence {
+func NewCredentialPersistence(db dbclient.Client) adapter.CredentialPersistence {
     return &credentialPersistence{db: db}
 }
 ```
@@ -92,7 +98,7 @@ func NewCredentialPersistence(db *gorm.DB) adapter.CredentialPersistence {
 
 Persistence follows a consistent pattern:
 1. Receive domain-typed parameters (from use case contract)
-2. Query the database using models
+2. Query the database using models, through the database client received in the constructor
 3. Convert model to entity via `model.ToEntity()`
 4. Return domain entity
 
@@ -104,7 +110,7 @@ func (p *userPersistence) FindById(ctx context.Context, userId int64) (*entity.U
     err := p.db.WithContext(ctx).
         Model(&userModel).
         Where("id = ?", userId).
-        First(&userModel).Error
+        First(&userModel)
     if err != nil {
         return nil, errs.DbError(err)
     }
@@ -139,19 +145,19 @@ Debug level because persistence calls happen frequently and would be too noisy a
 
 ### Rule 6: Error Handling — Use errs.DbError
 
-Database errors MUST be wrapped using `errs.DbError(err)` which auto-detects the error type:
-- `gorm.ErrRecordNotFound` → `NotFoundError`
+Database errors MUST be wrapped using `errs.DbError(err)` (shipped in `pkg/errs` with the database block) which auto-detects the error type:
+- The database client's "record not found" error → `NotFoundError`
 - Unique constraint violation → `BadRequestError`
 - Everything else → `InternalServerError`
 
 ```go
-err := p.db.WithContext(ctx).First(&userModel).Error
+err := p.db.WithContext(ctx).First(&userModel)
 if err != nil {
     return nil, errs.DbError(err)  // Auto-detects and creates appropriate error with code
 }
 ```
 
-Error codes are generated at the origin (see Error Handler skill). For database errors, `errs.DbError` handles this automatically.
+Error codes are generated at the origin (see Error Handler skill). For database errors, `errs.DbError` handles this automatically. A store with no `DbError` mapping (the in-memory store, object storage, …) returns the `errs` constructor that matches the failure, with its own code (`errs.NotFoundError("item not found", "ITM-06404")`). How the selected client's errors are detected is documented in the database block's `models.md`.
 
 ---
 
@@ -162,7 +168,7 @@ A single persistence file can implement multiple use case methods. This is accep
 ```go
 // adapter.UserPersistence embeds both usecase.FindUser and usecase.SaveUser
 type userPersistence struct {
-    db *gorm.DB
+    db dbclient.Client
 }
 
 func (p *userPersistence) FindById(ctx context.Context, userId int64) (*entity.User, error) { ... }
@@ -178,33 +184,32 @@ When caching is needed, it MUST live in the persistence layer. The domain should
 
 ```go
 type userPersistence struct {
-    db    *gorm.DB
-    cache redis.Client
+    db    dbclient.Client
+    cache cacheclient.Client
 }
 
 func (p *userPersistence) FindById(ctx context.Context, userId int64) (*entity.User, error) {
     logger.Debug(ctx, "Started", map[string]any{"userId": userId})
 
     // Try cache first
-    cached, err := p.cache.Get(ctx, fmt.Sprintf("user:%d", userId)).Result()
-    if err == nil {
-        var userModel model.User
-        json.Unmarshal([]byte(cached), &userModel)
+    cacheKey := fmt.Sprintf("user:%d", userId)
+    var userModel model.User
+    if err := p.cache.Get(ctx, cacheKey, &userModel); err == nil {
         user := userModel.ToEntity()
         logger.Debug(ctx, "Finished (cache hit)", map[string]any{"userId": userId})
         return &user, nil
     }
 
     // Fallback to database
-    var userModel model.User
-    err = p.db.WithContext(ctx).Where("id = ?", userId).First(&userModel).Error
+    err := p.db.WithContext(ctx).Where("id = ?", userId).First(&userModel)
     if err != nil {
         return nil, errs.DbError(err)
     }
 
-    // Store in cache
-    data, _ := json.Marshal(userModel)
-    p.cache.Set(ctx, fmt.Sprintf("user:%d", userId), data, 10*time.Minute)
+    // Store in cache (the cache client applies the configured TTL)
+    if err := p.cache.Put(ctx, cacheKey, userModel); err != nil {
+        logger.Error(ctx, err, "failed to cache user", map[string]any{"userId": userId})
+    }
 
     user := userModel.ToEntity()
 
@@ -217,12 +222,12 @@ func (p *userPersistence) FindById(ctx context.Context, userId int64) (*entity.U
 
 ### Rule 9: No Calling Other Persistence Files (Use Preloads Instead)
 
-Persistence files MUST NOT call other persistence files — that breaks single responsibility. Instead, use GORM's `Preload` to load related data through properly defined model relationships (one-to-many, many-to-many, etc.).
+Persistence files MUST NOT call other persistence files — that breaks single responsibility. Instead, use the database client's relationship loading (preloads / eager loading — `Preload` in the examples) to load related data through properly defined model relationships (one-to-many, many-to-many, etc.).
 
 ```go
 // BAD — persistence calling another persistence
 type orderPersistence struct {
-    db              *gorm.DB
+    db              dbclient.Client
     userPersistence adapter.UserPersistence  // WRONG — breaks SRP
 }
 
@@ -239,43 +244,39 @@ func (p *orderPersistence) FindById(ctx context.Context, orderId int64) (*entity
         Preload("User").
         Preload("Items.Product").
         Where("id = ?", orderId).
-        First(&orderModel).Error
+        First(&orderModel)
     // ...
 }
 ```
 
-If the related data comes from a **different database** (not the same GORM connection), then injecting another persistence adapter is acceptable as an exception.
+If the related data comes from a **different database** (not the same database client/connection), then injecting another persistence adapter is acceptable as an exception.
 
 ---
 
-### Rule 10: GORM Queries — Never Raw, Never Scan (CRITICAL)
+### Rule 10: Query Builder Only — Never Raw, Never Scan (CRITICAL)
 
-All GORM queries MUST use GORM's fluent API methods. Raw SQL and `Scan` are FORBIDDEN.
+All queries MUST go through the database client's query-builder (fluent) API. Hand-written raw SQL strings and
+scanning rows into structs by hand (`Raw(...)`, `Scan(...)`, building SQL by string concatenation) are FORBIDDEN.
 
-**Allowed GORM methods:**
-- `Where()`, `Or()`, `Not()`
-- `Select()`, `Omit()`
-- `First()`, `Find()`, `Last()`, `Take()`
-- `Create()`, `Save()`, `Update()`, `Updates()`, `Delete()`
-- `Preload()`, `Joins()`
-- `Limit()`, `Offset()`, `Order()`, `Group()`, `Having()`
-- `Count()`, `Pluck()`, `Distinct()`
-- `Model()`, `Table()`
-- `Scopes()` for reusable query conditions
-- Subqueries via `p.db.Where("column IN (?)", p.db.Model(...).Select(...))`
+- Conditions, selection, ordering, pagination, grouping, counting, relationship loading and writes all use the
+  builder's methods.
+- Reusable conditions are builder scopes (functions that take and return the builder), not shared SQL fragments.
+- Subqueries are built with the builder and passed as arguments — never embedded as SQL strings.
+- The complete list of allowed builder methods for the selected database client, with examples, is in the database
+  block's `models.md`.
 
 ```go
 // BAD — raw SQL (FORBIDDEN)
-err := p.db.Raw("SELECT * FROM users WHERE id = ?", userId).Scan(&userModel).Error
+err := p.db.Raw("SELECT * FROM users WHERE id = ?", userId).Scan(&userModel)
 
 // BAD — Scan (FORBIDDEN)
-err := p.db.Table("users").Where("id = ?", userId).Scan(&userModel).Error
+err := p.db.Table("users").Where("id = ?", userId).Scan(&userModel)
 
-// GOOD — GORM fluent API
+// GOOD — query-builder API
 err := p.db.WithContext(ctx).
     Model(&userModel).
     Where("id = ?", userId).
-    First(&userModel).Error
+    First(&userModel)
 
 // GOOD — complex query with multiple conditions
 err := p.db.WithContext(ctx).
@@ -284,9 +285,9 @@ err := p.db.WithContext(ctx).
     Where("user_id = ? AND status = ?", userId, "active").
     Order("created_at DESC").
     Limit(10).
-    Find(&orders).Error
+    Find(&orders)
 
-// GOOD — subquery using GORM (not raw SQL)
+// GOOD — subquery built with the builder (not raw SQL)
 err := p.db.WithContext(ctx).
     Model(&orderModel).
     Where("user_id IN (?)",
@@ -294,46 +295,38 @@ err := p.db.WithContext(ctx).
             Select("user_id").
             Where("project_id = ?", projectId),
     ).
-    Find(&orders).Error
-
-// GOOD — GORM scopes for reusable conditions
-func ActiveScope(db *gorm.DB) *gorm.DB {
-    return db.Where("deleted_at IS NULL AND status = ?", "active")
-}
-
-err := p.db.WithContext(ctx).
-    Scopes(ActiveScope).
-    Where("user_id = ?", userId).
-    Find(&orders).Error
+    Find(&orders)
 ```
 
 ---
 
-### Rule 11: Portable SQL — the BDD Database Is SQLite
+### Rule 11: Portable SQL — the BDD Database Is an In-Memory Substitute
 
-BDD replaces MySQL/Postgres with in-memory SQLite (no containers, ever). That substitution is only representative if
-persistence code stays inside what every dialect accepts:
+BDD replaces the production SQL database with an in-memory SQL substitute (no containers, ever). That substitution is
+only representative if persistence code stays inside what every dialect accepts:
 
-- Use the GORM query builder (`Where`, `Order`, `Limit`, `Preload`, `Create`, `Save`, `Delete`) — Rule 10 already
+- Use the query builder (`Where`, `Order`, `Limit`, `Preload`, `Create`, `Save`, `Delete`) — Rule 10 already
   forbids raw SQL; this is the reason.
 - No vendor-only functions, hints or syntax (`ON DUPLICATE KEY`, `RETURNING`, `ILIKE`, `JSON_EXTRACT`, `FOR UPDATE
   SKIP LOCKED`, index hints, `NOW()` in queries). Compute values in Go (`timeutils.Now()`) and pass them in.
-- Types the models use must map in all three dialects (`string`, numbers, `bool`, `time.Time`); store ids as strings.
+- Types the models use must map in every dialect — production and the in-memory substitute (`string`, numbers, `bool`,
+  `time.Time`); store ids as strings.
 - If a feature truly needs a vendor-only construct, isolate it in one persistence method, document why, and accept that
   BDD does not cover that line — never add a container to the test suite to cover it.
 
 ### Rule 12: Database Instances and Schema Ownership
 
 - Each database instance has exactly one construction point, `internal/infra/dependency/database/<name>_db.go`:
-  `Get<Name>Db() *gorm.DB` (GORM's standard type) plus `Set<Name>Db` for tests. A team replaces only that getter's
-  body to use its own database library; persistence code keeps receiving a `*gorm.DB`.
+  `Get<Name>Db()` returning the database client (the client library's standard handle type — see the database block's
+  `models.md`) plus `Set<Name>Db` for tests. A team replaces only that getter's body to use its own database library;
+  persistence code keeps receiving the same client type, through its constructor.
 - Configuration comes from properties `<Name>Db` / env prefix `<NAME>_DB_` (host, port, user, password, name, params,
   pool settings). Never read connection env vars elsewhere.
 - Schema ownership is per instance. **external** (default): another system owns the schema — no migrations folder,
   no `RunMigrations`, no migrate make target; never add migrations for it. **owned**: versioned SQL migrations live in
   `migrations/` (primary) or `migrations/<name>/` and run on startup and via `make migrate-up[-<name>]`.
-- In both modes BDD creates tables from the persistence models (`AutoMigrate` in `test/integration/mock/db.go`, test
-  harness only). Production code never calls `AutoMigrate`.
+- In both modes BDD creates tables from the persistence models (the client's auto-migration, `AutoMigrate`, in
+  `test/integration/mock/db.go`, test harness only). Production code never auto-migrates.
 
 ## Code Examples
 
@@ -349,15 +342,15 @@ import (
     "myproject/internal/integration/adapter"
     "myproject/internal/integration/persistence/model"
     "myproject/pkg/errs"
+    "myproject/pkg/dbclient"
     "myproject/pkg/logger"
-    "gorm.io/gorm"
 )
 
 type credentialPersistence struct {
-    db *gorm.DB
+    db dbclient.Client
 }
 
-func NewCredentialPersistence(db *gorm.DB) adapter.CredentialPersistence {
+func NewCredentialPersistence(db dbclient.Client) adapter.CredentialPersistence {
     return &credentialPersistence{db: db}
 }
 
@@ -368,7 +361,7 @@ func (c *credentialPersistence) GetByUserId(ctx context.Context, userId int64) (
     err := c.db.WithContext(ctx).
         Model(&credentialModel).
         Where("fk_id_user = ?", userId).
-        First(&credentialModel).Error
+        First(&credentialModel)
     if err != nil {
         return nil, errs.DbError(err)
     }
@@ -394,15 +387,15 @@ import (
     "myproject/internal/integration/adapter"
     "myproject/internal/integration/persistence/model"
     "myproject/pkg/errs"
+    "myproject/pkg/dbclient"
     "myproject/pkg/logger"
-    "gorm.io/gorm"
 )
 
 type assignmentPersistence struct {
-    db *gorm.DB
+    db dbclient.Client
 }
 
-func NewAssignmentPersistence(db *gorm.DB) adapter.AssignmentPersistence {
+func NewAssignmentPersistence(db dbclient.Client) adapter.AssignmentPersistence {
     return &assignmentPersistence{db: db}
 }
 
@@ -415,7 +408,7 @@ func (p *assignmentPersistence) GetByProjectAndUser(ctx context.Context, project
         Preload("Project.Schedules.Tasks").
         Preload("Credential").
         Where("project_id = ? AND user_id = ?", projectId, userId).
-        First(&assignmentModel).Error
+        First(&assignmentModel)
     if err != nil {
         return nil, errs.DbError(err)
     }
@@ -427,7 +420,7 @@ func (p *assignmentPersistence) GetByProjectAndUser(ctx context.Context, project
         Preload("Item.Format.FormatSource").
         Preload("Content").
         Where("item_id IN ? AND user_id = ?", assignmentModel.GetTaskIds(), userId).
-        Find(&tasksModel).Error
+        Find(&tasksModel)
     if err != nil {
         return nil, errs.DbError(err)
     }
@@ -506,7 +499,7 @@ func (p *mediaPersistence) Save(ctx context.Context, data []byte, fileName strin
 ```
 
 Key points:
-- Persistence is not just databases — it includes any external data storage (S3, GCS, etc.).
+- Persistence is not just databases — it includes any external data storage (object storage, file stores, etc.).
 - Same pattern: debug logs, error passthrough, returns domain types.
 
 ---
@@ -518,25 +511,23 @@ package persistence
 
 import (
     "context"
-    "encoding/json"
     "fmt"
-    "time"
 
     "myproject/internal/domain/entity"
     "myproject/internal/integration/adapter"
     "myproject/internal/integration/persistence/model"
     "myproject/pkg/errs"
+    "myproject/pkg/cacheclient"
+    "myproject/pkg/dbclient"
     "myproject/pkg/logger"
-    "github.com/redis/go-redis/v9"
-    "gorm.io/gorm"
 )
 
 type configPersistence struct {
-    db    *gorm.DB
-    cache *redis.Client
+    db    dbclient.Client
+    cache cacheclient.Client
 }
 
-func NewConfigPersistence(db *gorm.DB, cache *redis.Client) adapter.ConfigPersistence {
+func NewConfigPersistence(db dbclient.Client, cache cacheclient.Client) adapter.ConfigPersistence {
     return &configPersistence{db: db, cache: cache}
 }
 
@@ -544,25 +535,24 @@ func (p *configPersistence) GetByKey(ctx context.Context, key string) (*entity.C
     logger.Debug(ctx, "Started", map[string]any{"key": key})
 
     // Try cache
-    cached, err := p.cache.Get(ctx, fmt.Sprintf("config:%s", key)).Result()
-    if err == nil {
-        var configModel model.Config
-        _ = json.Unmarshal([]byte(cached), &configModel)
+    cacheKey := fmt.Sprintf("config:%s", key)
+    var configModel model.Config
+    if err := p.cache.Get(ctx, cacheKey, &configModel); err == nil {
         config := configModel.ToEntity()
         logger.Debug(ctx, "Finished (cache hit)", map[string]any{"key": key})
         return &config, nil
     }
 
     // Fallback to DB
-    var configModel model.Config
-    err = p.db.WithContext(ctx).Where("key = ?", key).First(&configModel).Error
+    err := p.db.WithContext(ctx).Where("key = ?", key).First(&configModel)
     if err != nil {
         return nil, errs.DbError(err)
     }
 
-    // Cache for next time
-    data, _ := json.Marshal(configModel)
-    p.cache.Set(ctx, fmt.Sprintf("config:%s", key), data, 30*time.Minute)
+    // Cache for next time (the cache client applies the configured TTL)
+    if err := p.cache.Put(ctx, cacheKey, configModel); err != nil {
+        logger.Error(ctx, err, "failed to cache config", map[string]any{"key": key})
+    }
 
     config := configModel.ToEntity()
     logger.Debug(ctx, "Finished (cache miss)", map[string]any{"key": key})
@@ -579,12 +569,12 @@ func (p *configPersistence) GetByKey(ctx context.Context, key string) (*entity.C
 ```go
 // BAD — struct is exported
 type UserPersistence struct {  // WRONG — must be unexported
-    db *gorm.DB
+    db dbclient.Client
 }
 
 // GOOD — unexported struct, exported only via constructor
 type userPersistence struct {
-    db *gorm.DB
+    db dbclient.Client
 }
 ```
 
@@ -658,16 +648,16 @@ logger.Debug(ctx, "Started", ...)
 
 ```go
 // BAD — raw SQL
-err := p.db.Raw("SELECT * FROM users WHERE id = ? AND status = 'active'", userId).Scan(&user).Error
+err := p.db.Raw("SELECT * FROM users WHERE id = ? AND status = 'active'", userId).Scan(&user)
 
 // BAD — Scan instead of First/Find
-err := p.db.Table("users").Where("id = ?", userId).Scan(&user).Error
+err := p.db.Table("users").Where("id = ?", userId).Scan(&user)
 
-// GOOD — GORM fluent API
+// GOOD — query-builder API
 err := p.db.WithContext(ctx).
     Model(&user).
     Where("id = ? AND status = ?", userId, "active").
-    First(&user).Error
+    First(&user)
 ```
 
 ---
@@ -677,7 +667,7 @@ err := p.db.WithContext(ctx).
 ```go
 // BAD — breaks single responsibility
 type orderPersistence struct {
-    db              *gorm.DB
+    db              dbclient.Client
     userPersistence adapter.UserPersistence  // WRONG
 }
 
@@ -691,11 +681,11 @@ func (p *orderPersistence) FindById(ctx context.Context, orderId int64) (*entity
     err := p.db.WithContext(ctx).
         Preload("User").
         Where("id = ?", orderId).
-        First(&orderModel).Error
+        First(&orderModel)
 }
 ```
 
-Exception: if the data lives in a **different database** (different GORM connection), injecting another persistence adapter is acceptable.
+Exception: if the data lives in a **different database** (different database client/connection), injecting another persistence adapter is acceptable.
 
 ---
 
@@ -710,12 +700,12 @@ When creating or reviewing a persistence file, verify every item:
 - [ ] Uses models for database interaction, converts to entities via `ToEntity()`
 - [ ] Returns domain entities, never models
 - [ ] Logs `Started` and `Finished` at **Debug** level with raw inputs/outputs
-- [ ] Database errors use `errs.DbError(err)` for auto-detection
-- [ ] Only SQL every dialect accepts (GORM builder, no vendor-only functions or hints) — BDD runs on SQLite
-- [ ] The connection comes from its single `Get<Name>Db()` getter; no `AutoMigrate` outside the test harness
+- [ ] Database errors use `errs.DbError(err)` for auto-detection (other stores return `errs` constructors with codes)
+- [ ] Only SQL every dialect accepts (query builder, no vendor-only functions or hints) — BDD runs on an in-memory SQL substitute
+- [ ] The database client comes from its single `Get<Name>Db()` getter via the constructor; no `AutoMigrate` outside the test harness
 - [ ] Caching (when present) is transparent — domain/application layers don't know
 - [ ] Does NOT call other persistence files (use Preload instead, unless different DB)
-- [ ] GORM queries use fluent API only — no `Raw()`, no `Scan()`, no raw SQL strings
-- [ ] Subqueries use GORM's fluent API (not raw SQL embedded in strings)
+- [ ] Queries use the query-builder API only — no `Raw()`, no `Scan()`, no raw SQL strings
+- [ ] Subqueries use the query-builder API (not raw SQL embedded in strings)
 - [ ] No business logic — only data retrieval, conversion, and caching
 - [ ] Follows the comments skill — no inline comments, no unnecessary Go doc comments (see comments.md)

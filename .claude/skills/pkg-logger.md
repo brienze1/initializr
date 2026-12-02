@@ -50,7 +50,7 @@ type Ctx interface {
 
 ```go
 func GetContext(ctx ...any) Ctx {
-    // Accepts: fiber.Ctx, context.Context, logger.Ctx
+    // Accepts: the HTTP framework's request context, context.Context, logger.Ctx
     // Returns logger Ctx with correlation/transaction IDs
 }
 ```
@@ -109,7 +109,7 @@ type logPattern struct {
 
 ## Logger Wrapper Interface (for DI)
 
-When other packages need logging (e.g., `pkg/http`, `pkg/redis`), they define their own local interface. The logger wrapper implements those interfaces:
+When other packages need logging (e.g., `pkg/http`, a cache helper package), they define their own local interface. The logger wrapper implements those interfaces:
 
 ```go
 type Logger interface {

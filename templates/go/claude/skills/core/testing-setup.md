@@ -16,15 +16,15 @@ This skill documents the BDD test infrastructure setup patterns, mock injection 
 
 ### External Infrastructure Factories (Singletons WITH Setters)
 
-These wrap external connections (DB, Redis, HTTP, broker, storage). They have **setters** for ONE-TIME mock injection in `InitializeScenario`. The setter is called ONCE — not per-scenario.
+These wrap external connections (database, cache, HTTP, broker, storage). They have **setters** for ONE-TIME mock injection in `InitializeScenario`. The setter is called ONCE — not per-scenario.
 
 | Factory | Setter | What It Replaces |
 |---|---|---|
-| `database.SetRedis(client)` | Redis connection | Real Redis with miniredis |
-| `database.SetMaestroDb(db)` | MySQL connection | Real MySQL with SQLite |
-| `database.SetCatalystDb(db)` | MySQL connection | Real MySQL with SQLite |
-| `storage.SetCloudStorageInstance(client)` | Cloud storage | Real S3 with in-memory mock |
-| `broker.SetBrokerBuilder(builder)` | Message broker factory | Real RabbitMQ with in-memory mock |
+| `database.SetCache(client)` | Cache connection | Real cache with an in-memory substitute |
+| `database.SetMainDb(db)` | Database connection | Real database with an in-memory substitute |
+| `database.SetReportingDb(db)` | Database connection | Real database with an in-memory substitute |
+| `storage.SetObjectStorageInstance(client)` | Object storage | Real object storage with in-memory mock |
+| `broker.SetBrokerBuilder(builder)` | Message broker factory | Real message broker with in-memory mock |
 | `timeutils.SetCurrentTimeProvider(fn)` | Time provider | Real time with controllable clock |
 
 ### Inner-Layer Factories (Singletons WITHOUT Setters)
@@ -71,17 +71,16 @@ test := &testUtils{
 	client:       &http.Client{},
 	time:         mock.NewTime(),
 	api:          mock.NewApiServer(),
-	redis:        mock.NewRedis(),
-	broker:       mock.NewBrokerClient[any](),
-	cloudStorage: mock.NewCloudStorageClient(),
-	maestroDb: mock.NewDb("maestro", map[string]any{
-		"campaigns":             &model.Campaign{},
-		"moments":               &model.Moment{},
-		"creator_group_invites": &model.Invite{},
+	cache:         mock.NewCache(),
+	broker:        mock.NewBrokerClient[any](),
+	objectStorage: mock.NewObjectStorageClient(),
+	mainDb: mock.NewDb("main", map[string]any{
+		"items":  &model.Item{},
+		"orders": &model.Order{},
 		// ... all tables with their model structs
 	}),
-	catalystDb: mock.NewDb("catalyst", map[string]any{
-		"instagram_business_credentials": &model.Credential{},
+	reportingDb: mock.NewDb("reporting", map[string]any{
+		"daily_totals": &model.DailyTotal{},
 	}),
 }
 ```
@@ -90,10 +89,10 @@ test := &testUtils{
 
 ```go
 timeutils.GetTimeConfig().SetCurrentTimeProvider(test.time.Now)
-database.SetRedis(test.redis)
-database.SetMaestroDb(test.maestroDb.DbConn)
-database.SetCatalystDb(test.catalystDb.DbConn)
-storage.SetCloudStorageInstance(test.cloudStorage)
+database.SetCache(test.cache)
+database.SetMainDb(test.mainDb.DbConn)
+database.SetReportingDb(test.reportingDb.DbConn)
+storage.SetObjectStorageInstance(test.objectStorage)
 broker.SetBrokerBuilder(test.broker.Builder)
 ```
 
@@ -129,13 +128,13 @@ func (t *testUtils) before() {
 	t.receiveCount = 0
 
 	// Clear mock STATE only (messages, files, keys, data — NOT the mock instances)
-	mock.ClearRedis(t.redis)
+	t.cache.Reset()
 	t.broker.Reset()
-	t.cloudStorage.Reset()
+	t.objectStorage.Reset()
 
 	// Clear database tables (truncate, not replace the DB connection)
-	_ = t.maestroDb.ClearDB()
-	_ = t.catalystDb.ClearDB()
+	_ = t.mainDb.ClearDB()
+	_ = t.reportingDb.ClearDB()
 
 	// Reset API mock server (clear responses/request history)
 	t.api.Start()
@@ -146,18 +145,18 @@ The sequence matters:
 
 1. **Reset test state** (`headers`, `receiveCount`) — clears per-scenario request state
 2. **Clear mock state** — flushes accumulated messages, files, keys from in-memory mocks via `Reset()` methods
-3. **Clear databases** — truncates all tables in SQLite mock databases via `ClearDB()`
+3. **Clear databases** — truncates all tables in the in-memory mock databases via `ClearDB()`
 4. **Start API mock** — resets the HTTP mock server for a fresh set of responses
 
 **What `before()` does NOT do:**
-- Does NOT call factory setters (e.g., `database.SetRedis()`) — injection happened once in `InitializeScenario`
+- Does NOT call factory setters (e.g., `database.SetCache()`) — injection happened once in `InitializeScenario`
 - Does NOT call factory reset functions — factories NEVER have `Reset*()` functions
 - Does NOT create new mock instances — mock instances live forever, only their state is cleared
 
 ```
 ┌─────────────────────────────────────────────────────────┐
 │ newTestUtils (sync.Once — body runs ONCE per suite)      │
-│   1. Create mock instances (NewRedis, NewDb, etc.)       │
+│   1. Create mock instances (NewCache, NewDb, etc.)       │
 │   2. Inject mocks via factory setters (ONE-TIME)         │
 │ InitializeScenario (godog calls it for EVERY scenario)   │
 │   3. Reuse newTestUtils(); register hooks and steps      │
@@ -167,7 +166,7 @@ The sequence matters:
 ┌─────────────────────────────────────────────────────────┐
 │ before() (runs BEFORE EVERY scenario)                    │
 │   1. Clear test state (headers, counters)                │
-│   2. Reset mock STATE: broker.Reset(), ClearRedis(), etc.│
+│   2. Reset mock STATE: broker.Reset(), cache.Reset() …   │
 │   3. Clear DB tables: ClearDB()                          │
 │   4. Reset API mock: api.Start()                         │
 │                                                          │
@@ -258,15 +257,15 @@ Inner-layer factories (services, persistence, webservices, publishers, controlle
 ```
 Test Layer (test/integration/)        Infrastructure Layer (infra/dependency/)    Integration/Application Layer
 ──────────────────────────────        ────────────────────────────────────────    ─────────────────────────────
-mock.NewRedis()                  →    database.SetRedis(mock)  [ONE-TIME]    →   (auto) persistence uses mock DB
-mock.NewDb("maestro")            →    database.SetMaestroDb(mock) [ONE-TIME] →   (auto) persistence uses mock DB
-mock.NewCloudStorage()           →    storage.SetCloudStorage(mock) [ONE-TIME]→  (auto) post persistence uses mock storage
+mock.NewCache()                  →    database.SetCache(mock)  [ONE-TIME]    →   (auto) persistence uses mock cache
+mock.NewDb("main")               →    database.SetMainDb(mock) [ONE-TIME]    →   (auto) persistence uses mock DB
+mock.NewObjectStorage()          →    storage.SetObjectStorage(mock) [1x]    →   (auto) file persistence uses mock storage
 mock.NewBrokerClient()           →    broker.SetBrokerBuilder() [ONE-TIME]   →   (auto) publisher uses mock broker
 mock.NewApiServer()              →    (env vars point to mock URL) [ONE-TIME]→   (auto) webservice calls mock server
 mock.NewTime()                   →    timeutils.SetCurrentTimeProvider() [1x]→   (auto) all time calls use mock
 
 InitializeScenario: injects mocks ONCE via setters (mock instances live forever)
-before(): resets mock STATE only (ClearRedis, broker.Reset, ClearDB — NOT re-injection)
+before(): resets mock STATE only (cache.Reset, broker.Reset, ClearDB — NOT re-injection)
 ```
 
 The key insight: you only mock the outermost infrastructure boundaries. All inner layers are real code that runs through the full application path. ALL factories are singletons. Mock instances are injected ONCE and live forever. Between scenarios, only mock state is cleared — not the mock instances, not the factories.

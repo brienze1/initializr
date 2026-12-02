@@ -43,8 +43,8 @@ what makes a replaced setup apply everywhere automatically.
 | What | Where | How |
 |---|---|---|
 | Inbound HTTP | `internal/infra/server/middleware/<server>_telemetry.go`, installed in `router.Route()` | contrib middleware; `/health` skipped; span name `<METHOD> <route>` (e.g. `GET /v1/items/:id`) |
-| SQL databases | each `Get<Name>Db` | `db.Use(otelgorm.NewPlugin(otelgorm.WithoutMetrics(), otelgorm.WithoutQueryVariables()))` |
-| Redis | `GetRedis` | `redisotel.InstrumentTracing(client)` |
+| SQL databases (with a database block) | each `Get<Name>Db` | the database client's tracing plugin, without metrics and without query variables (see the getter) |
+| Cache (with the cache block) | the cache client's getter | the cache library's tracing hook on the client (see the cache block's `pkg-*` skill) |
 | Outbound HTTP | `GetHttpClient` | `otelhttp.NewTransport(http.DefaultTransport)` passed to `pkg/http` |
 | Broker publish | `GetItemPublisher` | each port wrapped in `publisher.NewTracedPublisher(port, destination)`; span `publish <destination>` (producer) |
 | Broker consume | `worker.NewConsumer` | handler wrapped; span `process <queue>` (consumer) |
@@ -56,7 +56,7 @@ integration, using its global-provider default.
 
 ### Rule 3: Spans Outside Replaced Adapters
 
-BDD replaces DB, Redis and broker adapters through their `Set…` hooks. Spans that BDD must see are therefore created
+BDD replaces DB, cache and broker adapters through their `Set…` hooks. Spans that BDD must see are therefore created
 **outside** those adapters: in the item-publisher getter (the decorator) and in the worker wiring. Never put a span
 only inside a broker port implementation.
 
