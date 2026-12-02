@@ -22,8 +22,10 @@ in-memory only, default output byte-identical (golden test).
   same for both servers.
 - **D4 — Gin error parity.** Gin handlers return nothing. The gin wrapper runs the integration middleware; when it
   returns an error, the error goes through the same `adapter.ErrorHandler` (HTTP status + DTO) and the chain is
-  aborted. Panic recovery answers 500 through the same error DTO. Not-found/method-not-allowed match Fiber's
-  status codes.
+  aborted. Controller panics are already turned into errors by the controllers (`handlePanic`), so they reach the
+  same error DTO on both servers; a panic outside a controller is a last-resort 500 on both (Fiber answers with the
+  panic text, gin with an empty body). Errors nobody handled answer 500 (`UnhandledErrors`, Fiber's default error
+  handler). Not-found is 404 and a wrong method 405 on both.
 - **D5 — Lockfiles per atom.** Locking every combination stops scaling once the epic's dimensions are added. A lockfile
   atom is a minimal valid selection: the entrypoint with one value per entrypoint option (*base atom*), and the base
   plus one integration (*integration atom*). `templates/go/modules/<atom>/{go.mod,go.sum}` hold the tidy result of
