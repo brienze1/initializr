@@ -13,7 +13,7 @@ Feature: List the catalog through the MCP catalog tool
     And the response JSON field "result.structuredContent.command" should be "catalog"
     And the response JSON array "result.structuredContent.result.languages" should have 1 items
     And the response JSON field "result.structuredContent.result.languages.0.id" should be "go"
-    And the response JSON array "result.structuredContent.result.languages.0.blocks" should have 10 items
+    And the response JSON array "result.structuredContent.result.languages.0.blocks" should have 11 items
     And the response JSON field "result.structuredContent.result.languages.0.blocks.0.options.0.name" should be "auth"
     And the response JSON field "result.structuredContent.result.languages.0.blocks.0.options.1.name" should be "server"
 
