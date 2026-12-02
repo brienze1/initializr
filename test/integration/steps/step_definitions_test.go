@@ -129,6 +129,7 @@ func InitializeScenario(ctx *godog.ScenarioContext, repo string, filesystem *moc
 	registerThenFileSteps(ctx, test)
 	registerThenCompareSteps(ctx, test)
 	registerThenApiSteps(ctx, test)
+	registerThenLockfileSteps(ctx, test)
 }
 
 func (t *testUtils) before() error {

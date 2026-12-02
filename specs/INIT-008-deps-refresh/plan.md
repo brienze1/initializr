@@ -49,7 +49,7 @@ with a per-module fallback only when the batch fails, and one govulncheck per at
 - [x] **III. Architecture skills**: ✅ no file under `internal/`, `cmd/`, `pkg/` or a template payload changes.
   `scripts/lockfiles` is build tooling, which belongs to the Build block (`makefile.md` + baseline `comments.md`,
   `naming-conventions.md`). Its new code is split by concern into files of package `main`.
-- [x] **IV. BDD-first**: ✅ `test/integration/features/maintenance/dependency_refresh.feature` lists every
+- [x] **IV. BDD-first**: ✅ `test/integration/features/workspace/dependency_refresh.feature` lists every
   requirement that a hermetic test can lock (FR-003 invariant, FR-005, FR-006–FR-009 structure, FR-010). The red
   ones are proven red before implementation, and the invariant scenario is proven to catch a seed/lock mismatch.
   Nothing is mocked. The network-bound refresh (FR-002/FR-004/FR-004a) is validated by running it (quickstart), not
@@ -90,7 +90,7 @@ Makefile             # templates-refresh target (+ .PHONY), REFRESH_REPORT ?=
 ├── ci.yml           # + workflow_dispatch:
 └── deps-refresh.yml # NEW
 test/integration/
-├── features/maintenance/dependency_refresh.feature   # NEW
+├── features/workspace/dependency_refresh.feature   # NEW
 └── steps/then_lockfile_steps_test.go                 # NEW generic step: seeds equal highest locked version
                                                       # (+ registration in step_definitions_test.go)
 CLAUDE.md            # "Working on templates": templates-refresh + seed rule
@@ -119,7 +119,7 @@ CLAUDE.md            # "Working on templates": templates-refresh + seed rule
 9. **If `-report`**: write the report (contracts/lockfiles-cli.md). Print `held back <module> <version>: <reason>`
    lines in both cases.
 
-### BDD (`test/integration/features/maintenance/dependency_refresh.feature`, tag `@dependency_refresh`)
+### BDD (`test/integration/features/workspace/dependency_refresh.feature`, tag `@dependency_refresh`)
 
 | Scenario | Locks | Red before code? |
 |---|---|---|

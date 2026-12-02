@@ -26,7 +26,7 @@ Blocks (CLAUDE.md): `test/**` → Tests; `scripts/lockfiles/**`, `Makefile`, `.g
   `test/integration/steps/step_definitions_test.go`. Parse lines matching `^\t(\S+) (v\S+)$`. The highest version is
   `semver.Max` over the require blocks of every file matching the glob (`golang.org/x/mod/modfile`). On failure, list
   each mismatching module with its seed and locked version, and say to run `make templates-gomod`.
-- [ ] T004 Create `test/integration/features/maintenance/dependency_refresh.feature` (`@all @maintenance
+- [ ] T004 Create `test/integration/features/workspace/dependency_refresh.feature` (`@all @maintenance
   @dependency_refresh`) with the 8 scenarios of plan.md § BDD, using the existing steps (`the file … should
   contain`, `… should not contain`, `… should exist`) and T003's step.
 - [ ] T005 Run `make bdd TAG=@dependency_refresh`. Expect the 7 structural scenarios red and the seed invariant
