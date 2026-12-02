@@ -50,7 +50,7 @@ func TestBadRequestKeepsDetails(t *testing.T) {
 func TestRemoteErrorUnwrapsCause(t *testing.T) {
 	cause := errors.New("connection refused")
 	if !errors.Is(errs.RemoteError(cause, "push failed", "INIT-45502"), cause) {
-		t.Fatal("remote error must wrap its cause")
+		t.Fatalf("errors.Is(RemoteError(%v), cause) = false, want true", cause)
 	}
 }
 
@@ -59,15 +59,15 @@ func TestWithDetailsKeepsTheErrorAndAppendsDetails(t *testing.T) {
 	original := errs.RemoteError(cause, "push failed", "INIT-45502", errs.ErrorDetails{Attribute: "dir", Messages: []string{"rolled back"}})
 	detailed := errs.WithDetails(original, errs.ErrorDetails{Attribute: "remoteCleanup", Messages: []string{"deleted acme/orders"}})
 	if detailed.Code() != original.Code() || detailed.StatusCode() != original.StatusCode() || detailed.Description() != original.Description() {
-		t.Fatalf("WithDetails changed the error: %+v", detailed)
+		t.Fatalf("WithDetails code/status/description = %q/%d/%q, want %q/%d/%q", detailed.Code(), detailed.StatusCode(), detailed.Description(), original.Code(), original.StatusCode(), original.Description())
 	}
 	if len(detailed.Details()) != 2 || detailed.Details()[1].Attribute != "remoteCleanup" {
-		t.Fatalf("details = %+v", detailed.Details())
+		t.Fatalf("WithDetails details = %+v, want 2 entries ending with remoteCleanup", detailed.Details())
 	}
 	if len(original.Details()) != 1 {
-		t.Fatal("WithDetails must not change the original error's details")
+		t.Fatalf("original details after WithDetails = %+v, want 1 entry", original.Details())
 	}
 	if !errors.Is(detailed, cause) {
-		t.Fatal("WithDetails must keep the original error's cause in the chain")
+		t.Fatalf("errors.Is(WithDetails(...), %v) = false, want true", cause)
 	}
 }

@@ -38,20 +38,20 @@ func (g *gitPersistence) Commit(ctx context.Context, target entity.TargetState, 
 	branch := plumbing.NewBranchReferenceName(entity.DefaultBranch)
 	repository, err := git.PlainInitWithOptions(target.Path, &git.PlainInitOptions{InitOptions: git.InitOptions{DefaultBranch: branch}})
 	if err != nil {
-		return "", commitError(err)
+		return "", commitError(err, "INIT-44502")
 	}
 	worktree, err := repository.Worktree()
 	if err != nil {
-		return "", commitError(err)
+		return "", commitError(err, "INIT-44502")
 	}
 	for _, file := range files {
 		if err := worktree.AddWithOptions(&git.AddOptions{Path: file.Path, SkipStatus: true}); err != nil {
-			return "", commitError(err)
+			return "", commitError(err, "INIT-44502")
 		}
 	}
 	hash, err := worktree.Commit(entity.CommitMessage, &git.CommitOptions{Author: signature()})
 	if err != nil {
-		return "", commitError(err)
+		return "", commitError(err, "INIT-44502")
 	}
 
 	logger.Debug(ctx, "Finished", map[string]any{"target": target.Path, "commit": hash.String()})
@@ -63,10 +63,10 @@ func (g *gitPersistence) Push(ctx context.Context, target entity.TargetState, re
 
 	local, err := git.PlainOpen(target.Path)
 	if err != nil {
-		return pushError(err, repository)
+		return pushError(err, repository, "INIT-45502")
 	}
 	if _, err := local.CreateRemote(&gitConfig.RemoteConfig{Name: remoteName, URLs: []string{repository.CloneURL}}); err != nil {
-		return pushError(err, repository)
+		return pushError(err, repository, "INIT-45502")
 	}
 	branch := gitConfig.RefSpec("refs/heads/" + entity.DefaultBranch + ":refs/heads/" + entity.DefaultBranch)
 	options := &git.PushOptions{RemoteName: remoteName, RefSpecs: []gitConfig.RefSpec{branch}}
@@ -74,7 +74,7 @@ func (g *gitPersistence) Push(ctx context.Context, target entity.TargetState, re
 		options.Auth = &gitHttp.BasicAuth{Username: tokenUsername, Password: properties.Properties().GitHub.Token}
 	}
 	if err := local.PushContext(ctx, options); err != nil {
-		return pushError(err, repository)
+		return pushError(err, repository, "INIT-45502")
 	}
 
 	logger.Debug(ctx, "Finished", map[string]any{"target": target.Path}, repository)
@@ -90,10 +90,10 @@ func signature() *object.Signature {
 	return author
 }
 
-func commitError(err error) errs.BaseError {
-	return errs.RemoteError(err, "failed to commit the generated files", "INIT-44502", errs.ErrorDetails{Attribute: entity.FieldGit, Messages: []string{"commit failed"}})
+func commitError(err error, code string) errs.BaseError {
+	return errs.RemoteError(err, "failed to commit the generated files", code, errs.ErrorDetails{Attribute: entity.FieldGit, Messages: []string{"commit failed"}})
 }
 
-func pushError(err error, repository entity.RemoteRepository) errs.BaseError {
-	return errs.RemoteError(err, "failed to push "+entity.DefaultBranch+" to "+repository.FullName, "INIT-45502", errs.ErrorDetails{Attribute: entity.FieldGitHub, Messages: []string{"push failed"}})
+func pushError(err error, repository entity.RemoteRepository, code string) errs.BaseError {
+	return errs.RemoteError(err, "failed to push "+entity.DefaultBranch+" to "+repository.FullName, code, errs.ErrorDetails{Attribute: entity.FieldGitHub, Messages: []string{"push failed"}})
 }

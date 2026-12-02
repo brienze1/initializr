@@ -46,7 +46,7 @@ func (g *gitHubWebservice) Find(ctx context.Context) (entity.Account, error) {
 	switch response.StatusCode {
 	case http.StatusOK:
 	case http.StatusUnauthorized:
-		return entity.Account{}, rejectedTokenError()
+		return entity.Account{}, rejectedTokenError("INIT-40502")
 	default:
 		return entity.Account{}, unexpectedStatusError(response, "GitHub failed to identify the token's user", "INIT-41502")
 	}
@@ -73,7 +73,7 @@ func (g *gitHubWebservice) EnsureAvailable(ctx context.Context, repository entit
 	case http.StatusOK:
 		return errs.ConflictError("repository "+repository.Value+" already exists on GitHub", "INIT-41409", gitHubDetail("already exists"))
 	case http.StatusUnauthorized:
-		return rejectedTokenError()
+		return rejectedTokenError("INIT-40502")
 	default:
 		return unexpectedStatusError(response, "GitHub failed to check whether "+repository.Value+" exists", "INIT-42502")
 	}
@@ -98,7 +98,7 @@ func (g *gitHubWebservice) Create(ctx context.Context, publication entity.Public
 	switch response.StatusCode {
 	case http.StatusCreated:
 	case http.StatusUnauthorized:
-		return entity.RemoteRepository{}, rejectedTokenError()
+		return entity.RemoteRepository{}, rejectedTokenError("INIT-40502")
 	case http.StatusUnprocessableEntity:
 		if errorResponse := readErrorResponse(response); errorResponse.IsNameTaken() {
 			return entity.RemoteRepository{}, errs.ConflictError("repository "+publication.Repository.Value+" already exists on GitHub", "INIT-42409", gitHubDetail("already exists"))
@@ -166,8 +166,8 @@ func readErrorResponse(response *http.Response) dto.ErrorResponse {
 	return errorResponse
 }
 
-func rejectedTokenError() errs.BaseError {
-	return errs.RemoteError(errors.New(strconv.Itoa(http.StatusUnauthorized)), "GitHub rejected the token in GH_TOKEN or GITHUB_TOKEN", "INIT-40502", gitHubDetail("token rejected"))
+func rejectedTokenError(code string) errs.BaseError {
+	return errs.RemoteError(errors.New(strconv.Itoa(http.StatusUnauthorized)), "GitHub rejected the token in GH_TOKEN or GITHUB_TOKEN", code, gitHubDetail("token rejected"))
 }
 
 func unexpectedStatusError(response *http.Response, description, code string) errs.BaseError {

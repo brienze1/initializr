@@ -3,13 +3,9 @@ package properties
 import (
 	"os"
 	"strings"
-	"time"
 )
 
-const (
-	defaultGitHubApiURL  = "https://api.github.com"
-	defaultGitHubTimeout = 30 * time.Second
-)
+const defaultGitHubApiURL = "https://api.github.com"
 
 var (
 	version = "dev"
@@ -29,9 +25,8 @@ type build struct {
 }
 
 type gitHub struct {
-	ApiURL  string
-	Token   string
-	Timeout time.Duration
+	ApiURL string
+	Token  string
 }
 
 func Properties() *properties {
@@ -42,9 +37,8 @@ func Properties() *properties {
 			Date:    date,
 		},
 		GitHub: &gitHub{
-			ApiURL:  strings.TrimSuffix(firstSet(os.Getenv("INITIALIZR_GITHUB_API_URL"), defaultGitHubApiURL), "/"),
-			Token:   firstSet(os.Getenv("GH_TOKEN"), os.Getenv("GITHUB_TOKEN")),
-			Timeout: defaultGitHubTimeout,
+			ApiURL: strings.TrimSuffix(firstSet(os.Getenv("INITIALIZR_GITHUB_API_URL"), defaultGitHubApiURL), "/"),
+			Token:  firstSet(os.Getenv("GH_TOKEN"), os.Getenv("GITHUB_TOKEN")),
 		},
 	}
 }

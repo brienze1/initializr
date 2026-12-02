@@ -57,41 +57,43 @@ func NewGenerateProjectService(
 func (g *generateProject) Generate(ctx context.Context, request entity.GenerationRequest, publication entity.PublicationRequest) (entity.GenerationResult, error) {
 	logger.Info(ctx, "Started", request, publication)
 
-	request.Normalize()
-	publication.Normalize()
-	request, err := g.validateGeneration.Validate(ctx, request)
+	validRequest := request
+	validRequest.Normalize()
+	validPublication := publication
+	validPublication.Normalize()
+	validRequest, err := g.validateGeneration.Validate(ctx, validRequest)
 	if err != nil {
 		return entity.GenerationResult{}, err
 	}
-	publication, err = g.validatePublication.Validate(ctx, publication)
-	if err != nil {
-		return entity.GenerationResult{}, err
-	}
-
-	target, err := g.inspectTarget.Inspect(ctx, request)
-	if err != nil {
-		return entity.GenerationResult{}, err
-	}
-	if err := g.validatePublication.CheckTarget(ctx, publication, target); err != nil {
-		return entity.GenerationResult{}, err
-	}
-	account, err := g.preflight(ctx, publication)
+	validPublication, err = g.validatePublication.Validate(ctx, validPublication)
 	if err != nil {
 		return entity.GenerationResult{}, err
 	}
 
-	files, err := g.renderProject.Render(ctx, request)
+	target, err := g.inspectTarget.Inspect(ctx, validRequest)
+	if err != nil {
+		return entity.GenerationResult{}, err
+	}
+	if err := g.validatePublication.CheckTarget(ctx, validPublication, target); err != nil {
+		return entity.GenerationResult{}, err
+	}
+	account, err := g.preflight(ctx, validPublication)
 	if err != nil {
 		return entity.GenerationResult{}, err
 	}
 
-	plan := entity.GenerationPlan{Request: request, Files: files}
-	publicationResult := publication.ResultFor("", entity.RemoteRepository{})
-	if request.ShouldWrite() {
+	files, err := g.renderProject.Render(ctx, validRequest)
+	if err != nil {
+		return entity.GenerationResult{}, err
+	}
+
+	plan := entity.GenerationPlan{Request: validRequest, Files: files}
+	publicationResult := validPublication.ResultFor("", entity.RemoteRepository{})
+	if validRequest.ShouldWrite() {
 		if err := g.writeProject.Write(ctx, target, files); err != nil {
 			return entity.GenerationResult{}, err
 		}
-		if publicationResult, err = g.publish(ctx, publication, account, target, files); err != nil {
+		if publicationResult, err = g.publish(ctx, validPublication, account, target, files); err != nil {
 			return entity.GenerationResult{}, err
 		}
 	}
@@ -102,36 +104,45 @@ func (g *generateProject) Generate(ctx context.Context, request entity.Generatio
 }
 
 func (g *generateProject) preflight(ctx context.Context, publication entity.PublicationRequest) (entity.Account, error) {
-	if !publication.ShouldPublish() {
-		return entity.Account{}, nil
+	logger.Info(ctx, "Started", publication)
+
+	account := entity.Account{}
+	if publication.ShouldPublish() {
+		found, err := g.findAccount.Find(ctx)
+		if err != nil {
+			return entity.Account{}, err
+		}
+		if err := g.ensureRepositoryAvailable.EnsureAvailable(ctx, publication.Repository); err != nil {
+			return entity.Account{}, err
+		}
+		account = found
 	}
-	account, err := g.findAccount.Find(ctx)
-	if err != nil {
-		return entity.Account{}, err
-	}
-	if err := g.ensureRepositoryAvailable.EnsureAvailable(ctx, publication.Repository); err != nil {
-		return entity.Account{}, err
-	}
+
+	logger.Info(ctx, "Finished", publication, account)
 	return account, nil
 }
 
 func (g *generateProject) publish(ctx context.Context, publication entity.PublicationRequest, account entity.Account, target entity.TargetState, files []entity.GeneratedFile) (entity.PublicationResult, error) {
-	if !publication.ShouldCommit() {
-		return publication.ResultFor("", entity.RemoteRepository{}), nil
+	logger.Info(ctx, "Started", publication, account, map[string]any{"target": target.Path, "files": len(files)})
+
+	var commit string
+	var remote entity.RemoteRepository
+	var err error
+	if publication.ShouldCommit() {
+		if commit, err = g.commitProject.Commit(ctx, target, files); err != nil {
+			return entity.PublicationResult{}, g.restoreTarget.Restore(ctx, target, files, err)
+		}
 	}
-	commit, err := g.commitProject.Commit(ctx, target, files)
-	if err != nil {
-		return entity.PublicationResult{}, g.restoreTarget.Restore(ctx, target, files, err)
+	if publication.ShouldPublish() {
+		if remote, err = g.createRepository.Create(ctx, publication, account); err != nil {
+			return entity.PublicationResult{}, g.restoreTarget.Restore(ctx, target, files, err)
+		}
+		if err = g.pushProject.Push(ctx, target, remote); err != nil {
+			return entity.PublicationResult{}, g.deleteRepository.Delete(ctx, remote, g.restoreTarget.Restore(ctx, target, files, err))
+		}
 	}
-	if !publication.ShouldPublish() {
-		return publication.ResultFor(commit, entity.RemoteRepository{}), nil
-	}
-	remote, err := g.createRepository.Create(ctx, publication, account)
-	if err != nil {
-		return entity.PublicationResult{}, g.restoreTarget.Restore(ctx, target, files, err)
-	}
-	if err := g.pushProject.Push(ctx, target, remote); err != nil {
-		return entity.PublicationResult{}, g.deleteRepository.Delete(ctx, remote, g.restoreTarget.Restore(ctx, target, files, err))
-	}
-	return publication.ResultFor(commit, remote), nil
+	result := publication.ResultFor(commit, remote)
+
+	logger.Info(ctx, "Finished", publication, account, map[string]any{"target": target.Path, "files": len(files)}, result)
+	return result, nil
 }

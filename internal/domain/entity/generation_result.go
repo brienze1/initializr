@@ -1,15 +1,15 @@
 package entity
 
 type GenerationResult struct {
+	Options      map[string]string
 	TargetDir    string
 	Language     string
 	Entrypoint   string
+	Publication  PublicationResult
 	Integrations []string
-	Options      map[string]string
 	Created      []string
 	Overwritten  []string
 	DryRun       bool
-	Publication  PublicationResult
 }
 
 func (g GenerationResult) FileCount() int {

@@ -9,6 +9,7 @@ type remoteError struct {
 	errorDetails []ErrorDetails
 }
 
+// RemoteError reports a failed call to a remote service (GitHub, git remote) with status 502.
 func RemoteError(err error, description, code string, details ...ErrorDetails) BaseError {
 	return remoteError{err: err, description: description, code: code, errorDetails: details}
 }

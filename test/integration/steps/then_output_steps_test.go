@@ -125,8 +125,12 @@ func (t *testUtils) theStreamLinesShouldEqualTheSaved(stream, name string) error
 	if err != nil {
 		return err
 	}
+	saved, found := t.saved[name]
+	if !found {
+		return fmt.Errorf("nothing saved as %q", name)
+	}
 	var expected []string
-	if err := json.Unmarshal([]byte(t.saved[name]), &expected); err != nil {
+	if err := json.Unmarshal([]byte(saved), &expected); err != nil {
 		return fmt.Errorf("saved %q is not a JSON array of strings: %w", name, err)
 	}
 	actual := []string{}

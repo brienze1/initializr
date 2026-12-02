@@ -34,8 +34,7 @@ func newGenerateCommand(root *rootCommand) *cobra.Command {
 		Short: "Generate a new repository",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			request := dto.NewGenerateRequest(languageArg(args), flags.name, flags.module, flags.dir, flags.entrypoint, flags.with, flags.options(cmd), flags.dryRun, flags.force).
-				WithPublication(flags.git, flags.github, flags.visibility)
+			request := dto.NewGenerateRequest(languageArg(args), flags.name, flags.module, flags.dir, flags.entrypoint, flags.with, flags.options(cmd), flags.dryRun, flags.force, dto.NewPublicationRequest(flags.git, flags.github, flags.visibility))
 			response, err := entrypoint.GetGenerateController().Handle(cmd.Context(), request)
 			if err != nil {
 				return err

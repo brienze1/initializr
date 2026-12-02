@@ -3,17 +3,17 @@ package dto
 import "github.com/brienze1/initializr/internal/domain/entity"
 
 type GenerateResponse struct {
+	Options      map[string]string `json:"options"`
+	Git          *GitResult        `json:"git,omitempty"`
+	GitHub       *GitHubResult     `json:"github,omitempty"`
 	TargetDir    string            `json:"targetDir"`
 	Language     string            `json:"language"`
 	Entrypoint   string            `json:"entrypoint"`
 	Integrations []string          `json:"integrations"`
-	Options      map[string]string `json:"options"`
 	Created      []string          `json:"created"`
 	Overwritten  []string          `json:"overwritten"`
-	Git          *GitResult        `json:"git,omitempty"`
-	GitHub       *GitHubResult     `json:"github,omitempty"`
-	DryRun       bool              `json:"dryRun"`
 	FileCount    int               `json:"-"`
+	DryRun       bool              `json:"dryRun"`
 }
 
 func NewGenerateResponse(result entity.GenerationResult) GenerateResponse {

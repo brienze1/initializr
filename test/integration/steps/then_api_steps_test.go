@@ -19,8 +19,8 @@ func (t *testUtils) theRequestHeadersShouldHaveTheVariableWithValue(index int, m
 	if !found {
 		return fmt.Errorf("the mocked api received no request %d for %s %s", index, method, path)
 	}
-	if actual := headers[name]; actual != t.expand(expected) {
-		return fmt.Errorf("request %d for %s %s header %q is %q, expected %q", index, method, path, name, actual, expected)
+	if actual, want := headers[name], t.expand(expected); actual != want {
+		return fmt.Errorf("request %d for %s %s header %q is %q, expected %q", index, method, path, name, actual, want)
 	}
 	return nil
 }
@@ -38,8 +38,8 @@ func (t *testUtils) theRequestJSONBodyShouldHaveTheVariableWithValue(index int, 
 	if err != nil {
 		return err
 	}
-	if actual := renderJSONValue(value); actual != t.expand(expected) {
-		return fmt.Errorf("request %d for %s %s body field %q is %s, expected %s", index, method, path, field, actual, expected)
+	if actual, want := renderJSONValue(value), t.expand(expected); actual != want {
+		return fmt.Errorf("request %d for %s %s body field %q is %s, expected %s", index, method, path, field, actual, want)
 	}
 	return nil
 }
