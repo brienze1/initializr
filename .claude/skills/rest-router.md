@@ -27,9 +27,10 @@ internal/
         ├── middleware/                 ← Framework middleware adapter (swap point)
         │   └── fiber_middleware.go     ← Replace with gin_middleware.go, etc.
         └── router/                     ← Route definitions
-            ├── user_routes.go          ← Routes for user controller
-            ├── order_routes.go         ← Routes for order controller
-            └── router.go              ← Main router setup & app creation
+            ├── item_routes.go          ← Routes for item controller
+            ├── internal_routes.go      ← Routes for the internal group
+            ├── health_routes.go        ← Health route
+            └── router.go               ← Main router setup & app creation
 ```
 
 ---
@@ -39,15 +40,12 @@ internal/
 The framework's context MUST be wrapped in a custom context that implements the `adapter.MiddlewareContext` interface. This interface lives in the integration layer and is framework-agnostic.
 
 **Integration adapter interface** — `internal/integration/adapter/middleware_context.go`:
-> **Note:** Comments in code examples throughout this skill are for teaching purposes only. In actual code, follow the comments skill — no inline comments inside function bodies (see `comments.md`).
+> **Note:** Code examples in this skill follow the comments skill — no comments inside function bodies (see `comments.md`). Explanations live in the prose around them.
 
 ```go
 package adapter
 
-import (
-    "context"
-    "mime/multipart"
-)
+import "context"
 
 type MiddlewareContext interface {
     Get(key string, defaultValue ...string) string
@@ -56,14 +54,10 @@ type MiddlewareContext interface {
     Status(status int) MiddlewareContext
     JSON(data any, cType ...string) error
     Context() context.Context
-    Path() string
+    SetContext(ctx context.Context)
     Body() []byte
     Method(override ...string) string
-    SendString(s string) error
-    Query(s string) string
     PathParam(s string) string
-    FormParam(s string) string
-    FormFile(file string) (*multipart.FileHeader, error)
     Set(header string, value string)
     SendStatus(status int) error
 }
@@ -75,10 +69,10 @@ package context
 
 import (
     "context"
-    "mime/multipart"
+
+    "github.com/gofiber/fiber/v2"
 
     "myproject/internal/integration/adapter"
-    "github.com/gofiber/fiber/v2"
 )
 
 type fiberCtx struct {
@@ -92,48 +86,29 @@ func Fiber(ctx *fiber.Ctx) adapter.MiddlewareContext {
 func (f *fiberCtx) Get(key string, defaultValue ...string) string {
     return f.ctx.Get(key, defaultValue...)
 }
-
-func (f *fiberCtx) Locals(key any, value ...any) any {
-    return f.ctx.Locals(key, value...)
-}
-
-func (f *fiberCtx) Next() error {
-    return f.ctx.Next()
-}
+func (f *fiberCtx) Locals(key any, value ...any) any     { return f.ctx.Locals(key, value...) }
+func (f *fiberCtx) Next() error                          { return f.ctx.Next() }
+func (f *fiberCtx) JSON(data any, cType ...string) error { return f.ctx.JSON(data, cType...) }
+func (f *fiberCtx) Context() context.Context             { return f.ctx.UserContext() }
+func (f *fiberCtx) SetContext(ctx context.Context)       { f.ctx.SetUserContext(ctx) }
+func (f *fiberCtx) Body() []byte                         { return f.ctx.Body() }
+func (f *fiberCtx) Method(override ...string) string     { return f.ctx.Method(override...) }
+func (f *fiberCtx) PathParam(s string) string            { return f.ctx.Params(s) }
+func (f *fiberCtx) Set(header string, value string)      { f.ctx.Set(header, value) }
+func (f *fiberCtx) SendStatus(status int) error          { return f.ctx.SendStatus(status) }
 
 func (f *fiberCtx) Status(status int) adapter.MiddlewareContext {
     f.ctx = f.ctx.Status(status)
     return f
 }
-
-func (f *fiberCtx) JSON(data any, cType ...string) error {
-    return f.ctx.JSON(data, cType...)
-}
-
-func (f *fiberCtx) Context() context.Context {
-    return f.ctx.Context()
-}
-
-func (f *fiberCtx) Path() string {
-    path := f.ctx.Route().Path
-    if path[len(path)-1:] == "/" {
-        path = path[:len(path)-1]
-    }
-    return path
-}
-
-func (f *fiberCtx) Body() []byte           { return f.ctx.Body() }
-func (f *fiberCtx) Query(s string) string   { return f.ctx.Query(s) }
-func (f *fiberCtx) PathParam(s string) string { return f.ctx.Params(s) }
-func (f *fiberCtx) FormParam(s string) string { return f.ctx.FormValue(s) }
-func (f *fiberCtx) Method(override ...string) string { return f.ctx.Method(override...) }
-func (f *fiberCtx) SendString(s string) error { return f.ctx.SendString(s) }
-func (f *fiberCtx) Set(header string, value string) { f.ctx.Set(header, value) }
-func (f *fiberCtx) SendStatus(status int) error { return f.ctx.SendStatus(status) }
-func (f *fiberCtx) FormFile(file string) (*multipart.FileHeader, error) {
-    return f.ctx.FormFile(file)
-}
 ```
+
+How the wrapper maps the contract onto `*fiber.Ctx`:
+
+- **`Context()` / `SetContext()` use Fiber's user context** (`UserContext()` / `SetUserContext()`), so values stored by a middleware (the correlation id from the trace middleware) reach every handler that reads `c.UserContext()`.
+- **`Locals()`, `Next()`, `Status()`, `JSON()` and `SendStatus()` delegate directly** — Fiber's own handlers already return `error`, so no error plumbing is needed.
+
+The query and form validators below also read `Query` and `FormParam` (and file uploads `FormFile`). When a route first needs one of them, add the method to `MiddlewareContext` and delegate it in `fiberCtx` to `c.Query`, `c.FormValue` and `c.FormFile`.
 
 This way, swapping the framework means only replacing `infra/server/context/` and `infra/server/middleware/` — the entire integration layer (controllers, middlewares, validators) stays untouched. For example, a Gin wrapper would implement the same `MiddlewareContext` interface delegating to `*gin.Context`.
 
@@ -157,15 +132,15 @@ type Middleware interface {
 package middleware
 
 import (
+    "github.com/gofiber/fiber/v2"
+
     "myproject/internal/infra/server/context"
     "myproject/internal/integration/adapter"
-    "github.com/gofiber/fiber/v2"
 )
 
 func FiberMiddleware(middleware adapter.Middleware) fiber.Handler {
     return func(fiberCtx *fiber.Ctx) error {
-        ctx := context.Fiber(fiberCtx)
-        return middleware.Handle(ctx)
+        return middleware.Handle(context.Fiber(fiberCtx))
     }
 }
 ```
@@ -181,84 +156,79 @@ The router MUST be broken into separate files per controller/domain. A single mo
 ```
 internal/infra/server/router/
 ├── router.go              ← Main setup: fiber.New(), global middleware, group creation
-├── user_routes.go         ← func (r *router) registerUserRoutes(group fiber.Router)
-├── order_routes.go        ← func (r *router) registerOrderRoutes(group fiber.Router)
-├── payment_routes.go      ← func (r *router) registerPaymentRoutes(group fiber.Router)
-└── health_routes.go       ← func (r *router) registerHealthRoutes(app *fiber.App)
+├── item_routes.go         ← func (r *router) registerItemRoutes(v1 fiber.Router)
+├── order_routes.go        ← func (r *router) registerOrderRoutes(v1 fiber.Router)
+├── internal_routes.go     ← func (r *router) registerInternalRoutes(internal fiber.Router)
+└── health_routes.go       ← func (r *router) registerHealthRoutes(public fiber.Router)
 ```
 
-**Main router file** — creates the app, applies global middleware, calls route registrars:
+**Main router file** — creates the app, applies global middleware, creates the groups (Rule 9) and calls route
+registrars:
 ```go
 func (r *router) Route() *fiber.App {
-    app := fiber.New()
+    app := fiber.New(fiber.Config{DisableStartupMessage: true})
     app.Use(recover.New())
-    app.Use(middleware.FiberMiddleware(middleware2.NewCorsMiddleware()))
+    app.Use(middleware.FiberMiddleware(integrationMiddleware.NewCorsMiddleware()))
 
-    r.registerHealthRoutes(app)
+    public := app.Group("")
+    r.registerHealthRoutes(public)
 
-    v1 := app.Group("/v1")
-    for _, mw := range r.middlewares {
-        v1.Use(mw)
+    authenticated := app.Group("/v1")
+    for _, groupMiddleware := range r.middlewares {
+        authenticated.Use(groupMiddleware)
     }
+    r.registerItemRoutes(authenticated)
+    r.registerOrderRoutes(authenticated)
 
-    r.registerUserRoutes(v1)
-    r.registerOrderRoutes(v1)
-    r.registerPaymentRoutes(v1)
+    internal := app.Group("/internal/v1")
+    for _, groupMiddleware := range r.middlewares {
+        internal.Use(groupMiddleware)
+    }
+    internal.Use(r.internalAuthentication)
+    r.registerInternalRoutes(internal)
 
     return app
 }
 ```
 
+- `fiber.Config{DisableStartupMessage: true}` — no startup banner; logging goes through `pkg/logger`.
+- `Route()` returns `*fiber.App` — the infra layer serves it with `app.Listen` (see Example 4).
+
 **Individual route file** — focused on one controller's routes:
 ```go
-// File: internal/infra/server/router/user_routes.go
-func (r *router) registerUserRoutes(v1 fiber.Router) {
-    users := v1.Group("/users")
+// File: internal/infra/server/router/item_routes.go
+func (r *router) registerItemRoutes(v1 fiber.Router) {
+    items := v1.Group("/items")
 
-    users.Get("/",
-        r.authenticate(dto.RouteRequirement{Scope: "users:read"}),
-        r.validateQuery("USR-01400", vartype.String, "name"),
-        r.validateQuery("USR-02400", vartype.Int, "page", 1),
-        r.validateQuery("USR-03400", vartype.Int, "limit", 10),
+    items.Post("/",
+        r.authenticate(dto.RouteRequirement{Scope: scopeItemsWrite}),
+        r.validatePayload("ITM-01400", dto.CreateItem{}),
         func(c *fiber.Ctx) error {
-            name := c.Locals("name").(*string)
-            page := c.Locals("page").(*int)
-            limit := c.Locals("limit").(*int)
-
-            res, err := r.usersController.List(c.Context(), name, *page, *limit)
+            request := c.Locals("CreateItem").(*dto.CreateItem)
+            response, err := r.itemController.Create(c.UserContext(), *request)
             if err != nil {
                 return err
             }
-            return c.Status(fiber.StatusOK).JSON(res)
+            return c.Status(fiber.StatusCreated).JSON(response)
         })
 
-    users.Post("/",
-        r.authenticate(dto.RouteRequirement{Scope: "users:write"}),
-        r.validatePayload("USR-04400", dto.CreateUser{}),
+    items.Get("/:id",
+        r.authenticate(dto.RouteRequirement{Scope: scopeItemsRead}),
+        r.validatePath("ITM-02400", vartype.UUID, "id"),
         func(c *fiber.Ctx) error {
-            user := c.Locals("CreateUser").(*dto.CreateUser)
-
-            result, err := r.usersController.Create(c.Context(), *user)
+            response, err := r.itemController.Get(c.UserContext(), c.Locals("id").(string))
             if err != nil {
                 return err
             }
-            return c.Status(fiber.StatusCreated).JSON(result)
-        })
-
-    users.Get("/:id",
-        r.authenticate(dto.RouteRequirement{Scope: "users:read"}),
-        r.validatePath("USR-05400", vartype.UUID, "id"),
-        func(c *fiber.Ctx) error {
-            id := c.Locals("id").(*string)
-
-            res, err := r.usersController.GetById(c.Context(), *id)
-            if err != nil {
-                return err
-            }
-            return c.Status(fiber.StatusOK).JSON(res)
+            return c.Status(fiber.StatusOK).JSON(response)
         })
 }
 ```
+
+- Handlers pass `c.UserContext()` to controllers — it carries what `SetContext` stored (correlation id).
+- The path validator stores the parameter as a plain `string`, so handlers read it with `c.Locals("id").(string)`.
+- Handlers respond with `c.Status(status).JSON(body)` or `c.SendStatus(status)`; failures are returned as errors and
+  reach the error handler middleware.
 
 ---
 
@@ -269,32 +239,40 @@ Routes validate input by chaining middleware before the handler. Validators pars
 **Helper methods on the router** (delegate to `FiberMiddleware`):
 ```go
 func (r *router) authenticate(requirement dto.RouteRequirement) fiber.Handler {
-    return middleware.FiberMiddleware(r.authorizationMiddleware.Validate(requirement))
+    return middleware.FiberMiddleware(r.authorizationValidator.Validate(requirement))
 }
 
-func (r *router) validatePayload(errCode string, entity any) fiber.Handler {
-    return middleware.FiberMiddleware(r.payloadValidator.Validate(errCode, entity))
+func (r *router) validatePayload(errorCode string, entity any) fiber.Handler {
+    return middleware.FiberMiddleware(r.payloadValidator.Validate(errorCode, entity))
 }
 
-func (r *router) validatePath(errCode string, varType enums.VarType, param string) fiber.Handler {
-    return middleware.FiberMiddleware(r.pathValidator.Validate(errCode, varType, param))
+func (r *router) validatePath(errorCode string, varType enums.VarType, param string) fiber.Handler {
+    return middleware.FiberMiddleware(r.pathValidator.Validate(errorCode, varType, param))
 }
+```
 
-func (r *router) validateQuery(errCode string, varType enums.VarType, param string, defaultVal ...any) fiber.Handler {
-    return middleware.FiberMiddleware(r.queryValidator.Validate(errCode, varType, param, defaultVal...))
+A router that also validates query parameters receives an `adapter.QueryValidator` (Rule 7) in `FiberRouter` and adds
+a `validateQuery` helper the same way:
+
+```go
+func (r *router) validateQuery(errorCode string, varType enums.VarType, param string, defaultVal ...any) fiber.Handler {
+    return middleware.FiberMiddleware(r.queryValidator.Validate(errorCode, varType, param, defaultVal...))
 }
 ```
 
 **Route chain**: scope → path/query validation → payload validation → handler
 ```go
-users.Put("/:id",
-    r.authenticate(dto.RouteRequirement{Scope: "users:write"}),
-    r.validatePath("USR-06400", vartype.UUID, "id"),
-    r.validatePayload("USR-07400", dto.UpdateUser{}),
+items.Put("/:id",
+    r.authenticate(dto.RouteRequirement{Scope: scopeItemsWrite}),
+    r.validatePath("ITM-03400", vartype.UUID, "id"),
+    r.validatePayload("ITM-04400", dto.UpdateItem{}),
     func(c *fiber.Ctx) error {
-        id := c.Locals("id").(*string)
-        user := c.Locals("UpdateUser").(*dto.UpdateUser)
-        // ...
+        request := c.Locals("UpdateItem").(*dto.UpdateItem)
+        response, err := r.itemController.Update(c.UserContext(), c.Locals("id").(string), *request)
+        if err != nil {
+            return err
+        }
+        return c.Status(fiber.StatusOK).JSON(response)
     })
 ```
 
@@ -312,10 +290,10 @@ internal/
             ├── cors.go              ← CORS headers
             ├── trace.go             ← Correlation ID extraction/generation
             ├── authorization.go     ← JWT validation & scope checking
-            └── error_handler.go     ← Panic recovery & error formatting
+            └── error_handler.go     ← Error formatting
 ```
 
-The infra layer converts them: `middleware.FiberMiddleware(middleware2.NewCorsMiddleware())`
+The infra layer converts them: `middleware.FiberMiddleware(integrationMiddleware.NewCorsMiddleware())`
 
 ---
 
@@ -352,25 +330,33 @@ The implementations live in `internal/integration/entrypoint/middleware/` and re
 
 ### Rule 8: Global Middleware Pipeline
 
-Global middleware is applied to the API version group in order:
+Global middleware is applied in this order:
+
+1. **Framework-level (infra)**, on the app:
+   - `recover.New()` — Fiber panic recovery.
+   - `middleware.FiberMiddleware(integrationMiddleware.NewCorsMiddleware())` — CORS.
+2. **Application-level (integration, converted to Fiber handlers)**, on the API version group:
+   - trace middleware — correlation IDs.
+   - error handler middleware — error formatting.
+3. **Route-level (per endpoint)**: authorization (`authenticate`) → path/query validation → payload validation → handler.
 
 ```go
-// 1. Framework-level (infra)
-app.Use(recover.New())                                       // Fiber panic recovery
-app.Use(middleware.FiberMiddleware(middleware2.NewCorsMiddleware()))  // CORS
+app.Use(recover.New())
+app.Use(middleware.FiberMiddleware(integrationMiddleware.NewCorsMiddleware()))
 
-// 2. Application-level (integration, converted to Fiber handlers)
 v1 := app.Group("/v1")
-v1.Use(middleware.FiberMiddleware(traceMiddleware))        // Correlation IDs
-v1.Use(middleware.FiberMiddleware(errorHandlerMiddleware)) // Error formatting
+v1.Use(middleware.FiberMiddleware(integrationMiddleware.NewTraceMiddleware()))
+v1.Use(middleware.FiberMiddleware(integrationMiddleware.NewErrorHandlerMiddleware(errorHandler)))
 
-// 3. Route-level (per endpoint)
-users.Get("/:id",
-    r.authenticate(dto.RouteRequirement{Scope: "users:read"}),                         // Authorization
-    r.validatePath("USR-01400", vartype.UUID, "id"),       // Path validation
-    handler,                                                // Business logic
+items.Get("/:id",
+    r.authenticate(dto.RouteRequirement{Scope: scopeItemsRead}),
+    r.validatePath("ITM-02400", vartype.UUID, "id"),
+    handler,
 )
 ```
+
+In the router the group middlewares arrive already converted (`r.middlewares`, see Example 1), in the order the
+dependency factory lists them as `[]adapter.Middleware` (see Example 4).
 
 ---
 
@@ -424,7 +410,7 @@ func (r *router) Route() *fiber.App {
 
 ## Pre-Built Validator Implementations
 
-These validators are ready to copy into any new project. They live in `internal/integration/entrypoint/middleware/` and implement `adapter.Middleware`.
+These validators are ready to copy into any new project. They live in `internal/integration/entrypoint/middleware/` and implement `adapter.Middleware`. A generated repo ships the payload and path validators; the query, form and file type validators are added when a route first needs them, together with their adapter interface, the router helper (Rule 5) and the `MiddlewareContext` methods they read (Rule 2).
 
 ### VarType Enum (used by query, path, and form validators)
 
@@ -493,7 +479,7 @@ package adapter
 import "myproject/internal/integration/entrypoint/enums"
 
 type PathValidator interface {
-    Validate(errorCode string, variable enums.VarType, name string, defaultValOpt ...any) Middleware
+    Validate(errorCode string, variable enums.VarType, name string) Middleware
 }
 ```
 
@@ -798,22 +784,17 @@ func typedValue(t enums.VarType, val any) any {
 package middleware
 
 import (
-    "encoding/json"
-    "reflect"
-    "strconv"
-    "time"
+    "github.com/google/uuid"
 
     "myproject/internal/integration/adapter"
     "myproject/internal/integration/entrypoint/enums"
     "myproject/internal/integration/entrypoint/enums/vartype"
     "myproject/pkg/errs"
-    "github.com/google/uuid"
 )
 
 type pathValidator struct{}
 
 type pathValidatorHandler struct {
-    defaultVal   any
     variableType enums.VarType
     name         string
     errorCode    string
@@ -823,80 +804,24 @@ func PathValidator() adapter.PathValidator {
     return &pathValidator{}
 }
 
-func (p *pathValidator) Validate(errorCode string, variable enums.VarType, name string, defaultValOpt ...any) adapter.Middleware {
-    var defaultVal any
-    if len(defaultValOpt) > 0 {
-        defaultVal = defaultValOpt[0]
-    }
-
-    return &pathValidatorHandler{
-        errorCode:    errorCode,
-        variableType: variable,
-        name:         name,
-        defaultVal:   defaultVal,
-    }
+func (p *pathValidator) Validate(errorCode string, variable enums.VarType, name string) adapter.Middleware {
+    return &pathValidatorHandler{errorCode: errorCode, variableType: variable, name: name}
 }
 
 func (p *pathValidatorHandler) Handle(ctx adapter.MiddlewareContext) error {
-    if p.name == "" {
-        return ctx.Next()
-    }
-
-    pathValue := ctx.PathParam(p.name)
-    var entity any
-    switch p.variableType {
-    case vartype.Any:
-        entity = pathValue
-    case vartype.String, vartype.UUID:
-        _, err := uuid.Parse(pathValue)
-        if err != nil {
-            return errs.ClientError("invalid path variable", p.errorCode, 400)
-        }
-        entity = pathValue
-    case vartype.Int:
-        var err error
-        entity, err = strconv.Atoi(pathValue)
-        if err != nil {
-            entity = nil
-        }
-    case vartype.Bool:
-        var err error
-        entity, err = strconv.ParseBool(pathValue)
-        if err != nil {
-            entity = nil
-        }
-    case vartype.Float64:
-        var err error
-        entity, err = strconv.ParseFloat(pathValue, 64)
-        if err != nil {
-            entity = nil
-        }
-    case vartype.Date:
-        parsed, err := time.Parse("2006-01-02", pathValue)
-        if err != nil {
-            return errs.ClientError("invalid path variable", p.errorCode, 400)
-        }
-        entity = &parsed
-    default:
-        err := json.Unmarshal([]byte(pathValue), entity)
-        if err != nil {
-            entity = nil
+    value := ctx.PathParam(p.name)
+    if p.variableType == vartype.UUID {
+        if _, err := uuid.Parse(value); err != nil {
+            return errs.BadRequestError("invalid path variable "+p.name, p.errorCode, errs.ErrorDetails{Attribute: p.name, Messages: []string{"must be a valid UUID"}})
         }
     }
-
-    if entity == nil || reflect.ValueOf(entity).IsZero() {
-        if p.defaultVal == nil {
-            return errs.ClientError("invalid path variable", p.errorCode, 400)
-        } else {
-            ctx.Locals(p.name, p.defaultVal)
-        }
-    } else {
-        ctx.Locals(p.name, entity)
-    }
-
+    ctx.Locals(p.name, value)
     return ctx.Next()
 }
 ```
+
+The path value is stored as a plain `string` (handlers read `c.Locals("id").(string)`). To validate another
+`vartype`, add its check before `ctx.Locals`.
 
 ---
 
@@ -1137,172 +1062,163 @@ func (a *authorizationValidatorHandler) isAuthorized(token jwt.Token) bool {
 package router
 
 import (
-    "net/http"
-
-    "myproject/internal/infra/server/middleware"
-    "myproject/internal/infra/properties"
-    "myproject/internal/integration/adapter"
-    "myproject/internal/integration/entrypoint/enums"
-    middleware2 "myproject/internal/integration/entrypoint/middleware"
     "github.com/gofiber/fiber/v2"
     "github.com/gofiber/fiber/v2/middleware/recover"
+
+    "myproject/internal/infra/server/middleware"
+    "myproject/internal/integration/adapter"
+    "myproject/internal/integration/entrypoint/dto"
+    "myproject/internal/integration/entrypoint/enums"
+    integrationMiddleware "myproject/internal/integration/entrypoint/middleware"
 )
 
 type router struct {
-    authorizationMiddleware adapter.AuthorizationValidator
-    payloadValidator        adapter.PayloadValidator
-    pathValidator           adapter.PathValidator
-    queryValidator          adapter.QueryValidator
-    usersController         adapter.UsersController
-    orderController         adapter.OrderController
-    healthController        http.HandlerFunc
-    middlewares             []fiber.Handler
+    authorizationValidator adapter.AuthorizationValidator
+    payloadValidator       adapter.PayloadValidator
+    pathValidator          adapter.PathValidator
+    healthController       adapter.HealthController
+    itemController         adapter.ItemController
+    internalAuthentication fiber.Handler
+    middlewares            []fiber.Handler
 }
 
 func FiberRouter(
-    healthController http.HandlerFunc,
-    authorizationMiddleware adapter.AuthorizationValidator,
-    middlewares map[int]adapter.Middleware,
+    healthController adapter.HealthController,
+    itemController adapter.ItemController,
+    authorizationValidator adapter.AuthorizationValidator,
     payloadValidator adapter.PayloadValidator,
     pathValidator adapter.PathValidator,
-    queryValidator adapter.QueryValidator,
-    usersController adapter.UsersController,
-    orderController adapter.OrderController,
+    internalAuthentication adapter.Middleware,
+    middlewares []adapter.Middleware,
 ) *router {
-    fiberMiddlewares := make([]fiber.Handler, 0)
-    for i := 0; i < len(middlewares); i++ {
-        fiberMiddlewares = append(fiberMiddlewares, middleware.FiberMiddleware(middlewares[i]))
+    fiberMiddlewares := make([]fiber.Handler, 0, len(middlewares))
+    for _, groupMiddleware := range middlewares {
+        fiberMiddlewares = append(fiberMiddlewares, middleware.FiberMiddleware(groupMiddleware))
     }
-
     return &router{
-        healthController:        healthController,
-        authorizationMiddleware: authorizationMiddleware,
-        payloadValidator:        payloadValidator,
-        pathValidator:           pathValidator,
-        queryValidator:          queryValidator,
-        middlewares:             fiberMiddlewares,
-        usersController:         usersController,
-        orderController:         orderController,
+        healthController:       healthController,
+        itemController:         itemController,
+        authorizationValidator: authorizationValidator,
+        payloadValidator:       payloadValidator,
+        pathValidator:          pathValidator,
+        internalAuthentication: middleware.FiberMiddleware(internalAuthentication),
+        middlewares:            fiberMiddlewares,
     }
 }
 
 func (r *router) Route() *fiber.App {
-    app := fiber.New()
+    app := fiber.New(fiber.Config{DisableStartupMessage: true})
     app.Use(recover.New())
-    app.Use(middleware.FiberMiddleware(middleware2.NewCorsMiddleware()))
+    app.Use(middleware.FiberMiddleware(integrationMiddleware.NewCorsMiddleware()))
 
-    r.registerHealthRoutes(app)
+    public := app.Group("")
+    r.registerHealthRoutes(public)
 
-    v1 := app.Group("/v1")
-    for _, mw := range r.middlewares {
-        v1.Use(mw)
+    authenticated := app.Group("/v1")
+    for _, groupMiddleware := range r.middlewares {
+        authenticated.Use(groupMiddleware)
     }
+    r.registerItemRoutes(authenticated)
 
-    r.registerUserRoutes(v1)
-    r.registerOrderRoutes(v1)
+    internal := app.Group("/internal/v1")
+    for _, groupMiddleware := range r.middlewares {
+        internal.Use(groupMiddleware)
+    }
+    internal.Use(r.internalAuthentication)
+    r.registerInternalRoutes(internal)
 
     return app
 }
 
-// Validation helpers
 func (r *router) authenticate(requirement dto.RouteRequirement) fiber.Handler {
-    return middleware.FiberMiddleware(r.authorizationMiddleware.Validate(requirement))
+    return middleware.FiberMiddleware(r.authorizationValidator.Validate(requirement))
 }
 
-func (r *router) validatePayload(errCode string, entity any) fiber.Handler {
-    return middleware.FiberMiddleware(r.payloadValidator.Validate(errCode, entity))
+func (r *router) validatePayload(errorCode string, entity any) fiber.Handler {
+    return middleware.FiberMiddleware(r.payloadValidator.Validate(errorCode, entity))
 }
 
-func (r *router) validatePath(errCode string, varType enums.VarType, param string) fiber.Handler {
-    return middleware.FiberMiddleware(r.pathValidator.Validate(errCode, varType, param))
-}
-
-func (r *router) validateQuery(errCode string, varType enums.VarType, param string, defaultVal ...any) fiber.Handler {
-    return middleware.FiberMiddleware(r.queryValidator.Validate(errCode, varType, param, defaultVal...))
+func (r *router) validatePath(errorCode string, varType enums.VarType, param string) fiber.Handler {
+    return middleware.FiberMiddleware(r.pathValidator.Validate(errorCode, varType, param))
 }
 ```
+
+A router that also validates query parameters receives an `adapter.QueryValidator` in `FiberRouter` and adds the `validateQuery` helper from Rule 5.
 
 ---
 
 ### Example 2 — Separate route file
 
 ```go
-// File: internal/infra/server/router/user_routes.go
+// File: internal/infra/server/router/item_routes.go
 package router
 
 import (
+    "github.com/gofiber/fiber/v2"
+
     "myproject/internal/integration/entrypoint/dto"
     "myproject/internal/integration/entrypoint/enums/vartype"
-    "github.com/gofiber/fiber/v2"
 )
 
-func (r *router) registerUserRoutes(v1 fiber.Router) {
-    users := v1.Group("/users")
+const (
+    scopeItemsRead  = "items:read"
+    scopeItemsWrite = "items:write"
+)
 
-    users.Get("/",
-        r.authenticate(dto.RouteRequirement{Scope: "users:read"}),
-        r.validateQuery("USR-01400", vartype.Int, "page", 1),
-        r.validateQuery("USR-02400", vartype.Int, "limit", 10),
+func (r *router) registerItemRoutes(v1 fiber.Router) {
+    items := v1.Group("/items")
+
+    items.Post("/",
+        r.authenticate(dto.RouteRequirement{Scope: scopeItemsWrite}),
+        r.validatePayload("ITM-01400", dto.CreateItem{}),
         func(c *fiber.Ctx) error {
-            page := c.Locals("page").(*int)
-            limit := c.Locals("limit").(*int)
-
-            res, err := r.usersController.List(c.Context(), *page, *limit)
+            request := c.Locals("CreateItem").(*dto.CreateItem)
+            response, err := r.itemController.Create(c.UserContext(), *request)
             if err != nil {
                 return err
             }
-            return c.Status(fiber.StatusOK).JSON(res)
+            return c.Status(fiber.StatusCreated).JSON(response)
         })
 
-    users.Post("/",
-        r.authenticate(dto.RouteRequirement{Scope: "users:write"}),
-        r.validatePayload("USR-03400", dto.CreateUser{}),
+    items.Get("/",
+        r.authenticate(dto.RouteRequirement{Scope: scopeItemsRead}),
         func(c *fiber.Ctx) error {
-            user := c.Locals("CreateUser").(*dto.CreateUser)
-
-            result, err := r.usersController.Create(c.Context(), *user)
+            response, err := r.itemController.List(c.UserContext())
             if err != nil {
                 return err
             }
-            return c.Status(fiber.StatusCreated).JSON(result)
+            return c.Status(fiber.StatusOK).JSON(response)
         })
 
-    users.Get("/:id",
-        r.authenticate(dto.RouteRequirement{Scope: "users:read"}),
-        r.validatePath("USR-04400", vartype.UUID, "id"),
+    items.Get("/:id",
+        r.authenticate(dto.RouteRequirement{Scope: scopeItemsRead}),
+        r.validatePath("ITM-02400", vartype.UUID, "id"),
         func(c *fiber.Ctx) error {
-            id := c.Locals("id").(*string)
-
-            res, err := r.usersController.GetById(c.Context(), *id)
+            response, err := r.itemController.Get(c.UserContext(), c.Locals("id").(string))
             if err != nil {
                 return err
             }
-            return c.Status(fiber.StatusOK).JSON(res)
+            return c.Status(fiber.StatusOK).JSON(response)
         })
 
-    users.Put("/:id",
-        r.authenticate(dto.RouteRequirement{Scope: "users:write"}),
-        r.validatePath("USR-05400", vartype.UUID, "id"),
-        r.validatePayload("USR-06400", dto.UpdateUser{}),
+    items.Put("/:id",
+        r.authenticate(dto.RouteRequirement{Scope: scopeItemsWrite}),
+        r.validatePath("ITM-03400", vartype.UUID, "id"),
+        r.validatePayload("ITM-04400", dto.UpdateItem{}),
         func(c *fiber.Ctx) error {
-            id := c.Locals("id").(*string)
-            user := c.Locals("UpdateUser").(*dto.UpdateUser)
-
-            result, err := r.usersController.Update(c.Context(), *id, *user)
+            request := c.Locals("UpdateItem").(*dto.UpdateItem)
+            response, err := r.itemController.Update(c.UserContext(), c.Locals("id").(string), *request)
             if err != nil {
                 return err
             }
-            return c.Status(fiber.StatusOK).JSON(result)
+            return c.Status(fiber.StatusOK).JSON(response)
         })
 
-    users.Delete("/:id",
-        r.authenticate(dto.RouteRequirement{Scope: "users:write"}),
-        r.validatePath("USR-07400", vartype.UUID, "id"),
+    items.Delete("/:id",
+        r.authenticate(dto.RouteRequirement{Scope: scopeItemsWrite, Tags: []string{"step-up"}}),
+        r.validatePath("ITM-05400", vartype.UUID, "id"),
         func(c *fiber.Ctx) error {
-            id := c.Locals("id").(*string)
-
-            err := r.usersController.Delete(c.Context(), *id)
-            if err != nil {
+            if err := r.itemController.Delete(c.UserContext(), c.Locals("id").(string)); err != nil {
                 return err
             }
             return c.SendStatus(fiber.StatusNoContent)
@@ -1318,13 +1234,83 @@ func (r *router) registerUserRoutes(v1 fiber.Router) {
 // File: internal/infra/server/router/health_routes.go
 package router
 
+import "github.com/gofiber/fiber/v2"
+
+func (r *router) registerHealthRoutes(public fiber.Router) {
+    public.Get("/health", func(c *fiber.Ctx) error {
+        return c.Status(fiber.StatusOK).JSON(r.healthController.Check(c.UserContext()))
+    })
+}
+```
+
+The health route is registered on the `public` group, outside `/v1`: it skips trace, error handling and authorization.
+It calls `adapter.HealthController.Check(ctx)` like any other controller; `Check` cannot fail, so it returns no error.
+
+---
+
+### Example 4 — Dependency wiring & server start
+
+The router is built once by the infra dependency factory; the group middlewares are listed as `[]adapter.Middleware`
+in pipeline order (trace, then error handler).
+
+```go
+// File: internal/infra/dependency/server/router.go
+package server
+
 import (
+    "sync"
+
     "github.com/gofiber/fiber/v2"
-    "github.com/gofiber/fiber/v2/middleware/adaptor"
+
+    "myproject/internal/infra/dependency/entrypoint"
+    "myproject/internal/infra/server/router"
+    "myproject/internal/integration/adapter"
+    "myproject/internal/integration/entrypoint/middleware"
 )
 
-func (r *router) registerHealthRoutes(app *fiber.App) {
-    app.Get("/health", adaptor.HTTPHandlerFunc(r.healthController))
+var appOnce sync.Once
+var appInstance *fiber.App
+
+func GetApp() *fiber.App {
+    if appInstance == nil {
+        appOnce.Do(func() {
+            appInstance = router.FiberRouter(
+                entrypoint.GetHealthController(),
+                entrypoint.GetItemController(),
+                entrypoint.GetAuthorizationValidator(),
+                entrypoint.GetPayloadValidator(),
+                entrypoint.GetPathValidator(),
+                entrypoint.GetInternalAuthentication(),
+                []adapter.Middleware{
+                    middleware.NewTraceMiddleware(),
+                    middleware.NewErrorHandlerMiddleware(entrypoint.GetErrorHandler()),
+                },
+            ).Route()
+        })
+    }
+    return appInstance
+}
+```
+
+The application starts the Fiber app:
+
+```go
+// File: internal/infra/application.go
+package application
+
+import (
+    "context"
+
+    "myproject/internal/infra/dependency/server"
+    "myproject/internal/infra/properties"
+    "myproject/pkg/logger"
+)
+
+func Start() error {
+    ctx := context.Background()
+    port := properties.Properties().Application.Port
+    logger.Info(ctx, "Starting application", map[string]any{"port": port})
+    return server.GetApp().Listen(":" + port)
 }
 ```
 
@@ -1370,7 +1356,7 @@ Key: Integration layer has ZERO framework imports.
 // BAD — middleware importing Fiber
 import "github.com/gofiber/fiber/v2"
 
-func (m *corsMiddleware) Handle(c *fiber.Ctx) error { ... }  // WRONG
+func (m *corsMiddleware) Handle(c *fiber.Ctx) error { ... }
 
 // GOOD — uses framework-agnostic MiddlewareContext
 func (m *corsMiddleware) Handle(ctx adapter.MiddlewareContext) error { ... }
@@ -1381,12 +1367,15 @@ func (m *corsMiddleware) Handle(ctx adapter.MiddlewareContext) error { ... }
 ### Anti-Pattern 2 — Monolithic router file (FORBIDDEN)
 
 ```go
-// BAD — 1000+ lines all in router.go
+// BAD — every controller's routes registered in router.go (split them into <name>_routes.go files)
 func (r *router) Route() *fiber.App {
-    // ... 50 routes for users
-    // ... 30 routes for orders
-    // ... 40 routes for payments
-    // THIS IS WRONG — split into separate files
+    app := fiber.New()
+    app.Get("/v1/items", ...)
+    app.Post("/v1/items", ...)
+    app.Get("/v1/orders", ...)
+    app.Post("/v1/orders", ...)
+    app.Get("/v1/payments", ...)
+    return app
 }
 ```
 
@@ -1395,21 +1384,25 @@ func (r *router) Route() *fiber.App {
 ### Anti-Pattern 3 — Validation in handler instead of middleware chain (FORBIDDEN)
 
 ```go
-// BAD — inline validation in handler
-users.Post("/", func(c *fiber.Ctx) error {
-    var user dto.CreateUser
-    if err := c.BodyParser(&user); err != nil { return err }  // WRONG
-    if err := validate.Struct(&user); err != nil { return err } // WRONG
-    // ...
+// BAD — inline parsing and validation in the handler
+items.Post("/", func(c *fiber.Ctx) error {
+    var request dto.CreateItem
+    if err := c.BodyParser(&request); err != nil {
+        return err
+    }
+    if err := validate.Struct(&request); err != nil {
+        return err
+    }
+    ...
 })
 
-// GOOD — validation via middleware chain
-users.Post("/",
-    r.authenticate(dto.RouteRequirement{Scope: "users:write"}),
-    r.validatePayload("USR-01400", dto.CreateUser{}),
+// GOOD — validation via middleware chain; the handler reads the already-validated DTO
+items.Post("/",
+    r.authenticate(dto.RouteRequirement{Scope: scopeItemsWrite}),
+    r.validatePayload("ITM-01400", dto.CreateItem{}),
     func(c *fiber.Ctx) error {
-        user := c.Locals("CreateUser").(*dto.CreateUser)  // Already validated
-        // ...
+        request := c.Locals("CreateItem").(*dto.CreateItem)
+        ...
     })
 ```
 
@@ -1421,10 +1414,10 @@ users.Post("/",
 // BAD — controller depends on framework
 import "github.com/gofiber/fiber/v2"
 
-func (c *userController) Create(ctx *fiber.Ctx) error { ... }  // WRONG
+func (c *itemController) Create(ctx *fiber.Ctx) error { ... }
 
-// GOOD — controller uses context.Context, receives domain types
-func (c *userController) Create(ctx context.Context, user dto.CreateUser) (*dto.UserResponse, error) { ... }
+// GOOD — controller uses context.Context, receives DTOs
+func (c *itemController) Create(ctx context.Context, request dto.CreateItem) (*dto.Item, error) { ... }
 ```
 
 ---
@@ -1439,7 +1432,7 @@ When creating or reviewing router infrastructure, verify every item:
 - [ ] Router split into separate files per controller/domain
 - [ ] Main router file only handles setup, global middleware, and delegation
 - [ ] Router has the `public`, `authenticated` and `internal` groups; authenticated routes declare a `dto.RouteRequirement`
-- [ ] Validation done via middleware chain helpers (`authenticate`, `validatePayload`, `validatePath`, `validateQuery`)
+- [ ] Validation done via middleware chain helpers (`authenticate`, `validatePayload`, `validatePath`; `validateQuery` once a route needs it)
 - [ ] Validated data accessed via `c.Locals()` in handlers
 - [ ] Custom middlewares live in `integration/entrypoint/middleware/`
 - [ ] Validator adapter interfaces live in `integration/adapter/` (the implementing layer)
