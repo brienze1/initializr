@@ -1,16 +1,13 @@
 package mcp
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 
 	"github.com/google/jsonschema-go/jsonschema"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/brienze1/initializr/internal/infra/dependency/entrypoint"
 	"github.com/brienze1/initializr/internal/integration/entrypoint/dto"
-	"github.com/brienze1/initializr/pkg/errs"
 )
 
 const generateToolName = "new"
@@ -36,7 +33,7 @@ func registerGenerateTool(server *sdk.Server) error {
 		Name:        generateToolName,
 		Description: "Generate a new repository (same as `initializr new`). Errors carry the CLI error contract so the call can be corrected and retried.",
 		InputSchema: schema,
-	}, handleGenerate)
+	}, validatePayload(generateToolName, "INIT-05400", handleGenerate))
 	return nil
 }
 
@@ -52,25 +49,10 @@ func generateInputSchema() (*jsonschema.Schema, error) {
 	return schema, nil
 }
 
-func handleGenerate(ctx context.Context, request *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
-	generateRequest, err := decodeGenerateRequest(request.Params.Arguments)
+func handleGenerate(ctx context.Context, request dto.GenerateRequest) (*sdk.CallToolResult, error) {
+	response, err := entrypoint.GetGenerateController().Handle(ctx, request)
 	if err != nil {
-		return failure(ctx, generateToolName, errs.BadRequestError(err.Error(), "INIT-05400"), request.Params.Arguments)
-	}
-	response, err := entrypoint.GetGenerateController().Handle(ctx, generateRequest)
-	if err != nil {
-		return failure(ctx, generateToolName, err, generateRequest)
+		return failure(ctx, generateToolName, err, request)
 	}
 	return success(generateToolName, response)
-}
-
-func decodeGenerateRequest(arguments json.RawMessage) (dto.GenerateRequest, error) {
-	var request dto.GenerateRequest
-	if len(bytes.TrimSpace(arguments)) == 0 || bytes.Equal(bytes.TrimSpace(arguments), []byte("null")) {
-		return request, nil
-	}
-	decoder := json.NewDecoder(bytes.NewReader(arguments))
-	decoder.DisallowUnknownFields()
-	err := decoder.Decode(&request)
-	return request, err
 }
