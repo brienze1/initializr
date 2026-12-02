@@ -82,3 +82,65 @@ Feature: Generate a project through the MCP new tool
     Then the response JSON field "result.isError" should not exist
     And the file "existing/go.mod" should contain "module github.com/acme/orders"
     And the file "existing/notes.txt" should have the saved content "notes"
+
+  @mcp_generate_git
+  Scenario: git initializes the repository with one commit on main
+    Given I start the MCP server
+    When I call the MCP tool "new" with arguments:
+      """
+      {"language": "go", "name": "orders", "module": "github.com/acme/orders", "dir": "{{root}}/out", "git": true}
+      """
+    Then the response JSON field "result.isError" should not exist
+    And the response JSON field "result.structuredContent.result.git.branch" should be "main"
+    And the response JSON field "result.structuredContent.result.git.commit" should exist
+    And the response JSON field "result.structuredContent.result.github" should not exist
+    And the directory "out/.git" should exist
+
+  @mcp_generate_github
+  Scenario: github creates the repository and pushes main
+    Given the "INITIALIZR_GITHUB_API_URL" env var is set to the mocked api url
+    And the "GH_TOKEN" env var is set to "fake-gh-token-0000"
+    And the "GITHUB_TOKEN" env var is unset
+    And I run "git init --bare remote.git" in "."
+    And the 1 "GET" request to "/user" returns status 200 with the following response
+      """
+      { "login": "acme" }
+      """
+    And the 1 "GET" request to "/repos/acme/orders" returns status 404 with the following response
+      """
+      { "message": "Not Found" }
+      """
+    And the 1 "POST" request to "/user/repos" returns status 201 with the following response
+      """
+      {
+        "full_name": "acme/orders",
+        "html_url": "https://github.com/acme/orders",
+        "clone_url": "{{root}}/remote.git",
+        "private": false
+      }
+      """
+    And I start the MCP server
+    When I call the MCP tool "new" with arguments:
+      """
+      {"language": "go", "name": "orders", "module": "github.com/acme/orders", "dir": "{{root}}/out", "github": "acme/orders", "visibility": "public"}
+      """
+    Then the response JSON field "result.isError" should not exist
+    And the response JSON field "result.structuredContent.result.github.repository" should be "acme/orders"
+    And the response JSON field "result.structuredContent.result.github.visibility" should be "public"
+    And the response JSON field "result.structuredContent.result.github.pushed" should be "true"
+    And the 1 "POST" request for "/user/repos" json body should have the variable "private" with value "false"
+    And the response should not contain "fake-gh-token-0000"
+
+  @mcp_generate_github_error
+  Scenario: A missing token comes back as the CLI's invalid_input error
+    Given the "GH_TOKEN" env var is unset
+    And the "GITHUB_TOKEN" env var is unset
+    And I start the MCP server
+    When I call the MCP tool "new" with arguments:
+      """
+      {"language": "go", "name": "orders", "module": "github.com/acme/orders", "dir": "{{root}}/out", "github": "acme/orders"}
+      """
+    Then the response JSON field "result.isError" should be "true"
+    And the response JSON field "result.structuredContent.error.class" should be "invalid_input"
+    And the response JSON field "result.structuredContent.error.code" should be "INIT-41400"
+    And the path "out" should not exist

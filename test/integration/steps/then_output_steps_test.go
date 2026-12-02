@@ -12,8 +12,8 @@ import (
 
 func registerThenOutputSteps(ctx *godog.ScenarioContext, test *testUtils) {
 	ctx.Step(`^the exit code should be (\d+)$`, test.theExitCodeShouldBe)
-	ctx.Step(`^the (stdout|stderr) should contain "([^"]*)"$`, test.theStreamShouldContain)
-	ctx.Step(`^the (stdout|stderr) should not contain "([^"]*)"$`, test.theStreamShouldNotContain)
+	ctx.Step(`^the (stdout|stderr|response) should contain "([^"]*)"$`, test.theStreamShouldContain)
+	ctx.Step(`^the (stdout|stderr|response) should not contain "([^"]*)"$`, test.theStreamShouldNotContain)
 	ctx.Step(`^the (stdout|stderr) should match "([^"]*)"$`, test.theStreamShouldMatch)
 	ctx.Step(`^the (stdout|stderr) should not match "([^"]*)"$`, test.theStreamShouldNotMatch)
 	ctx.Step(`^the (stdout|stderr) should be empty$`, test.theStreamShouldBeEmpty)

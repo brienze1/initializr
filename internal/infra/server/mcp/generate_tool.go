@@ -22,6 +22,9 @@ var generateInputDescriptions = map[string]string{
 	"options":    "block options by name, e.g. {\"server\": \"gin\", \"auth\": \"none\"} (see the catalog tool for each block's options)",
 	"dryRun":     "list the files without writing anything",
 	"force":      "generate into a non-empty directory",
+	"git":        "initialize a git repository on main with one commit of the generated files",
+	"github":     "create the GitHub repository owner/name and push main (implies git; the server reads the token from GH_TOKEN or GITHUB_TOKEN)",
+	"visibility": "visibility of the github repository: private (default) or public",
 }
 
 func registerGenerateTool(server *sdk.Server) error {

@@ -96,3 +96,10 @@ hand`. Error messages never contain the token.
 
 Every request sends `Authorization: Bearer <token>`, `Accept: application/vnd.github+json`,
 `X-GitHub-Api-Version: 2022-11-28` and `User-Agent: initializr`. A dry run sends only the two `GET`s.
+
+## MCP `new` tool
+
+The MCP `new` tool (INIT-005) takes the same three inputs as top-level arguments — `git` (boolean), `github`
+(string `owner/name`) and `visibility` (string) — with the same validation, results (`result.git`,
+`result.github`) and error codes. The server process reads the token from its own `GH_TOKEN` / `GITHUB_TOKEN`; it is
+never an argument.
