@@ -26,6 +26,7 @@ func init() {
 type testUtils struct {
 	repo       string
 	filesystem *mock.Filesystem
+	api        *mock.ApiMock
 	env        map[string]string
 	result     *commandResult
 	mcp        *mcpSession
@@ -48,6 +49,8 @@ func TestFeatures(t *testing.T) {
 	}
 	filesystem := mock.NewFilesystem()
 	defer filesystem.Cleanup()
+	api := mock.NewApiServer()
+	defer api.Close()
 	binaryPath, binaryErr = buildBinary(repo)
 	if binaryErr == nil {
 		defer os.RemoveAll(filepath.Dir(binaryPath))
@@ -55,7 +58,7 @@ func TestFeatures(t *testing.T) {
 
 	suite := godog.TestSuite{
 		ScenarioInitializer: func(s *godog.ScenarioContext) {
-			InitializeScenario(s, repo, filesystem)
+			InitializeScenario(s, repo, filesystem, api)
 		},
 		Options: &godog.Options{
 			Format:   "pretty",
@@ -100,10 +103,11 @@ func (b *buildError) Error() string {
 	return "initializr binary could not be built: " + b.err.Error() + "\n" + b.output
 }
 
-func InitializeScenario(ctx *godog.ScenarioContext, repo string, filesystem *mock.Filesystem) {
+func InitializeScenario(ctx *godog.ScenarioContext, repo string, filesystem *mock.Filesystem, api *mock.ApiMock) {
 	test := &testUtils{
 		repo:       repo,
 		filesystem: filesystem,
+		api:        api,
 	}
 
 	ctx.Before(func(ctx context.Context, sc *godog.Scenario) (context.Context, error) {
@@ -117,12 +121,14 @@ func InitializeScenario(ctx *godog.ScenarioContext, repo string, filesystem *moc
 
 	registerGivenFilesystemSteps(ctx, test)
 	registerGivenEnvSteps(ctx, test)
+	registerGivenApiSteps(ctx, test)
 	registerWhenCommandSteps(ctx, test)
 	registerWhenMcpSteps(ctx, test)
 	registerThenOutputSteps(ctx, test)
 	registerThenJSONSteps(ctx, test)
 	registerThenFileSteps(ctx, test)
 	registerThenCompareSteps(ctx, test)
+	registerThenApiSteps(ctx, test)
 }
 
 func (t *testUtils) before() error {
@@ -131,5 +137,6 @@ func (t *testUtils) before() error {
 	t.result = nil
 	t.response = ""
 	t.comparison = nil
+	t.api.Reset()
 	return t.filesystem.Reset()
 }

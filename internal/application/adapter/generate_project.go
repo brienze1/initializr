@@ -7,5 +7,5 @@ import (
 )
 
 type GenerateProjectService interface {
-	Generate(ctx context.Context, request entity.GenerationRequest) (entity.GenerationResult, error)
+	Generate(ctx context.Context, request entity.GenerationRequest, publication entity.PublicationRequest) (entity.GenerationResult, error)
 }

@@ -14,21 +14,23 @@ type GenerateRequest struct {
 	Dir        string            `json:"dir"`
 	Entrypoint string            `json:"entrypoint"`
 	With       []string          `json:"with"`
-	DryRun     bool              `json:"dryRun"`
-	Force      bool              `json:"force"`
+	PublicationRequest
+	DryRun bool `json:"dryRun"`
+	Force  bool `json:"force"`
 }
 
-func NewGenerateRequest(language, name, module, dir, entrypoint string, with []string, options map[string]string, dryRun, force bool) GenerateRequest {
+func NewGenerateRequest(language, name, module, dir, entrypoint string, with []string, options map[string]string, dryRun, force bool, publication PublicationRequest) GenerateRequest {
 	return GenerateRequest{
-		Language:   language,
-		Name:       name,
-		Module:     module,
-		Dir:        dir,
-		Entrypoint: entrypoint,
-		With:       append([]string{}, with...),
-		Options:    maps.Clone(options),
-		DryRun:     dryRun,
-		Force:      force,
+		Language:           language,
+		Name:               name,
+		Module:             module,
+		Dir:                dir,
+		Entrypoint:         entrypoint,
+		With:               append([]string{}, with...),
+		Options:            maps.Clone(options),
+		DryRun:             dryRun,
+		Force:              force,
+		PublicationRequest: publication,
 	}
 }
 

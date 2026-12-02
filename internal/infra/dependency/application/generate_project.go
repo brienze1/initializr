@@ -16,9 +16,17 @@ func GetGenerateProjectService() adapter.GenerateProjectService {
 		generateProjectServiceOnce.Do(func() {
 			generateProjectServiceInstance = service.NewGenerateProjectService(
 				integration.GetGenerationValidator(),
+				integration.GetPublicationValidator(),
 				integration.GetTargetPersistence(),
 				integration.GetProjectRenderer(),
 				integration.GetTargetPersistence(),
+				integration.GetTargetPersistence(),
+				integration.GetGitHubWebservice(),
+				integration.GetGitHubWebservice(),
+				integration.GetGitHubWebservice(),
+				integration.GetGitHubWebservice(),
+				integration.GetGitPersistence(),
+				integration.GetGitPersistence(),
 			)
 		})
 	}

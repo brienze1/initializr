@@ -49,6 +49,9 @@ Feature: Serve initializr to AI agents over MCP stdio
       | options    | additionalProperties.type | string  |
       | dryRun     | type                      | boolean |
       | force      | type                      | boolean |
+      | git        | type                      | boolean |
+      | github     | type                      | string  |
+      | visibility | type                      | string  |
 
   @mcp_server_stdout
   Scenario: Logs go to stderr and stdout carries only protocol messages

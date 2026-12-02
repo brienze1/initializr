@@ -35,7 +35,7 @@ func (g *generate) Handle(ctx context.Context, request dto.GenerateRequest) (res
 		return nil, err
 	}
 
-	result, err := g.generateProject.Generate(ctx, request.ToEntity())
+	result, err := g.generateProject.Generate(ctx, request.ToEntity(), request.PublicationRequest.ToEntity())
 	if err != nil {
 		return nil, err
 	}

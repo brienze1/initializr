@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/brienze1/initializr/internal/domain/entity"
 	"github.com/brienze1/initializr/internal/integration/adapter"
@@ -14,7 +17,10 @@ import (
 	"github.com/brienze1/initializr/pkg/logger"
 )
 
-const directoryMode fs.FileMode = 0o755
+const (
+	directoryMode fs.FileMode = 0o755
+	gitDirectory              = ".git"
+)
 
 type targetPersistence struct{}
 
@@ -69,6 +75,44 @@ func (t *targetPersistence) Write(ctx context.Context, target entity.TargetState
 
 	logger.Debug(ctx, "Finished", map[string]any{"target": target.Path, "files": len(files)})
 	return nil
+}
+
+func (t *targetPersistence) Restore(ctx context.Context, target entity.TargetState, files []entity.GeneratedFile, cause error) error {
+	logger.Debug(ctx, "Started", map[string]any{"target": target.Path, "files": len(files)})
+
+	restored := errs.WithDetails(errs.AsBaseError(cause, "INIT-43500", "unexpected failure before the rollback"), targetDetail("rolled back"))
+	if !target.Exists {
+		_ = os.RemoveAll(target.Path)
+		logger.Debug(ctx, "Finished", map[string]any{"target": target.Path})
+		return restored
+	}
+	directories := map[string]bool{}
+	for _, file := range files {
+		if target.Contains(file.Path) {
+			continue
+		}
+		_ = os.Remove(filepath.Join(target.Path, filepath.FromSlash(file.Path)))
+		for directory := path.Dir(file.Path); directory != "."; directory = path.Dir(directory) {
+			directories[directory] = true
+		}
+	}
+	if !target.IsRepository() {
+		_ = os.RemoveAll(filepath.Join(target.Path, gitDirectory))
+	}
+	removeEmptyDirectories(target.Path, directories)
+
+	logger.Debug(ctx, "Finished", map[string]any{"target": target.Path})
+	return restored
+}
+
+func removeEmptyDirectories(root string, directories map[string]bool) {
+	ordered := slices.Collect(maps.Keys(directories))
+	slices.SortFunc(ordered, func(a, b string) int {
+		return strings.Count(b, "/") - strings.Count(a, "/")
+	})
+	for _, directory := range ordered {
+		_ = os.Remove(filepath.Join(root, filepath.FromSlash(directory)))
+	}
 }
 
 func listFiles(root string) ([]string, error) {

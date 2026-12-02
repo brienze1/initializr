@@ -1,11 +1,12 @@
 package entity
 
 type GenerationResult struct {
+	Options      map[string]string
 	TargetDir    string
 	Language     string
 	Entrypoint   string
+	Publication  PublicationResult
 	Integrations []string
-	Options      map[string]string
 	Created      []string
 	Overwritten  []string
 	DryRun       bool
@@ -13,4 +14,9 @@ type GenerationResult struct {
 
 func (g GenerationResult) FileCount() int {
 	return len(g.Created) + len(g.Overwritten)
+}
+
+func (g GenerationResult) WithPublication(publication PublicationResult) GenerationResult {
+	g.Publication = publication
+	return g
 }

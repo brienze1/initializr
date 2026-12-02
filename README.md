@@ -63,12 +63,21 @@ initializr new go --name orders --module github.com/acme/orders \
 initializr new go --name orders --module github.com/acme/orders \
   --server gin                           # the API on gin instead of Fiber (default)
 initializr new go --name orders --module github.com/acme/orders --dry-run -o json
+initializr new go --name orders --module github.com/acme/orders \
+  --git                                  # git repo on main with one initial commit
+GH_TOKEN=… initializr new go --name orders --module github.com/acme/orders \
+  --github acme/orders --visibility private   # create the GitHub repo and push main
 initializr version
 ```
 
 Every command accepts `-o json`, never prompts, and fails with a structured error and a distinct exit code
-(2 invalid input, 3 target conflict, 4 filesystem, 1 internal). The full contract is in
-`specs/INIT-001-go-generator-cli/contracts/cli.md`.
+(2 invalid input, 3 target conflict, 4 filesystem, 5 remote, 1 internal). The full contract is in
+`specs/INIT-001-go-generator-cli/contracts/cli.md`; the `--git` / `--github` additions are in
+`specs/INIT-004-remote-repo/contracts/cli-remote.md`.
+
+`--github owner/name` implies `--git`, reads the token from `GH_TOKEN` (or `GITHUB_TOKEN`) and never writes it
+anywhere; `--dry-run` checks the token and that the name is free without creating anything. If a step fails after
+the files were written, the target is restored and a repository created by the run is deleted again.
 
 The generated repository builds and passes its own `make validate` and BDD suite immediately — run `make setup`
 first to install the tools.
