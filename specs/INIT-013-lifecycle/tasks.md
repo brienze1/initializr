@@ -25,8 +25,8 @@ skills, `testing-setup.md`, `unit-testing.md`).
 
 ## Phase 1: Setup
 
-- [ ] T001 Confirm branch `init-013` is rebased on a freshly fetched `origin/main` (`git fetch origin && git rebase origin/main`)
-- [ ] T002 Load the Tests block skills (`.claude/skills/bdd-testing.md`, `bdd-feature-files.md`, `bdd-step-definitions.md`, `testing-setup.md`, `mock-generic.md`) before writing feature files
+- [x] T001 Confirm branch `init-013` is rebased on a freshly fetched `origin/main` (`git fetch origin && git rebase origin/main`)
+- [x] T002 Load the Tests block skills (`.claude/skills/bdd-testing.md`, `bdd-feature-files.md`, `bdd-step-definitions.md`, `testing-setup.md`, `mock-generic.md`) before writing feature files
 
 ---
 
@@ -34,7 +34,7 @@ skills, `testing-setup.md`, `unit-testing.md`).
 
 **⚠️ CRITICAL**: no template is changed until these scenarios are proven red.
 
-- [ ] T003 Write `test/integration/features/generate/generate_lifecycle.feature` (tags `@all @lifecycle`) using only existing generic steps (`I run initializr with args`, `the file … should exist`, `the file … should contain`, `the file … should not contain`, `the path … should not exist`), with these scenarios:
+- [x] T003 Write `test/integration/features/generate/generate_lifecycle.feature` (tags `@all @lifecycle`) using only existing generic steps (`I run initializr with args`, `the file … should exist`, `the file … should contain`, `the file … should not contain`, `the path … should not exist`), with these scenarios:
   - `@lifecycle_default` covers the default generation:
     - `pkg/lifecycle/lifecycle.go` contains `func NewRegistry() Registry`.
     - `internal/infra/dependency/lifecycle/registry.go` contains `func GetRegistry()` and `NewRegistry()`, and does not contain `func SetRegistry`.
@@ -60,8 +60,8 @@ skills, `testing-setup.md`, `unit-testing.md`).
     - `.claude/skills/pkg-lifecycle.md` exists and contains `Shutdown(ctx context.Context) error`.
     - `.claude/skills/pkg-http.md` contains `CloseIdleConnections`.
     - `CLAUDE.md` contains `pkg-lifecycle.md`.
-- [ ] T004 Run `make bdd TAG=@lifecycle` and record that every `@lifecycle` scenario fails (red) for the missing file or content, not for an undefined step
-- [ ] T005 Commit and push the red feature to `init-013` (`test(INIT-013): red BDD scenarios for the lifecycle registry`)
+- [x] T004 Run `make bdd TAG=@lifecycle` and record that every `@lifecycle` scenario fails (red) for the missing file or content, not for an undefined step
+- [x] T005 Commit and push the red feature to `init-013` (`test(INIT-013): red BDD scenarios for the lifecycle registry`)
 
 **Checkpoint**: red proven; template work may begin.
 
@@ -76,47 +76,47 @@ repo's `make unit` runs the registry test.
 
 ### Infrastructure block (generated `internal/infra/**`, `cmd/**`)
 
-- [ ] T006 [US1] Re-read the Infrastructure skills `templates/go/claude/skills/core/dependency-injection.md` and `properties.md`, plus the server option's `rest-router.md`, `comments.md` and `naming-conventions.md`
-- [ ] T007 [US1] Create `templates/go/base/internal/infra/dependency/lifecycle/registry.go.tmpl`:
+- [x] T006 [US1] Re-read the Infrastructure skills `templates/go/claude/skills/core/dependency-injection.md` and `properties.md`, plus the server option's `rest-router.md`, `comments.md` and `naming-conventions.md`
+- [x] T007 [US1] Create `templates/go/base/internal/infra/dependency/lifecycle/registry.go.tmpl`:
   - package `lifecycle`, importing `registry "[[.Module]]/pkg/lifecycle"`;
   - `registryOnce sync.Once`, `registryInstance registry.Registry`;
   - `GetRegistry()` builds `registry.NewRegistry()` once;
   - no setter.
-- [ ] T008 [US1] Edit `templates/go/base/internal/infra/properties/properties.go.tmpl`:
+- [x] T008 [US1] Edit `templates/go/base/internal/infra/properties/properties.go.tmpl`:
   - add `ShutdownTimeout time.Duration` to `application`, set from `parseDuration(os.Getenv("SHUTDOWN_TIMEOUT"), 10*time.Second)`;
   - make the `time` import and `parseDuration` unconditional.
-- [ ] T009 [US1] Edit `templates/go/blocks/api/cmd/server/main.go.tmpl`:
+- [x] T009 [US1] Edit `templates/go/blocks/api/cmd/server/main.go.tmpl`:
   - `ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)`;
   - `err := application.Start(ctx)`, then `stop()`, then `log.Fatal(err)` if `err != nil`.
-- [ ] T010 [US1] Rewrite `templates/go/options/server/fiber/internal/infra/application.go.tmpl`:
+- [x] T010 [US1] Rewrite `templates/go/options/server/fiber/internal/infra/application.go.tmpl`:
   - `Start(ctx context.Context) error` gets `app := server.GetApp()`;
   - registers `lifecycle.GetRegistry().Register("http server", app.ShutdownWithContext)`;
   - logs "Starting application", then `Listen` in a goroutine sending to a buffered channel;
   - `select` on the channel or `ctx.Done()`;
   - returns `errors.Join(serveErr, shutdown())`.
   - `shutdown()` does `context.WithTimeout(context.Background(), properties.Properties().Application.ShutdownTimeout)`, logs "Shutting down application" with the timeout, calls `GetRegistry().Shutdown`, logs "Application stopped", and returns the error.
-- [ ] T011 [US1] Rewrite `templates/go/options/server/gin/internal/infra/application.go.tmpl` the same way:
+- [x] T011 [US1] Rewrite `templates/go/options/server/gin/internal/infra/application.go.tmpl` the same way:
   - build `httpServer` as today and register `lifecycle.GetRegistry().Register("http server", httpServer.Shutdown)`;
   - serve with `ListenAndServe` in a goroutine;
   - map `http.ErrServerClosed` to nil.
-- [ ] T012 [US1] Run `make sort-imports` (the generated build is checked in T018, once `pkg/lifecycle` from T014 exists)
+- [x] T012 [US1] Run `make sort-imports` (the generated build is checked in T018, once `pkg/lifecycle` from T014 exists)
 
 ### Packages block (generated `pkg/**`)
 
-- [ ] T013 [US1] Re-read `templates/go/claude/skills/core/pkg-generic.md`, `comments.md` and `naming-conventions.md`
-- [ ] T014 [US1] Create `templates/go/base/pkg/lifecycle/lifecycle.go.tmpl` per contracts/generated-lifecycle.md:
+- [x] T013 [US1] Re-read `templates/go/claude/skills/core/pkg-generic.md`, `comments.md` and `naming-conventions.md`
+- [x] T014 [US1] Create `templates/go/base/pkg/lifecycle/lifecycle.go.tmpl` per contracts/generated-lifecycle.md:
   - `Closer`, the `Registry` interface, an unexported `registry` struct with a mutex and named entries, and `NewRegistry()`;
   - `Shutdown` snapshots and empties the list, runs closers last to first, wraps errors as `"%s: %w"`, and returns `errors.Join`.
 
 ### Tests block (generated `test/**`)
 
-- [ ] T015 [US1] Re-read `templates/go/claude/skills/core/unit-testing.md`, `testing-setup.md` and `bdd-testing.md`
-- [ ] T016 [P] [US1] Create `templates/go/base/test/unit/pkg/lifecycle_test.go.tmpl` (package `pkg_test`, table-free where cases differ in shape). It covers:
+- [x] T015 [US1] Re-read `templates/go/claude/skills/core/unit-testing.md`, `testing-setup.md` and `bdd-testing.md`
+- [x] T016 [P] [US1] Create `templates/go/base/test/unit/pkg/lifecycle_test.go.tmpl` (package `pkg_test`, table-free where cases differ in shape). It covers:
   - reverse order and the same context value reaching every closer;
   - a failing closer not stopping the others, with the joined error naming it and `errors.Is` matching;
   - a second `Shutdown` that calls nothing and returns nil.
-- [ ] T017 [P] [US1] Edit `templates/go/base/test/integration/steps/step_definitions_test.go.tmpl`: `startApp` calls `application.Start(context.Background())`
-- [ ] T018 [US1] Generate a default repo and a `--server gin` repo, then run `make setup && make validate && make bdd && make unit` in each (green)
+- [x] T017 [P] [US1] Edit `templates/go/base/test/integration/steps/step_definitions_test.go.tmpl`: `startApp` calls `application.Start(context.Background())`
+- [x] T018 [US1] Generate a default repo and a `--server gin` repo, then run `make setup && make validate && make bdd && make unit` in each (green)
 
 **Checkpoint**: `@lifecycle_default` minus client/skill assertions, `@lifecycle_gin` and `@lifecycle_auth_none` are green.
 
@@ -131,20 +131,20 @@ is green. The gate repos stay green in memory.
 
 ### Infrastructure block
 
-- [ ] T019 [US2] Re-read `templates/go/claude/skills/core/dependency-injection.md` (block switch from Tests)
-- [ ] T020 [P] [US2] Edit `templates/go/blocks/sql/internal/infra/dependency/database/__db___db.go.tmpl`: after the pool settings, add `lifecycle.GetRegistry().Register("[[.Db.Name]] database", func(context.Context) error { return sqlDb.Close() })`. The setter is unchanged.
-- [ ] T021 [P] [US2] Edit `templates/go/blocks/redis/internal/infra/dependency/database/redis.go.tmpl`: build `client := redis.NewClient(...)`, assign it, then `Register("redis", func(context.Context) error { return client.Close() })`
-- [ ] T022 [P] [US2] Edit `templates/go/blocks/sqs/internal/infra/dependency/database/sqs.go.tmpl`:
+- [x] T019 [US2] Re-read `templates/go/claude/skills/core/dependency-injection.md` (block switch from Tests)
+- [x] T020 [P] [US2] Edit `templates/go/blocks/sql/internal/infra/dependency/database/__db___db.go.tmpl`: after the pool settings, add `lifecycle.GetRegistry().Register("[[.Db.Name]] database", func(context.Context) error { return sqlDb.Close() })`. The setter is unchanged.
+- [x] T021 [P] [US2] Edit `templates/go/blocks/redis/internal/infra/dependency/database/redis.go.tmpl`: build `client := redis.NewClient(...)`, assign it, then `Register("redis", func(context.Context) error { return client.Close() })`
+- [x] T022 [P] [US2] Edit `templates/go/blocks/sqs/internal/infra/dependency/database/sqs.go.tmpl`:
   - `transport := http.DefaultTransport.(*http.Transport).Clone()`;
   - add `config.WithHTTPClient(&http.Client{Transport: transport})`;
   - after building the client, `Register("sqs", func(context.Context) error { transport.CloseIdleConnections(); return nil })`.
-- [ ] T023 [P] [US2] Edit `templates/go/blocks/api/internal/infra/dependency/http/client.go.tmpl`: build `client := httpClient.HttpClient(...)`, assign it, then `Register("http client", func(context.Context) error { client.CloseIdleConnections(); return nil })`
+- [x] T023 [P] [US2] Edit `templates/go/blocks/api/internal/infra/dependency/http/client.go.tmpl`: build `client := httpClient.HttpClient(...)`, assign it, then `Register("http client", func(context.Context) error { client.CloseIdleConnections(); return nil })`
 
 ### Packages block
 
-- [ ] T024 [US2] Re-read `pkg-generic.md` and `templates/go/claude/skills/blocks/api/pkg-http.md`
-- [ ] T025 [US2] Edit `templates/go/blocks/api/pkg/http/client.go.tmpl`: add `CloseIdleConnections()` to `Client`, with `customHttp.CloseIdleConnections()` delegating to `c.client.CloseIdleConnections()`
-- [ ] T026 [US2] Run `make sort-imports`. Generate `--with mysql:orders,mysql:catalog`, `--with postgres,redis,sqs,http-client` and `--server gin --with mysql,redis,sqs` repos, then run `make setup && make validate && make bdd && make unit` and the `go mod tidy` no-op in each (green; no lockfile change, so no `make templates-gomod`)
+- [x] T024 [US2] Re-read `pkg-generic.md` and `templates/go/claude/skills/blocks/api/pkg-http.md`
+- [x] T025 [US2] Edit `templates/go/blocks/api/pkg/http/client.go.tmpl`: add `CloseIdleConnections()` to `Client`, with `customHttp.CloseIdleConnections()` delegating to `c.client.CloseIdleConnections()`
+- [x] T026 [US2] Run `make sort-imports`. Generate `--with mysql:orders,mysql:catalog`, `--with postgres,redis,sqs,http-client` and `--server gin --with mysql,redis,sqs` repos, then run `make setup && make validate && make bdd && make unit` and the `go mod tidy` no-op in each (green; no lockfile change, so no `make templates-gomod`)
 
 **Checkpoint**: all client scenarios are green.
 
@@ -156,7 +156,7 @@ is green. The gate repos stay green in memory.
 
 **Independent Test**: `make bdd TAG="@lifecycle_skills,@skill_drift"` is green.
 
-- [ ] T027 [US3] Edit `templates/go/claude/skills/core/dependency-injection.md`:
+- [x] T027 [US3] Edit `templates/go/claude/skills/core/dependency-injection.md`:
   - Rule 8: `Start(ctx)`, and the main example with `signal.NotifyContext`.
   - Add Rule 9 "Shutdown — register what you open":
     - the registry getter is the only construction point;
@@ -168,24 +168,24 @@ is green. The gate repos stay green in memory.
   - Add Anti-Pattern 9: closing clients elsewhere, or registering from a setter.
   - Add checklist items.
   - Update Examples 1–3 and 7–8 to match the generated code.
-- [ ] T028 [P] [US3] Create `templates/go/claude/skills/core/pkg-lifecycle.md`:
+- [x] T028 [P] [US3] Create `templates/go/claude/skills/core/pkg-lifecycle.md`:
   - front matter, purpose, location, the API from the contract;
   - "the single instance is `lifecycle.GetRegistry()`; register your closer there";
   - the behaviour rules and the unit test location; neutral examples only.
-- [ ] T029 [P] [US3] Edit `templates/go/claude/skills/core/architecture.md`: add `lifecycle/ → Skill: pkg-lifecycle` to the pkg tree and `lifecycle/registry.go` to the dependency tree
-- [ ] T030 [P] [US3] Edit `templates/go/claude/skills/blocks/api/pkg-http.md`: add `CloseIdleConnections()` to the documented `Client` interface and implementation
-- [ ] T031 [P] [US3] Edit `templates/go/claude/root/CLAUDE.md.tmpl`: add `lifecycle` to the `pkg/` layout line and `.claude/skills/pkg-lifecycle.md` to the Packages row
-- [ ] T032 [P] [US3] Edit `templates/go/base/.env.example.tmpl` (add `SHUTDOWN_TIMEOUT=10s` after `LOG_LEVEL`) and `templates/go/base/README.md.tmpl` (add the row `SHUTDOWN_TIMEOUT` | `10s` | … after `LOG_LEVEL`)
-- [ ] T033 [US3] Run `make sync-skills` and `make bdd TAG="@lifecycle,@skill_drift"` (green)
+- [x] T029 [P] [US3] Edit `templates/go/claude/skills/core/architecture.md`: add `lifecycle/ → Skill: pkg-lifecycle` to the pkg tree and `lifecycle/registry.go` to the dependency tree
+- [x] T030 [P] [US3] Edit `templates/go/claude/skills/blocks/api/pkg-http.md`: add `CloseIdleConnections()` to the documented `Client` interface and implementation
+- [x] T031 [P] [US3] Edit `templates/go/claude/root/CLAUDE.md.tmpl`: add `lifecycle` to the `pkg/` layout line and `.claude/skills/pkg-lifecycle.md` to the Packages row
+- [x] T032 [P] [US3] Edit `templates/go/base/.env.example.tmpl` (add `SHUTDOWN_TIMEOUT=10s` after `LOG_LEVEL`) and `templates/go/base/README.md.tmpl` (add the row `SHUTDOWN_TIMEOUT` | `10s` | … after `LOG_LEVEL`)
+- [x] T033 [US3] Run `make sync-skills` and `make bdd TAG="@lifecycle,@skill_drift"` (green)
 
 ---
 
 ## Phase 6: Polish & Cross-Cutting
 
-- [ ] T034 Regenerate `test/integration/testdata/golden/default.files` and `default.sha256` from `initializr new go --name orders --module github.com/acme/orders` (quickstart step 3), then run `make bdd TAG=@golden` (green). Confirm `migrations.sha256` is untouched.
-- [ ] T035 Neutral-naming sweep: grep the changed templates and skills for company/product/vendor names beyond the imported open-source modules. Expect zero hits.
+- [x] T034 Regenerate `test/integration/testdata/golden/default.files` and `default.sha256` from `initializr new go --name orders --module github.com/acme/orders` (quickstart step 3), then run `make bdd TAG=@golden` (green). Confirm `migrations.sha256` is untouched.
+- [x] T035 Neutral-naming sweep: grep the changed templates and skills for company/product/vendor names beyond the imported open-source modules. Expect zero hits.
 - [ ] T036 Run `make bdd-fast`, `make validate` and `make gate-full` (all green)
-- [ ] T036a Smoke (SC-002, quickstart step 4): generate the default repo and `go build -o /tmp/svc ./cmd/server`. Start it with `LOG_LEVEL=INFO`, `curl /health`, then send SIGTERM. Expect the "Shutting down application" and "Application stopped" logs and exit status 0. In-flight draining is the documented graceful-shutdown contract of Fiber `ShutdownWithContext` / `net/http` `Server.Shutdown`, which the registry calls first.
+- [x] T036a Smoke (SC-002, quickstart step 4): generate the default repo and `go build -o /tmp/svc ./cmd/server`. Start it with `LOG_LEVEL=INFO`, `curl /health`, then send SIGTERM. Expect the "Shutting down application" and "Application stopped" logs and exit status 0. In-flight draining is the documented graceful-shutdown contract of Fiber `ShutdownWithContext` / `net/http` `Server.Shutdown`, which the registry calls first.
 - [ ] T037 Run `/refactor-diff` until clean, then rerun T036's targets
 - [ ] T038 Rebase on `origin/main` right before the PR:
   - on a golden conflict, regenerate the golden (T034);

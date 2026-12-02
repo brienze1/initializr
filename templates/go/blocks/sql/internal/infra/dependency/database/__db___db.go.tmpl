@@ -1,13 +1,15 @@
 package database
 
 import (
+	"context"
 	"sync"
 
 	"gorm.io/driver/[[.Db.Kind]]"
 	"gorm.io/gorm"
 
 	[[if .Db.Owned]]"[[.Module]]/internal/infra/database"
-	[[end]]"[[.Module]]/internal/infra/properties"
+	[[end]]"[[.Module]]/internal/infra/dependency/lifecycle"
+	"[[.Module]]/internal/infra/properties"
 [[- if .Db.Owned]]
 	"[[.Module]]/[[.Db.MigrationsDir]]"
 [[- end]]
@@ -31,6 +33,9 @@ func Get[[.Db.Title]]Db() *gorm.DB {
 			sqlDb.SetMaxOpenConns(config.MaxOpenConns)
 			sqlDb.SetMaxIdleConns(config.MaxIdleConns)
 			sqlDb.SetConnMaxLifetime(config.ConnMaxLifetime)
+			lifecycle.GetRegistry().Register("[[.Db.Name]] database", func(context.Context) error {
+				return sqlDb.Close()
+			})
 [[- if .Db.Owned]]
 			if err := database.Run[[if eq .Db.Kind "mysql"]]MySql[[else]]Postgres[[end]]Migrations(db, [[.Db.MigrationsPackage]].Files); err != nil {
 				panic("failed to run the [[.Db.Name]] database migrations: " + err.Error())

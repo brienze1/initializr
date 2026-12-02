@@ -2,18 +2,42 @@ package application
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
+	"[[.Module]]/internal/infra/dependency/lifecycle"
 	"[[.Module]]/internal/infra/dependency/server"
 	"[[.Module]]/internal/infra/properties"
 	"[[.Module]]/pkg/logger"
 )
 
-func Start() error {
-	ctx := context.Background()
+func Start(ctx context.Context) error {
 	port := properties.Properties().Application.Port
-	logger.Info(ctx, "Starting application", map[string]any{"port": port})
 	httpServer := &http.Server{Addr: ":" + port, Handler: server.GetApp(), ReadHeaderTimeout: 10 * time.Second}
-	return httpServer.ListenAndServe()
+	lifecycle.GetRegistry().Register("http server", httpServer.Shutdown)
+	serveErr := make(chan error, 1)
+	logger.Info(ctx, "Starting application", map[string]any{"port": port})
+	go func() {
+		serveErr <- httpServer.ListenAndServe()
+	}()
+	var err error
+	select {
+	case err = <-serveErr:
+	case <-ctx.Done():
+	}
+	if errors.Is(err, http.ErrServerClosed) {
+		err = nil
+	}
+	return errors.Join(err, shutdown())
+}
+
+func shutdown() error {
+	timeout := properties.Properties().Application.ShutdownTimeout
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	logger.Info(ctx, "Shutting down application", map[string]any{"timeout": timeout.String()})
+	err := lifecycle.GetRegistry().Shutdown(ctx)
+	logger.Info(ctx, "Application stopped")
+	return err
 }

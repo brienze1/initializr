@@ -1,0 +1,19 @@
+package lifecycle
+
+import (
+	"sync"
+
+	registry "[[.Module]]/pkg/lifecycle"
+)
+
+var registryOnce sync.Once
+var registryInstance registry.Registry
+
+func GetRegistry() registry.Registry {
+	if registryInstance == nil {
+		registryOnce.Do(func() {
+			registryInstance = registry.NewRegistry()
+		})
+	}
+	return registryInstance
+}

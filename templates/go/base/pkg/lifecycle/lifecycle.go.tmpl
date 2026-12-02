@@ -1,0 +1,49 @@
+package lifecycle
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+)
+
+type Closer func(ctx context.Context) error
+
+type Registry interface {
+	Register(name string, closer Closer)
+	Shutdown(ctx context.Context) error
+}
+
+type entry struct {
+	closer Closer
+	name   string
+}
+
+type registry struct {
+	entries []entry
+	mutex   sync.Mutex
+}
+
+func NewRegistry() Registry {
+	return &registry{}
+}
+
+func (r *registry) Register(name string, closer Closer) {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	r.entries = append(r.entries, entry{closer: closer, name: name})
+}
+
+func (r *registry) Shutdown(ctx context.Context) error {
+	r.mutex.Lock()
+	entries := r.entries
+	r.entries = nil
+	r.mutex.Unlock()
+	var failures []error
+	for index := len(entries) - 1; index >= 0; index-- {
+		if err := entries[index].closer(ctx); err != nil {
+			failures = append(failures, fmt.Errorf("%s: %w", entries[index].name, err))
+		}
+	}
+	return errors.Join(failures...)
+}

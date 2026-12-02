@@ -46,6 +46,7 @@ All configuration comes from environment variables; `.env.example` lists them wi
 | `PORT` | `8080` | HTTP port |
 | `SERVICE_NAME` | `[[.Name]]` | service name in logs[[if has "redis"]] and cache keys[[end]] |
 | `LOG_LEVEL` | `INFO` | `OFF`, `ERROR`, `INFO` or `DEBUG` |
+| `SHUTDOWN_TIMEOUT` | `10s` | on SIGTERM/SIGINT, how long the service waits for in-flight requests before it closes its connections |
 | `INTERNAL_API_KEY_HEADER` / `INTERNAL_API_KEY` | `X-Api-Key` / empty | header and key the internal route group requires (empty key: every internal call is rejected) |
 [[- if eq (option "auth") "jwt"]]
 | `JWKS_URL` | `http://localhost:9000/.well-known/jwks.json` | where the JSON Web Key Set of your identity provider is served |

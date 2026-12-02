@@ -1,10 +1,12 @@
 package database
 
 import (
+	"context"
 	"sync"
 
 	"github.com/redis/go-redis/v9"
 
+	"[[.Module]]/internal/infra/dependency/lifecycle"
 	"[[.Module]]/internal/infra/properties"
 )
 
@@ -14,7 +16,11 @@ var redisInstance redis.UniversalClient
 func GetRedis() redis.UniversalClient {
 	if redisInstance == nil {
 		redisOnce.Do(func() {
-			redisInstance = redis.NewClient(&redis.Options{Addr: properties.Properties().Redis.Addr})
+			client := redis.NewClient(&redis.Options{Addr: properties.Properties().Redis.Addr})
+			redisInstance = client
+			lifecycle.GetRegistry().Register("redis", func(context.Context) error {
+				return client.Close()
+			})
 		})
 	}
 	return redisInstance

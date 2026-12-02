@@ -5,9 +5,7 @@ import (
 [[- if .Databases]]
 	"strconv"
 [[- end]]
-[[- if or (eq (option "auth") "jwt") (has "http-client") .Databases]]
 	"time"
-[[- end]]
 )
 
 type properties struct {
@@ -31,8 +29,9 @@ type properties struct {
 }
 
 type application struct {
-	Port        string
-	ServiceName string
+	Port            string
+	ServiceName     string
+	ShutdownTimeout time.Duration
 }
 
 type internal struct {
@@ -89,8 +88,9 @@ type outbound struct {
 func Properties() *properties {
 	return &properties{
 		Application: &application{
-			Port:        getEnv("PORT", "8080"),
-			ServiceName: getEnv("SERVICE_NAME", "[[.Name]]"),
+			Port:            getEnv("PORT", "8080"),
+			ServiceName:     getEnv("SERVICE_NAME", "[[.Name]]"),
+			ShutdownTimeout: parseDuration(os.Getenv("SHUTDOWN_TIMEOUT"), 10*time.Second),
 		},
 		Internal: &internal{
 			ApiKeyHeader: getEnv("INTERNAL_API_KEY_HEADER", "X-Api-Key"),
@@ -160,7 +160,6 @@ func parseInt(value string, fallback int) int {
 	return parsed
 }
 [[- end]]
-[[- if or (eq (option "auth") "jwt") (has "http-client") .Databases]]
 
 func parseDuration(value string, fallback time.Duration) time.Duration {
 	parsed, err := time.ParseDuration(value)
@@ -169,4 +168,3 @@ func parseDuration(value string, fallback time.Duration) time.Duration {
 	}
 	return parsed
 }
-[[- end]]

@@ -19,6 +19,7 @@ The `http` package provides a custom HTTP client that wraps Go's `http.Client` w
 ```go
 type Client interface {
     Do(ctx context.Context, req *http.Request) (*http.Response, error)
+    CloseIdleConnections()
 }
 ```
 
@@ -42,7 +43,14 @@ func HttpClient(timeout time.Duration, logger loggerAdapter) Client {
     client := &http.Client{Timeout: timeout}
     return &customHttp{client: client, logger: logger}
 }
+
+func (c *customHttp) CloseIdleConnections() {
+    c.client.CloseIdleConnections()
+}
 ```
+
+`CloseIdleConnections()` releases pooled connections; the `GetHttpClient()` factory registers it in the shutdown
+registry (see `pkg-lifecycle.md`).
 
 ---
 

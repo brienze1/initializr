@@ -1,0 +1,78 @@
+package pkg_test
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"strings"
+	"testing"
+
+	"[[.Module]]/pkg/lifecycle"
+)
+
+type contextKey string
+
+func TestShutdownRunsClosersInReverseOrderWithTheGivenContext(t *testing.T) {
+	registry := lifecycle.NewRegistry()
+	ctx := context.WithValue(context.Background(), contextKey("shutdown"), "yes")
+	var calls []string
+	for _, name := range []string{"database", "cache", "server"} {
+		registry.Register(name, func(closerCtx context.Context) error {
+			if closerCtx.Value(contextKey("shutdown")) != "yes" {
+				t.Fatalf("closer %q did not receive the shutdown context", name)
+			}
+			calls = append(calls, name)
+			return nil
+		})
+	}
+	if err := registry.Shutdown(ctx); err != nil {
+		t.Fatalf("Shutdown() = %v, want nil", err)
+	}
+	if want := []string{"server", "cache", "database"}; !reflect.DeepEqual(calls, want) {
+		t.Fatalf("calls = %v, want %v", calls, want)
+	}
+}
+
+func TestShutdownKeepsClosingAfterAFailureAndNamesIt(t *testing.T) {
+	registry := lifecycle.NewRegistry()
+	failure := errors.New("connection reset")
+	var calls []string
+	registry.Register("database", func(context.Context) error {
+		calls = append(calls, "database")
+		return nil
+	})
+	registry.Register("cache", func(context.Context) error {
+		calls = append(calls, "cache")
+		return failure
+	})
+	registry.Register("server", func(context.Context) error {
+		calls = append(calls, "server")
+		return nil
+	})
+	err := registry.Shutdown(context.Background())
+	if want := []string{"server", "cache", "database"}; !reflect.DeepEqual(calls, want) {
+		t.Fatalf("calls = %v, want %v", calls, want)
+	}
+	if !errors.Is(err, failure) {
+		t.Fatalf("Shutdown() = %v, want an error wrapping %v", err, failure)
+	}
+	if !strings.Contains(err.Error(), "cache: connection reset") {
+		t.Fatalf("Shutdown() = %q, want it to name the failing closer", err.Error())
+	}
+}
+
+func TestShutdownTwiceRunsTheClosersOnce(t *testing.T) {
+	registry := lifecycle.NewRegistry()
+	calls := 0
+	registry.Register("server", func(context.Context) error {
+		calls++
+		return nil
+	})
+	_ = registry.Shutdown(context.Background())
+	if err := registry.Shutdown(context.Background()); err != nil {
+		t.Fatalf("second Shutdown() = %v, want nil", err)
+	}
+	if calls != 1 {
+		t.Fatalf("calls = %d, want 1", calls)
+	}
+}

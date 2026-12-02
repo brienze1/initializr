@@ -128,7 +128,7 @@ project-root/
 │   │       └── order_processing.go            → Skill: publishers
 │   │
 │   └── infra/                               ← LAYER 4: Infrastructure (outermost)
-│       ├── application.go                   ← App startup
+│       ├── application.go                   ← App startup and graceful shutdown
 │       ├── properties/                         → Skill: properties
 │       │   └── properties.go
 │       ├── dependency/                         → Skill: dependency-injection
@@ -143,6 +143,8 @@ project-root/
 │       │   │   └── process_order.go
 │       │   ├── http/
 │       │   │   └── client.go
+│       │   ├── lifecycle/
+│       │   │   └── registry.go              ← shutdown registry (Skill: pkg-lifecycle)
 │       │   └── storage/
 │       │       └── cloud_storage.go
 │       ├── server/                             → Skill: rest-router
@@ -162,6 +164,7 @@ project-root/
 │   ├── http/                                   → Skill: pkg-http
 │   ├── redis/                                  → Skill: pkg-redis
 │   ├── timeutils/                              → Skill: pkg-timeutils
+│   ├── lifecycle/                              → Skill: pkg-lifecycle
 │   ├── aws/                                    → Skill: pkg-aws
 │   ├── dbutils/                                → Skill: pkg-dbutils
 │   ├── encryption/                             → Skill: pkg-encryption

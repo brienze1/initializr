@@ -229,7 +229,7 @@ func (t *testUtils) resetEnv() error {
 func (t *testUtils) startApp() error {
 	serverInit.Do(func() {
 		go func() {
-			_ = application.Start()
+			_ = application.Start(context.Background())
 		}()
 	})
 	deadline := time.Now().Add(5 * time.Second)
