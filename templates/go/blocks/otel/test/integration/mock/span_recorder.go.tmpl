@@ -1,6 +1,8 @@
 package mock
 
 import (
+	"sync"
+
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
@@ -10,16 +12,17 @@ type SpanRecorder struct {
 	exporter *tracetest.InMemoryExporter
 }
 
+var spanRecorderOnce sync.Once
 var spanRecorderInstance *SpanRecorder
 
 func NewSpanRecorder() *SpanRecorder {
-	if spanRecorderInstance == nil {
+	spanRecorderOnce.Do(func() {
 		exporter := tracetest.NewInMemoryExporter()
 		spanRecorderInstance = &SpanRecorder{
 			exporter: exporter,
 			Provider: sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter), sdktrace.WithSampler(sdktrace.AlwaysSample())),
 		}
-	}
+	})
 	return spanRecorderInstance
 }
 

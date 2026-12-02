@@ -4,10 +4,8 @@ import (
 	"context"
 	"sync"
 
-[[- if has "otel"]]
-	"github.com/redis/go-redis/extra/redisotel/v9"
-[[- end]]
-	"github.com/redis/go-redis/v9"
+	[[if has "otel"]]"github.com/redis/go-redis/extra/redisotel/v9"
+	[[end]]"github.com/redis/go-redis/v9"
 
 	"[[.Module]]/internal/infra/dependency/lifecycle"
 	"[[.Module]]/internal/infra/properties"
