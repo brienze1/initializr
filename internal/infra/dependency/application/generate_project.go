@@ -19,6 +19,8 @@ func GetGenerateProjectService() adapter.GenerateProjectService {
 				integration.GetPublicationValidator(),
 				integration.GetTargetPersistence(),
 				integration.GetProjectRenderer(),
+				integration.GetVersionPersistence(),
+				integration.GetManifestPersistence(),
 				integration.GetTargetPersistence(),
 				integration.GetTargetPersistence(),
 				integration.GetGitHubWebservice(),

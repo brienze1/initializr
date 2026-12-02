@@ -46,6 +46,7 @@
 ./.claude/skills/webservices.md
 ./.env.example
 ./.gitignore
+./.initializr.json
 ./.specify/init-options.json
 ./.specify/integration.json
 ./.specify/integrations/claude.manifest.json

@@ -14,6 +14,8 @@ type generateProject struct {
 	validatePublication       usecase.ValidatePublication
 	inspectTarget             usecase.InspectTarget
 	renderProject             usecase.RenderProject
+	readVersion               usecase.ReadVersion
+	encodeManifest            usecase.EncodeManifest
 	writeProject              usecase.WriteProject
 	restoreTarget             usecase.RestoreTarget
 	findAccount               usecase.FindAccount
@@ -29,6 +31,8 @@ func NewGenerateProjectService(
 	validatePublication usecase.ValidatePublication,
 	inspectTarget usecase.InspectTarget,
 	renderProject usecase.RenderProject,
+	readVersion usecase.ReadVersion,
+	encodeManifest usecase.EncodeManifest,
 	writeProject usecase.WriteProject,
 	restoreTarget usecase.RestoreTarget,
 	findAccount usecase.FindAccount,
@@ -43,6 +47,8 @@ func NewGenerateProjectService(
 		validatePublication:       validatePublication,
 		inspectTarget:             inspectTarget,
 		renderProject:             renderProject,
+		readVersion:               readVersion,
+		encodeManifest:            encodeManifest,
 		writeProject:              writeProject,
 		restoreTarget:             restoreTarget,
 		findAccount:               findAccount,
@@ -86,6 +92,12 @@ func (g *generateProject) Generate(ctx context.Context, request entity.Generatio
 	if err != nil {
 		return entity.GenerationResult{}, err
 	}
+
+	manifest, err := g.encodeManifest.Encode(ctx, entity.NewManifest(g.readVersion.Version(ctx), validRequest, files))
+	if err != nil {
+		return entity.GenerationResult{}, err
+	}
+	files = append(files, manifest)
 
 	plan := entity.GenerationPlan{Request: validRequest, Files: files}
 	publicationResult := validPublication.ResultFor("", entity.RemoteRepository{})

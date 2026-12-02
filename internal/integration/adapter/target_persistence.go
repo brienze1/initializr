@@ -6,4 +6,6 @@ type TargetPersistence interface {
 	usecase.InspectTarget
 	usecase.WriteProject
 	usecase.RestoreTarget
+	usecase.ReadProject
+	usecase.RemoveFiles
 }

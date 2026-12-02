@@ -138,3 +138,32 @@ func versionText(response dto.VersionResponse) func(io.Writer) {
 		fmt.Fprintf(writer, "initializr %s (commit %s, built %s)\n", response.Version, response.Commit, response.Date)
 	}
 }
+
+func upgradeText(response *dto.UpgradeResponse) func(io.Writer) {
+	return func(writer io.Writer) {
+		if response.UpToDate {
+			fmt.Fprintf(writer, "%s is up to date (initializr %s)\n", response.TargetDir, response.ToVersion)
+			return
+		}
+		verb := "Upgraded"
+		if response.DryRun {
+			verb = "Would upgrade"
+		}
+		fmt.Fprintf(writer, "%s %s from %s to %s: %d created, %d updated, %d removed, %d skipped\n",
+			verb, response.TargetDir, response.FromVersion, response.ToVersion,
+			len(response.Created), len(response.Updated), len(response.Removed), len(response.Skipped))
+		table := tabwriter.NewWriter(writer, 0, 0, 2, ' ', 0)
+		for _, change := range []struct {
+			kind  string
+			paths []string
+		}{{"created", response.Created}, {"updated", response.Updated}, {"removed", response.Removed}} {
+			for _, path := range change.paths {
+				fmt.Fprintf(table, "  %s\t%s\n", change.kind, path)
+			}
+		}
+		for _, skipped := range response.Skipped {
+			fmt.Fprintf(table, "  skipped\t%s (%s)\n", skipped.Path, skipped.Reason)
+		}
+		_ = table.Flush()
+	}
+}

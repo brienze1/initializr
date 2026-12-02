@@ -115,6 +115,43 @@ func removeEmptyDirectories(root string, directories map[string]bool) {
 	}
 }
 
+func (t *targetPersistence) ReadFiles(ctx context.Context, dir string, paths []string) (entity.ProjectSnapshot, error) {
+	logger.Debug(ctx, "Started", map[string]any{"dir": dir, "paths": len(paths)})
+
+	absolute, err := filepath.Abs(dir)
+	if err != nil {
+		return entity.ProjectSnapshot{}, errs.StorageError(err, "failed to resolve target path", "INIT-24507", targetDetail("cannot be resolved"))
+	}
+	snapshot := entity.ProjectSnapshot{Path: absolute, Files: []entity.GeneratedFile{}}
+	for _, path := range paths {
+		content, err := os.ReadFile(filepath.Join(absolute, filepath.FromSlash(path)))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return entity.ProjectSnapshot{}, errs.StorageError(err, "failed to read "+path, "INIT-22507", targetDetail("cannot be read"))
+		}
+		snapshot.Files = append(snapshot.Files, entity.GeneratedFile{Path: path, Content: content})
+	}
+
+	logger.Debug(ctx, "Finished", map[string]any{"dir": absolute, "files": len(snapshot.Files)})
+	return snapshot, nil
+}
+
+func (t *targetPersistence) Remove(ctx context.Context, target entity.TargetState, paths []string) error {
+	logger.Debug(ctx, "Started", map[string]any{"target": target.Path, "paths": paths})
+
+	for _, path := range paths {
+		err := os.Remove(filepath.Join(target.Path, filepath.FromSlash(path)))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return errs.StorageError(err, "failed to remove "+path, "INIT-23507", targetDetail("cannot remove "+path))
+		}
+	}
+
+	logger.Debug(ctx, "Finished", map[string]any{"target": target.Path, "paths": paths})
+	return nil
+}
+
 func listFiles(root string) ([]string, error) {
 	entries := []string{}
 	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {

@@ -18,6 +18,9 @@ func Serve(ctx context.Context) error {
 	if err := registerGenerateTool(server); err != nil {
 		return err
 	}
+	if err := registerUpgradeTool(server); err != nil {
+		return err
+	}
 	if err := server.Run(ctx, &sdk.StdioTransport{}); err != nil && !errors.Is(err, io.EOF) {
 		return err
 	}

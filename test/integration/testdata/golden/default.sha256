@@ -46,6 +46,7 @@ d7ddf09970aae4f225d66df98e935a0a2028a27716017e4c2ac42f3e922e844d  ./.claude/skil
 213d1fd2fc9199f46dd2cb76c3506e0021240344397bad39bc76ac608cbd7992  ./.claude/skills/webservices.md
 e238914c886c33cc1d412407a2d0fbfe6b6fff4e2160deec58f251ab0bba2a78  ./.env.example
 400b8fc290a83cbd81450eb430f8342c1100e8bf315af4982004c109ea3d900c  ./.gitignore
+dc7529f3713b392a76ce08a962d4455227c87bab179810f2ab35bbcaead7cbb2  ./.initializr.json
 75c841962fa35af8fea2f61680c6ae19ca6c4bd88c7d64616ed0465ee01d97f3  ./.specify/init-options.json
 c8a3bbe85e99b472b6e92f5d9f292a1a2e173ac31e65c8b7652898c5b8cc1fe9  ./.specify/integration.json
 ad51ef8e11c0b1bf7ccbdddd64d2a6bd36f421dea44b587ae505db763bab3c5f  ./.specify/integrations/claude.manifest.json
@@ -63,7 +64,7 @@ d3ef22f060a438d1e2cdf540472833c40e321b20909db19a3480b89597748a2f  ./.specify/tem
 4df99f451993acf4239ffc01261d6d02063942e4826354b223d0edbb40415e22  ./.specify/templates/tasks-template.md
 a3b7c17724df02c7f2ad4cfc58435dd428f11eaa13bd07fa5e46f7726142b2b7  ./.specify/workflows/speckit/workflow.yml
 bdd7c88319e4975de83c5f8dadfc00e442bf52b6a1973bd7f3539709536a3a1e  ./.specify/workflows/workflow-registry.json
-239df06894e685c07d220b2a08107be05fc8955d705e76813bc6cc870d1ec6f7  ./CLAUDE.md
+2b07911066f96515ea967f518937fb398f50af5a8dff594ff8f283f4e8ef8c3b  ./CLAUDE.md
 a8bfe0d423eb72d0a83c22082ae4048a9340b43223fa0e83873a315dccd4eb38  ./Makefile
 f2a55bf1cf72bcb744de0b1d2f37cf69bfae4738f37817a55be059ba1f1d4582  ./README.md
 f1e5654161d516bf54be56ab601a1ccd617cc645cf9957ab312ad603f47c27e7  ./cmd/server/main.go

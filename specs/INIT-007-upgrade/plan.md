@@ -109,8 +109,8 @@ unit tests in `test/unit/domain/` for the pure rules (checksums, CLAUDE.md block
 - `persistence/model/manifest.go`: JSON model (`schemaVersion`, `initializrVersion`, `name`, `module`, `language`,
   `entrypoint`, `integrations`, `options`, `managed`) with `ToEntity()` and `NewManifest(entity)`.
 - `persistence/manifest.go`: `NewManifestPersistence()` implements `ReadManifest` + `EncodeManifest`. Read errors:
-  missing file / missing dir / not a dir → `BadRequestError` `INIT-21400` field `dir`; invalid JSON or unsupported
-  `schemaVersion` → `BadRequestError` `INIT-22400` field `manifest`; other I/O → `StorageError` `INIT-21507` field
+  missing file / missing dir / not a dir → `BadRequestError` `INIT-21400` field `dir`; invalid JSON → `BadRequestError` `INIT-22400`,
+  unsupported `schemaVersion` → `INIT-23400`, both field `manifest`; other I/O → `StorageError` `INIT-21507` field
   `dir`. Encode marshal failure → `InternalServerError` `INIT-21500`.
 - `persistence/version.go`: `NewVersionPersistence()` implements `ReadVersion` from
   `properties.Properties().Build.Version` (inline, allowed by architecture.md for integration).

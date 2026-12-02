@@ -37,7 +37,7 @@ func NewRootCommand(stdout, stderr io.Writer) *rootCommand {
 	root.command.SetErr(stderr)
 	root.command.PersistentFlags().StringVarP(&root.presenter.output, "output", "o", outputText, "output format: text or json")
 	root.command.PersistentPreRunE = root.validateOutput
-	root.command.AddCommand(newCatalogCommand(root), newGenerateCommand(root), newMcpCommand(root), newVersionCommand(root))
+	root.command.AddCommand(newCatalogCommand(root), newGenerateCommand(root), newMcpCommand(root), newVersionCommand(root), newUpgradeCommand(root))
 	return root
 }
 

@@ -35,14 +35,14 @@ Feature: Upgrade fails with structured errors on repositories it cannot handle
     When I run initializr with args "upgrade --dir repo -o json"
     Then the exit code should be 2
     And the stderr JSON field "error.class" should be "invalid_input"
-    And the stderr JSON field "error.code" should be "INIT-22400"
+    And the stderr JSON field "error.code" should be "<code>"
     And the stderr JSON field "error.field" should be "manifest"
 
     Examples:
-      | case                         | content                                    |
-      | not JSON                     | {                                          |
-      | of an unsupported schema     | {"schemaVersion": "9", "language": "go"}   |
-      | missing its schema version   | {"language": "go"}                         |
+      | case                         | content                                    | code       |
+      | not JSON                     | {                                          | INIT-22400 |
+      | of an unsupported schema     | {"schemaVersion": "9", "language": "go"}   | INIT-23400 |
+      | missing its schema version   | {"language": "go"}                         | INIT-23400 |
 
   @upgrade_errors_selection
   Scenario Outline: A recorded selection the installed catalog rejects fails like new does (<case>)
