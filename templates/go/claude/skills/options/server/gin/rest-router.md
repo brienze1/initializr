@@ -1409,8 +1409,8 @@ controller (`route.Health(...)`, `route.Item(...)`) from the entrypoint getters;
 package server
 
 import (
-    "slices"
     "net/http"
+    "slices"
     "sync"
 
     "myproject/internal/infra/dependency/entrypoint"

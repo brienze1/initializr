@@ -72,8 +72,8 @@ whatever you write. **The skills are law**: when code and a skill disagree, the 
 How this repo maps onto the layers:
 
 - **Commands are declared once, bindings stay in infra.** Each controller-backed command's contract — name,
-  description, inputs (flag, positional, kind, help, agent note, block option), payload error code and the handler
-  calling the controller — is declared framework-free in `internal/integration/entrypoint/route/` (`route.Generate`,
+  description, inputs (flag, positional, kind, help, agent note, block option) and the handler calling the
+  controller (which decodes with the command's payload error code) — is declared framework-free in `internal/integration/entrypoint/route/` (`route.Generate`,
   `route.Catalog`), the same place generated APIs declare their HTTP routes. `internal/infra/server/cli/` builds the
   cobra commands and `internal/infra/server/mcp/` builds the MCP tools from those declarations; neither writes a help
   text or an input list. Controllers in `internal/integration/entrypoint/controller/` keep the full controller pattern

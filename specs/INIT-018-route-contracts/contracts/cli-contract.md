@@ -21,7 +21,6 @@ type Command struct {
 	AgentNote        string
 	ReadOnly         bool
 	Inputs           []Input
-	PayloadErrorCode string // "" = arguments are ignored (no decoding)
 	Handle           CommandHandler
 }
 ```
@@ -38,7 +37,7 @@ Rendering rules (bindings in `internal/infra/server/cli/` and `internal/infra/se
   (`catalog`, `new`).
 - Decoding (`route/arguments.go`, inside `Handle`): empty/`null` arguments = empty request; strict JSON decoding into
   the request DTO with unknown fields rejected; each present input with `Option != ""` is moved into `options[Option]`;
-  a different value already in `options` fails. Any failure → `errs.BadRequestError(..., PayloadErrorCode)`
+  a different value already in `options` fails. Any failure → `errs.BadRequestError(..., <payload error code>)`
   (class `invalid_input`, exit code 2 / MCP `isError: true`), conflict details `{attribute: <input name>, messages:
   ["conflicts with options.<option>"]}`.
 
@@ -51,7 +50,6 @@ Rendering rules (bindings in `internal/infra/server/cli/` and `internal/infra/se
 | AgentNote | `Same result as ` + "`initializr catalog -o json`" |
 | ReadOnly | true |
 | Inputs | none (MCP schema stays `{"type":"object"}`) |
-| PayloadErrorCode | "" |
 
 ## `route.Generate(controller adapter.GenerateController) Command`
 
@@ -61,7 +59,7 @@ Rendering rules (bindings in `internal/infra/server/cli/` and `internal/infra/se
 | Description | `Generate a new repository` |
 | AgentNote | `Same as ` + "`initializr new`" + `; errors carry the CLI error contract so the call can be corrected and retried` |
 | ReadOnly | false |
-| PayloadErrorCode | `INIT-05400` |
+| payload error code (constant passed by the handler to the decoder) | `INIT-05400` |
 
 Inputs, in this order:
 

@@ -31,11 +31,10 @@ var generateInputs = []Input{
 
 func Generate(controller adapter.GenerateController) Command {
 	return Command{
-		Name:             "new",
-		Description:      "Generate a new repository",
-		AgentNote:        "Same as `initializr new`; errors carry the CLI error contract so the call can be corrected and retried",
-		Inputs:           generateInputs,
-		PayloadErrorCode: generatePayloadErrorCode,
+		Name:        "new",
+		Description: "Generate a new repository",
+		AgentNote:   "Same as `initializr new`; errors carry the CLI error contract so the call can be corrected and retried",
+		Inputs:      generateInputs,
 		Handle: func(ctx context.Context, arguments json.RawMessage) (any, error) {
 			request, err := decodeArguments[dto.GenerateRequest](arguments, generateInputs, generatePayloadErrorCode)
 			if err != nil {

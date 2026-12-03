@@ -25,7 +25,7 @@ Relationships: `Route.Requirement` → existing `dto.RouteRequirement`; `Validat
 | `inputkind.*` | `enums/inputkind/value.go` | `Text="text"`, `Flag="flag"`, `List="list"`, `Map="map"` |
 | `route.CommandHandler` | `route/command.go` | `func(context.Context, json.RawMessage) (any, error)` |
 | `route.Input` | `route/command.go` | `Name`, `Flag`, `Positional`, `Option`, `Kind`, `Help`, `AgentNote` |
-| `route.Command` | `route/command.go` | `Name`, `Description`, `AgentNote`, `ReadOnly`, `Inputs`, `PayloadErrorCode`, `Handle` |
+| `route.Command` | `route/command.go` | `Name`, `Description`, `AgentNote`, `ReadOnly`, `Inputs`, `Handle` (the payload error code is a constant the handler passes to the decoder) |
 | `route.Catalog(...)` / `route.Generate(...)` | `route/catalog.go`, `route/generate.go` | values in [contracts/cli-contract.md](contracts/cli-contract.md) |
 | argument decoding | `route/arguments.go` | strict decode + option-input merge + conflict rule |
 
