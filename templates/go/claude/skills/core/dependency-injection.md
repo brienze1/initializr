@@ -65,6 +65,9 @@ internal/
         │   └── client.go            ← httpclient.GetHttpClient()
         ├── lifecycle/
         │   └── registry.go          ← lifecycle.GetRegistry() (shutdown registry, see Rule 9)
+        ├── server/
+        │   ├── router.go            ← server.GetApp()
+        │   └── http_native.go       ← server.GetNativeHttp() (framework-native HTTP pieces)
         └── storage/
             └── cloud_storage.go     ← storage.GetCloudStorage()
 ```
@@ -130,6 +133,8 @@ Setters are ONLY for factories that wrap **external infrastructure dependencies*
 - Cloud storage (`SetCloudStorage`)
 - Message broker producers (`SetBrokerProducer`)
 - Time providers (via `timeutils.SetCurrentTimeProvider`)
+- Framework-native HTTP pieces (`SetNativeHttp` in `internal/infra/dependency/server/http_native.go`) — engine setup
+  and native middleware a team replaces with its own library; `GetApp()` passes `GetNativeHttp()` to the router
 
 **Factories that MUST NOT have setters** (inner layers — never mocked):
 - Services (e.g., `GetProcessOrderService` — NO `SetProcessOrderService`)

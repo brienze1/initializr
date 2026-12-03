@@ -1,6 +1,8 @@
 package router
 
 import (
+	"slices"
+
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/recover"
 
@@ -22,6 +24,7 @@ type router struct {
 	itemController         adapter.ItemController
 	internalAuthentication fiber.Handler
 	middlewares            []fiber.Handler
+	native                 NativeHttp
 [[- if has "worker"]]
 	servesApi              bool
 [[- end]]
@@ -35,6 +38,7 @@ func FiberRouter(
 	pathValidator adapter.PathValidator,
 	internalAuthentication adapter.Middleware,
 	middlewares []adapter.Middleware,
+	native NativeHttp,
 [[- if has "worker"]]
 	servesApi bool,
 [[- end]]
@@ -51,6 +55,7 @@ func FiberRouter(
 		pathValidator:          pathValidator,
 		internalAuthentication: middleware.FiberMiddleware(internalAuthentication),
 		middlewares:            fiberMiddlewares,
+		native:                 native,
 [[- if has "worker"]]
 		servesApi:              servesApi,
 [[- end]]
@@ -58,11 +63,14 @@ func FiberRouter(
 }
 
 func (r *router) Route() *fiber.App {
-	app := fiber.New(fiber.Config{DisableStartupMessage: true})
+	app := fiber.New(fiber.Config{DisableStartupMessage: true, ErrorHandler: middleware.UnhandledErrors})
 	app.Use(recover.New())
-[[- if has "otel"]]
-	app.Use(middleware.FiberTelemetry())
-[[- end]]
+	if r.native.Engine != nil {
+		r.native.Engine(app)
+	}
+	for _, handler := range r.native.Global {
+		app.Use(handler)
+	}
 	app.Use(middleware.FiberMiddleware(integrationMiddleware.NewCorsMiddleware()))
 
 	public := app.Group("")
@@ -77,23 +85,26 @@ func (r *router) Route() *fiber.App {
 [[- end]]
 
 	authenticated := app.Group("/v1")
-	for _, groupMiddleware := range r.middlewares {
-		authenticated.Use(groupMiddleware)
+	for _, handler := range slices.Concat(r.middlewares, r.native.Authenticated) {
+		authenticated.Use(handler)
 	}
 	r.registerItemRoutes(authenticated)
 
 	internal := app.Group("/internal/v1")
-	for _, groupMiddleware := range r.middlewares {
-		internal.Use(groupMiddleware)
+	for _, handler := range slices.Concat(r.middlewares, r.native.Internal, []fiber.Handler{r.internalAuthentication}) {
+		internal.Use(handler)
 	}
-	internal.Use(r.internalAuthentication)
 	r.registerInternalRoutes(internal)
 
 	return app
 }
 
-func (r *router) authenticate(requirement dto.RouteRequirement) fiber.Handler {
-	return middleware.FiberMiddleware(r.authorizationValidator.Validate(requirement))
+func (r *router) secured(requirement dto.RouteRequirement, handlers ...fiber.Handler) []fiber.Handler {
+	var native []fiber.Handler
+	if r.native.Route != nil {
+		native = r.native.Route(requirement)
+	}
+	return slices.Concat(native, []fiber.Handler{middleware.FiberMiddleware(r.authorizationValidator.Validate(requirement))}, handlers)
 }
 
 func (r *router) validatePayload(errorCode string, entity any) fiber.Handler {

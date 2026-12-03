@@ -11,6 +11,7 @@ import (
 	"strings"
 [[- end]]
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -24,6 +25,7 @@ import (
 [[- if has "rabbitmq"]]
 	"[[.Module]]/internal/infra/dependency/messaging"
 [[- end]]
+	serverDependency "[[.Module]]/internal/infra/dependency/server"
 [[- if has "otel"]]
 	"[[.Module]]/internal/infra/dependency/telemetry"
 [[- end]]
@@ -57,40 +59,42 @@ func init() {
 }
 
 type response struct {
-	body   any
-	status int
+	body    any
+	headers http.Header
+	status  int
 }
 
 type testUtils struct {
-	time     *mock.Time
-	api      *mock.ApiMock
+	time        *mock.Time
+	api         *mock.ApiMock
 [[- if eq (option "auth") "jwt"]]
-	jwks     *mock.Jwks
+	jwks        *mock.Jwks
 [[- end]]
 [[- if .Databases]]
-	db       *mock.Db
-	dbs      map[string]*mock.Db
+	db          *mock.Db
+	dbs         map[string]*mock.Db
 [[- else]]
-	store    memorystore.Store
+	store       memorystore.Store
 [[- end]]
 [[- if has "redis"]]
-	redis    *mock.Redis
+	redis       *mock.Redis
 [[- end]]
 [[- if has "sqs"]]
-	sqs      *mock.SqsClient
+	sqs         *mock.SqsClient
 [[- end]]
 [[- if has "rabbitmq"]]
-	broker   *mock.Broker
+	broker      *mock.Broker
 [[- end]]
 [[- if has "otel"]]
-	spans    *mock.SpanRecorder
+	spans       *mock.SpanRecorder
 [[- end]]
-	client   *http.Client
-	response *response
-	headers  map[string]string
-	saved    map[string]string
-	uri      string
-	port     string
+	client      *http.Client
+	response    *response
+	nativeArmed atomic.Bool
+	headers     map[string]string
+	saved       map[string]string
+	uri         string
+	port        string
 }
 
 func TestFeatures(t *testing.T) {
@@ -158,6 +162,7 @@ func newTestUtils() *testUtils {
 			uri:    "http://localhost:" + port,
 		}
 		timeutils.SetCurrentTimeProvider(test.time.Now)
+		serverDependency.SetNativeHttp(nativeHttpExample(serverDependency.GetNativeHttp(), &test.nativeArmed))
 [[- if has "otel"]]
 		telemetry.SetTracerProvider(test.spans.Provider)
 [[- end]]
@@ -201,6 +206,7 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 
 	registerGivenEnvSteps(ctx, test)
 	registerGivenApiSteps(ctx, test)
+	registerGivenNativeHttpSteps(ctx, test)
 [[- if eq (option "auth") "jwt"]]
 	registerGivenTokenSteps(ctx, test)
 [[- end]]
@@ -246,6 +252,7 @@ func (t *testUtils) before() error {
 	t.headers = make(map[string]string)
 	t.saved = make(map[string]string)
 	t.response = nil
+	t.nativeArmed.Store(false)
 	t.time.SetCurrentTime(time.Now())
 	t.api.Start()
 [[- if has "sqs"]]

@@ -29,6 +29,7 @@ func (f *fiberCtx) Method(override ...string) string     { return f.ctx.Method(o
 func (f *fiberCtx) PathParam(s string) string            { return f.ctx.Params(s) }
 func (f *fiberCtx) Set(header string, value string)      { f.ctx.Set(header, value) }
 func (f *fiberCtx) SendStatus(status int) error          { return f.ctx.SendStatus(status) }
+func (f *fiberCtx) Written() bool                        { return len(f.ctx.Response().Body()) > 0 }
 
 func (f *fiberCtx) Status(status int) adapter.MiddlewareContext {
 	f.ctx = f.ctx.Status(status)

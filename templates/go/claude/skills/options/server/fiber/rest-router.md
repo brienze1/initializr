@@ -25,12 +25,22 @@ internal/
         ├── context/                    ← Framework context wrapper (swap point)
         │   └── fiber.go               ← Replace with <framework>.go for another framework
         ├── middleware/                 ← Framework middleware adapter (swap point)
-        │   └── fiber_middleware.go     ← Replace with gin_middleware.go, etc.
+        │   └── fiber_middleware.go     ← FiberMiddleware, UnhandledErrors
         └── router/                     ← Route definitions
             ├── item_routes.go          ← Routes for item controller
             ├── internal_routes.go      ← Routes for the internal group
             ├── health_routes.go        ← Health route
+            ├── native_http.go          ← NativeHttp: framework-native handler lists (Rule 8)
             └── router.go               ← Main router setup & app creation
+```
+
+The native handler lists are built in the dependency factory, the only file a team edits to attach native Fiber
+handlers:
+
+```
+internal/infra/dependency/server/
+├── http_native.go                      ← GetNativeHttp() / SetNativeHttp()
+└── router.go                           ← GetApp(): builds the router
 ```
 
 ---
@@ -60,6 +70,7 @@ type MiddlewareContext interface {
     PathParam(s string) string
     Set(header string, value string)
     SendStatus(status int) error
+    Written() bool
 }
 ```
 
@@ -96,6 +107,7 @@ func (f *fiberCtx) Method(override ...string) string     { return f.ctx.Method(o
 func (f *fiberCtx) PathParam(s string) string            { return f.ctx.Params(s) }
 func (f *fiberCtx) Set(header string, value string)      { f.ctx.Set(header, value) }
 func (f *fiberCtx) SendStatus(status int) error          { return f.ctx.SendStatus(status) }
+func (f *fiberCtx) Written() bool                        { return len(f.ctx.Response().Body()) > 0 }
 
 func (f *fiberCtx) Status(status int) adapter.MiddlewareContext {
     f.ctx = f.ctx.Status(status)
@@ -106,7 +118,8 @@ func (f *fiberCtx) Status(status int) adapter.MiddlewareContext {
 How the wrapper maps the contract onto `*fiber.Ctx`:
 
 - **`Context()` / `SetContext()` use Fiber's user context** (`UserContext()` / `SetUserContext()`), so values stored by a middleware (the correlation id from the trace middleware) reach every handler that reads `c.UserContext()`.
-- **`Locals()`, `Next()`, `Status()`, `JSON()` and `SendStatus()` delegate directly** — Fiber's own handlers already return `error`, so no error plumbing is needed.
+- **`Locals()`, `Next()`, `Status()`, `JSON()` and `SendStatus()` delegate directly** — Fiber's own handlers already return `error`, so no error plumbing is needed. A value a native Fiber handler stores with `c.Locals` is readable through `Locals(key)` (Rule 8, *Moving native locals into the request context*).
+- **`Written()` reports a non-empty response body** (`len(c.Response().Body()) > 0`) — true once a response has been written, for example by a native handler that returned `c.Status(...).JSON(...)`. The error handler and `UnhandledErrors` use it to never overwrite a written response.
 
 The query and form validators below also read `Query` and `FormParam` (and file uploads `FormFile`). When a route first needs one of them, add the method to `MiddlewareContext` and delegate it in `fiberCtx` to `c.Query`, `c.FormValue` and `c.FormFile`.
 
@@ -143,9 +156,26 @@ func FiberMiddleware(middleware adapter.Middleware) fiber.Handler {
         return middleware.Handle(context.Fiber(fiberCtx))
     }
 }
+
+func UnhandledErrors(fiberCtx *fiber.Ctx, err error) error {
+    if context.Fiber(fiberCtx).Written() {
+        return nil
+    }
+    return fiber.DefaultErrorHandler(fiberCtx, err)
+}
 ```
 
 All integration-layer middlewares (validators, authorization, CORS, trace, error handler) implement `adapter.Middleware` and are converted to Fiber handlers via `FiberMiddleware()`.
+
+#### Error flow
+
+- **Handling** — the error handler middleware calls `ctx.Next()`, gets the error and maps it with the `ErrorHandler`
+  (which logs it). If `ctx.Written()` is true — a handler already wrote a response, then also returned an error — it
+  returns `nil` without writing; otherwise it writes `ctx.Status(code).JSON(dto)`.
+- **Unhandled** — an error that nothing handled (raised outside the `/v1` group, or above the error handler) reaches the
+  app's `ErrorHandler`, `middleware.UnhandledErrors`, installed with
+  `fiber.New(fiber.Config{DisableStartupMessage: true, ErrorHandler: middleware.UnhandledErrors})`. It skips a written
+  response and otherwise delegates to `fiber.DefaultErrorHandler`.
 
 ---
 
@@ -155,43 +185,50 @@ The router MUST be broken into separate files per controller/domain. A single mo
 
 ```
 internal/infra/server/router/
-├── router.go              ← Main setup: fiber.New(), global middleware, group creation
+├── router.go              ← Main setup: fiber.New(), native lists, global middleware, group creation
+├── native_http.go         ← NativeHttp struct (native handler lists)
 ├── item_routes.go         ← func (r *router) registerItemRoutes(v1 fiber.Router)
 ├── order_routes.go        ← func (r *router) registerOrderRoutes(v1 fiber.Router)
 ├── internal_routes.go     ← func (r *router) registerInternalRoutes(internal fiber.Router)
 └── health_routes.go       ← func (r *router) registerHealthRoutes(public fiber.Router)
 ```
 
-**Main router file** — creates the app, applies global middleware, creates the groups (Rule 9) and calls route
-registrars:
+**Main router file** — creates the app, applies the native lists and global middleware in the order of Rule 8, creates
+the groups (Rule 9) and calls route registrars:
 ```go
 func (r *router) Route() *fiber.App {
-    app := fiber.New(fiber.Config{DisableStartupMessage: true})
+    app := fiber.New(fiber.Config{DisableStartupMessage: true, ErrorHandler: middleware.UnhandledErrors})
     app.Use(recover.New())
+    if r.native.Engine != nil {
+        r.native.Engine(app)
+    }
+    for _, handler := range r.native.Global {
+        app.Use(handler)
+    }
     app.Use(middleware.FiberMiddleware(integrationMiddleware.NewCorsMiddleware()))
 
     public := app.Group("")
     r.registerHealthRoutes(public)
 
     authenticated := app.Group("/v1")
-    for _, groupMiddleware := range r.middlewares {
-        authenticated.Use(groupMiddleware)
+    for _, handler := range slices.Concat(r.middlewares, r.native.Authenticated) {
+        authenticated.Use(handler)
     }
     r.registerItemRoutes(authenticated)
     r.registerOrderRoutes(authenticated)
 
     internal := app.Group("/internal/v1")
-    for _, groupMiddleware := range r.middlewares {
-        internal.Use(groupMiddleware)
+    for _, handler := range slices.Concat(r.middlewares, r.native.Internal, []fiber.Handler{r.internalAuthentication}) {
+        internal.Use(handler)
     }
-    internal.Use(r.internalAuthentication)
     r.registerInternalRoutes(internal)
 
     return app
 }
 ```
 
-- `fiber.Config{DisableStartupMessage: true}` — no startup banner; logging goes through `pkg/logger`.
+- `fiber.Config{DisableStartupMessage: true, ErrorHandler: middleware.UnhandledErrors}` — no startup banner (logging
+  goes through `pkg/logger`); errors nothing handled reach `UnhandledErrors` (Rule 3, *Error flow*).
 - `Route()` returns `*fiber.App` — the infra layer serves it with `app.Listen` (see Example 4).
 
 **Individual route file** — focused on one controller's routes:
@@ -200,8 +237,7 @@ func (r *router) Route() *fiber.App {
 func (r *router) registerItemRoutes(v1 fiber.Router) {
     items := v1.Group("/items")
 
-    items.Post("/",
-        r.authenticate(dto.RouteRequirement{Scope: scopeItemsWrite}),
+    items.Post("/", r.secured(dto.RouteRequirement{Scope: scopeItemsWrite},
         r.validatePayload("ITM-01400", dto.CreateItem{}),
         func(c *fiber.Ctx) error {
             request := c.Locals("CreateItem").(*dto.CreateItem)
@@ -210,10 +246,9 @@ func (r *router) registerItemRoutes(v1 fiber.Router) {
                 return err
             }
             return c.Status(fiber.StatusCreated).JSON(response)
-        })
+        })...)
 
-    items.Get("/:id",
-        r.authenticate(dto.RouteRequirement{Scope: scopeItemsRead}),
+    items.Get("/:id", r.secured(dto.RouteRequirement{Scope: scopeItemsRead},
         r.validatePath("ITM-02400", vartype.UUID, "id"),
         func(c *fiber.Ctx) error {
             response, err := r.itemController.Get(c.UserContext(), c.Locals("id").(string))
@@ -221,10 +256,12 @@ func (r *router) registerItemRoutes(v1 fiber.Router) {
                 return err
             }
             return c.Status(fiber.StatusOK).JSON(response)
-        })
+        })...)
 }
 ```
 
+- Every route that declares a `dto.RouteRequirement` is wrapped in `r.secured(requirement, handlers...)` and spread with
+  `...`: it returns the native `Route(requirement)` handlers, the authorization validator, then the given handlers.
 - Handlers pass `c.UserContext()` to controllers — it carries what `SetContext` stored (correlation id).
 - The path validator stores the parameter as a plain `string`, so handlers read it with `c.Locals("id").(string)`.
 - Handlers respond with `c.Status(status).JSON(body)` or `c.SendStatus(status)`; failures are returned as errors and
@@ -236,10 +273,15 @@ func (r *router) registerItemRoutes(v1 fiber.Router) {
 
 Routes validate input by chaining middleware before the handler. Validators parse and validate input, storing the result in `ctx.Locals()` for the handler to use.
 
-**Helper methods on the router** (delegate to `FiberMiddleware`):
+**Helper methods on the router** (delegate to `FiberMiddleware`; `secured` prepends the native `Route(requirement)`
+handlers and the authorization validator to the route's own handlers):
 ```go
-func (r *router) authenticate(requirement dto.RouteRequirement) fiber.Handler {
-    return middleware.FiberMiddleware(r.authorizationValidator.Validate(requirement))
+func (r *router) secured(requirement dto.RouteRequirement, handlers ...fiber.Handler) []fiber.Handler {
+    var native []fiber.Handler
+    if r.native.Route != nil {
+        native = r.native.Route(requirement)
+    }
+    return slices.Concat(native, []fiber.Handler{middleware.FiberMiddleware(r.authorizationValidator.Validate(requirement))}, handlers)
 }
 
 func (r *router) validatePayload(errorCode string, entity any) fiber.Handler {
@@ -260,10 +302,9 @@ func (r *router) validateQuery(errorCode string, varType enums.VarType, param st
 }
 ```
 
-**Route chain**: scope → path/query validation → payload validation → handler
+**Route chain**: native `Route(requirement)` → scope → path/query validation → payload validation → handler
 ```go
-items.Put("/:id",
-    r.authenticate(dto.RouteRequirement{Scope: scopeItemsWrite}),
+items.Put("/:id", r.secured(dto.RouteRequirement{Scope: scopeItemsWrite},
     r.validatePath("ITM-03400", vartype.UUID, "id"),
     r.validatePayload("ITM-04400", dto.UpdateItem{}),
     func(c *fiber.Ctx) error {
@@ -273,7 +314,7 @@ items.Put("/:id",
             return err
         }
         return c.Status(fiber.StatusOK).JSON(response)
-    })
+    })...)
 ```
 
 ---
@@ -290,6 +331,7 @@ internal/
             ├── cors.go              ← CORS headers
             ├── trace.go             ← Correlation ID extraction/generation
             ├── authorization.go     ← JWT validation & scope checking
+            ├── context_from_locals.go ← Copies native locals into the request context
             └── error_handler.go     ← Error formatting
 ```
 
@@ -328,42 +370,93 @@ The implementations live in `internal/integration/entrypoint/middleware/` and re
 
 ---
 
-### Rule 8: Global Middleware Pipeline
+### Rule 8: Native HTTP order
 
-Global middleware is applied in this order:
-
-1. **Framework-level (infra)**, on the app:
-   - `recover.New()` — Fiber panic recovery.
-   - `middleware.FiberMiddleware(integrationMiddleware.NewCorsMiddleware())` — CORS.
-2. **Application-level (integration, converted to Fiber handlers)**, on the API version group:
-   - trace middleware — correlation IDs.
-   - error handler middleware — error formatting.
-3. **Route-level (per endpoint)**: authorization (`authenticate`) → path/query validation → payload validation → handler.
+Teams attach their own Fiber handlers (a header check, a request-id stamp, an authentication handler) through the
+`router.NativeHttp` lists — never by editing the router. The struct lives in `internal/infra/server/router/native_http.go`:
 
 ```go
-app.Use(recover.New())
-app.Use(middleware.FiberMiddleware(integrationMiddleware.NewCorsMiddleware()))
+// File: internal/infra/server/router/native_http.go
+package router
 
-v1 := app.Group("/v1")
-v1.Use(middleware.FiberMiddleware(integrationMiddleware.NewTraceMiddleware()))
-v1.Use(middleware.FiberMiddleware(integrationMiddleware.NewErrorHandlerMiddleware(errorHandler)))
+import (
+    "github.com/gofiber/fiber/v2"
 
-items.Get("/:id",
-    r.authenticate(dto.RouteRequirement{Scope: scopeItemsRead}),
-    r.validatePath("ITM-02400", vartype.UUID, "id"),
-    handler,
+    "myproject/internal/integration/entrypoint/dto"
 )
+
+// NativeHttp holds framework-native handlers. Within each list, handlers run in slice order.
+type NativeHttp struct {
+    Engine        func(app *fiber.App)                                   // applied once, right after recovery
+    Global        []fiber.Handler                                        // every route, including /health
+    Authenticated []fiber.Handler                                        // the /v1 group, after the neutral group middleware
+    Internal      []fiber.Handler                                        // the /internal/v1 group, before the internal API-key check
+    Route         func(requirement dto.RouteRequirement) []fiber.Handler // each route that declares a requirement, before authorization
+}
 ```
 
+A nil `Engine` or `Route` applies nothing; nil lists apply nothing. The router applies everything in this order:
+
+1. **Recovery** — `recover.New()`.
+2. **`Engine(app)`** — applied once on the `*fiber.App`. With telemetry enabled the default `Engine` in `GetNativeHttp()`
+   installs the telemetry middleware; otherwise it is a no-op.
+3. **`Global`** — every route, including `/health`.
+4. **Built-in global middleware** — unhandled errors (the app error handler, `middleware.UnhandledErrors`, set in
+   `fiber.Config`), then CORS (`middleware.FiberMiddleware(integrationMiddleware.NewCorsMiddleware())`).
+5. **Per group** — the neutral group middleware (trace, error handler), then `Authenticated` on `/v1`, or `Internal` on
+   `/internal/v1` followed by the internal API-key check. `/health` is in neither group.
+6. **Per route with a declared requirement** — `Route(requirement)`, then the authorization validator, path/query
+   validation, payload validation, then the handler (`r.secured`, Rule 5).
+
+Within each list, handlers run in slice order.
+
 In the router the group middlewares arrive already converted (`r.middlewares`, see Example 1), in the order the
-dependency factory lists them as `[]adapter.Middleware` (see Example 4).
+dependency factory lists them as `[]adapter.Middleware` (see Example 4); the native lists arrive as `r.native` from
+`GetNativeHttp()`.
+
+#### Native handler rules
+
+- **To reject, write the response** — `return c.Status(status).JSON(body)` or `return c.SendStatus(status)`.
+- **A written response is never overwritten**, even if the handler also returns an error: the error handler still
+  maps (logs) the error, sees `ctx.Written()` and returns without writing; `UnhandledErrors` skips a written response
+  too.
+- **An error without a written response is handled as before** — inside a group it is mapped by the error handler;
+  elsewhere `UnhandledErrors` delegates to `fiber.DefaultErrorHandler`.
+- **`Route(requirement)` handlers run before the authorization validator**: they may see unauthenticated requests and
+  must not trust an identity unless an `Authenticated` handler established it.
+
+```go
+func requireHeader(c *fiber.Ctx) error {
+    if c.Get("X-Example") == "" {
+        return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"message": "missing X-Example header"})
+    }
+    return c.Next()
+}
+```
+
+#### Moving native locals into the request context
+
+A value a native handler stores with `c.Locals` is readable through `adapter.MiddlewareContext.Locals(key)`. To hand it
+to controllers, place the neutral `NewContextFromLocalsMiddleware` right after the native handler, in the same native
+list, wrapped for Fiber:
+
+```go
+Authenticated: []fiber.Handler{
+    stampCaller,
+    middleware.FiberMiddleware(integrationMiddleware.NewContextFromLocalsMiddleware("caller")),
+},
+```
+
+`NewContextFromLocalsMiddleware(keys ...string)` copies each present local into the request context. Controllers read it
+back with `middleware.LocalFromContext(ctx, "caller")` (the integration middleware package; `nil` when absent) — they
+never import Fiber.
 
 ---
 
 ### Rule 9: Three Route Groups With Attachment Points
 
-Every router exposes exactly three groups, created in `Route()`, so a team can plug in its own authentication
-without touching controllers, DTOs or routes:
+Every router exposes exactly three groups, created in `Route()`, so a team can plug in its own authentication — and
+its own native Fiber handlers — without touching the router, controllers, DTOs or routes:
 
 | Group | Prefix | Authentication | Attachment point |
 |---|---|---|---|
@@ -371,26 +464,42 @@ without touching controllers, DTOs or routes:
 | `authenticated` | `/v1` | per route, from `entrypoint.GetAuthorizationValidator()` | the getter: return your `adapter.AuthorizationValidator` |
 | `internal` | `/internal/v1` | API-key header (`INTERNAL_API_KEY_HEADER` / `INTERNAL_API_KEY`), from `entrypoint.GetInternalAuthentication()` | the getter: return your `adapter.Middleware` |
 
+Native Fiber handlers attach through the `router.NativeHttp` returned by `GetNativeHttp()` in
+`internal/infra/dependency/server/http_native.go` — the only file a team edits for them (order in Rule 8):
+
+| Attachment point | Applies to |
+|---|---|
+| `Engine` | the `*fiber.App`, once, right after recovery |
+| `Global` | every route, including `/health` |
+| `Authenticated` | the `/v1` group, after the neutral group middleware |
+| `Internal` | the `/internal/v1` group, after the neutral group middleware, before the API-key check |
+| `Route(requirement)` | each route that declares a requirement, before the authorization validator |
+
 ```go
 func (r *router) Route() *fiber.App {
-    app := fiber.New(fiber.Config{DisableStartupMessage: true})
+    app := fiber.New(fiber.Config{DisableStartupMessage: true, ErrorHandler: middleware.UnhandledErrors})
     app.Use(recover.New())
+    if r.native.Engine != nil {
+        r.native.Engine(app)
+    }
+    for _, handler := range r.native.Global {
+        app.Use(handler)
+    }
     app.Use(middleware.FiberMiddleware(integrationMiddleware.NewCorsMiddleware()))
 
     public := app.Group("")
     r.registerHealthRoutes(public)
 
     authenticated := app.Group("/v1")
-    for _, groupMiddleware := range r.middlewares {
-        authenticated.Use(groupMiddleware)
+    for _, handler := range slices.Concat(r.middlewares, r.native.Authenticated) {
+        authenticated.Use(handler)
     }
     r.registerItemRoutes(authenticated)
 
     internal := app.Group("/internal/v1")
-    for _, groupMiddleware := range r.middlewares {
-        internal.Use(groupMiddleware)
+    for _, handler := range slices.Concat(r.middlewares, r.native.Internal, []fiber.Handler{r.internalAuthentication}) {
+        internal.Use(handler)
     }
-    internal.Use(r.internalAuthentication)
     r.registerInternalRoutes(internal)
 
     return app
@@ -398,15 +507,20 @@ func (r *router) Route() *fiber.App {
 ```
 
 - **Route requirements.** Every authenticated route declares a `dto.RouteRequirement{Scope, Tags}` and the router
-  passes it to the group's middleware: `r.authenticate(dto.RouteRequirement{Scope: scopeItemsWrite, Tags:
-  []string{"step-up"}})`. The default JWT validator enforces `Scope` and ignores `Tags`; a stricter middleware reads
-  `Tags` to enforce extra rules on specific routes. Never branch on tags in a controller.
+  passes it to `r.secured`, which hands it to the native `Route(requirement)` and to the authorization validator:
+  `r.secured(dto.RouteRequirement{Scope: scopeItemsWrite, Tags: []string{"step-up"}}, handlers...)`. The default JWT
+  validator enforces `Scope` and ignores `Tags`; a stricter middleware — or a native `Route` handler — reads `Tags` to
+  enforce extra rules on specific routes. Internal and health routes declare no requirement and do not use `secured`.
+  Never branch on tags in a controller.
 - **Replacing authentication is a getter change.** The middleware is built in exactly one dependency getter and the
   router only sees the adapter interface. With `--auth none` the getter returns a pass-through and is documented as
-  the slot to fill; no route, controller or test changes when you fill it.
+  the slot to fill (or attach a native authentication handler to `Authenticated`/`Route` in `GetNativeHttp()`); no
+  route, controller or test changes when you fill it.
+- **Adding platform middleware is a `GetNativeHttp()` change**, never a router edit: put the handler in the list that
+  matches where it must run.
 - **The internal key is compared in constant time** and an empty configured key rejects every call (secure default).
-- Group middlewares (trace, error handler) apply to `authenticated` and `internal` alike; the internal guard runs
-  after them so its errors get the standard error DTO.
+- Group middlewares (trace, error handler) apply to `authenticated` and `internal` alike; the `Internal` native list
+  and then the internal guard run after them so their errors get the standard error DTO.
 
 ## Pre-Built Validator Implementations
 
@@ -1062,6 +1176,8 @@ func (a *authorizationValidatorHandler) isAuthorized(token jwt.Token) bool {
 package router
 
 import (
+    "slices"
+
     "github.com/gofiber/fiber/v2"
     "github.com/gofiber/fiber/v2/middleware/recover"
 
@@ -1080,6 +1196,7 @@ type router struct {
     itemController         adapter.ItemController
     internalAuthentication fiber.Handler
     middlewares            []fiber.Handler
+    native                 NativeHttp
 }
 
 func FiberRouter(
@@ -1090,6 +1207,7 @@ func FiberRouter(
     pathValidator adapter.PathValidator,
     internalAuthentication adapter.Middleware,
     middlewares []adapter.Middleware,
+    native NativeHttp,
 ) *router {
     fiberMiddlewares := make([]fiber.Handler, 0, len(middlewares))
     for _, groupMiddleware := range middlewares {
@@ -1103,35 +1221,45 @@ func FiberRouter(
         pathValidator:          pathValidator,
         internalAuthentication: middleware.FiberMiddleware(internalAuthentication),
         middlewares:            fiberMiddlewares,
+        native:                 native,
     }
 }
 
 func (r *router) Route() *fiber.App {
-    app := fiber.New(fiber.Config{DisableStartupMessage: true})
+    app := fiber.New(fiber.Config{DisableStartupMessage: true, ErrorHandler: middleware.UnhandledErrors})
     app.Use(recover.New())
+    if r.native.Engine != nil {
+        r.native.Engine(app)
+    }
+    for _, handler := range r.native.Global {
+        app.Use(handler)
+    }
     app.Use(middleware.FiberMiddleware(integrationMiddleware.NewCorsMiddleware()))
 
     public := app.Group("")
     r.registerHealthRoutes(public)
 
     authenticated := app.Group("/v1")
-    for _, groupMiddleware := range r.middlewares {
-        authenticated.Use(groupMiddleware)
+    for _, handler := range slices.Concat(r.middlewares, r.native.Authenticated) {
+        authenticated.Use(handler)
     }
     r.registerItemRoutes(authenticated)
 
     internal := app.Group("/internal/v1")
-    for _, groupMiddleware := range r.middlewares {
-        internal.Use(groupMiddleware)
+    for _, handler := range slices.Concat(r.middlewares, r.native.Internal, []fiber.Handler{r.internalAuthentication}) {
+        internal.Use(handler)
     }
-    internal.Use(r.internalAuthentication)
     r.registerInternalRoutes(internal)
 
     return app
 }
 
-func (r *router) authenticate(requirement dto.RouteRequirement) fiber.Handler {
-    return middleware.FiberMiddleware(r.authorizationValidator.Validate(requirement))
+func (r *router) secured(requirement dto.RouteRequirement, handlers ...fiber.Handler) []fiber.Handler {
+    var native []fiber.Handler
+    if r.native.Route != nil {
+        native = r.native.Route(requirement)
+    }
+    return slices.Concat(native, []fiber.Handler{middleware.FiberMiddleware(r.authorizationValidator.Validate(requirement))}, handlers)
 }
 
 func (r *router) validatePayload(errorCode string, entity any) fiber.Handler {
@@ -1168,8 +1296,7 @@ const (
 func (r *router) registerItemRoutes(v1 fiber.Router) {
     items := v1.Group("/items")
 
-    items.Post("/",
-        r.authenticate(dto.RouteRequirement{Scope: scopeItemsWrite}),
+    items.Post("/", r.secured(dto.RouteRequirement{Scope: scopeItemsWrite},
         r.validatePayload("ITM-01400", dto.CreateItem{}),
         func(c *fiber.Ctx) error {
             request := c.Locals("CreateItem").(*dto.CreateItem)
@@ -1178,20 +1305,18 @@ func (r *router) registerItemRoutes(v1 fiber.Router) {
                 return err
             }
             return c.Status(fiber.StatusCreated).JSON(response)
-        })
+        })...)
 
-    items.Get("/",
-        r.authenticate(dto.RouteRequirement{Scope: scopeItemsRead}),
+    items.Get("/", r.secured(dto.RouteRequirement{Scope: scopeItemsRead},
         func(c *fiber.Ctx) error {
             response, err := r.itemController.List(c.UserContext())
             if err != nil {
                 return err
             }
             return c.Status(fiber.StatusOK).JSON(response)
-        })
+        })...)
 
-    items.Get("/:id",
-        r.authenticate(dto.RouteRequirement{Scope: scopeItemsRead}),
+    items.Get("/:id", r.secured(dto.RouteRequirement{Scope: scopeItemsRead},
         r.validatePath("ITM-02400", vartype.UUID, "id"),
         func(c *fiber.Ctx) error {
             response, err := r.itemController.Get(c.UserContext(), c.Locals("id").(string))
@@ -1199,10 +1324,9 @@ func (r *router) registerItemRoutes(v1 fiber.Router) {
                 return err
             }
             return c.Status(fiber.StatusOK).JSON(response)
-        })
+        })...)
 
-    items.Put("/:id",
-        r.authenticate(dto.RouteRequirement{Scope: scopeItemsWrite}),
+    items.Put("/:id", r.secured(dto.RouteRequirement{Scope: scopeItemsWrite},
         r.validatePath("ITM-03400", vartype.UUID, "id"),
         r.validatePayload("ITM-04400", dto.UpdateItem{}),
         func(c *fiber.Ctx) error {
@@ -1212,17 +1336,16 @@ func (r *router) registerItemRoutes(v1 fiber.Router) {
                 return err
             }
             return c.Status(fiber.StatusOK).JSON(response)
-        })
+        })...)
 
-    items.Delete("/:id",
-        r.authenticate(dto.RouteRequirement{Scope: scopeItemsWrite, Tags: []string{"step-up"}}),
+    items.Delete("/:id", r.secured(dto.RouteRequirement{Scope: scopeItemsWrite, Tags: []string{"step-up"}},
         r.validatePath("ITM-05400", vartype.UUID, "id"),
         func(c *fiber.Ctx) error {
             if err := r.itemController.Delete(c.UserContext(), c.Locals("id").(string)); err != nil {
                 return err
             }
             return c.SendStatus(fiber.StatusNoContent)
-        })
+        })...)
 }
 ```
 
@@ -1251,7 +1374,7 @@ It calls `adapter.HealthController.Check(ctx)` like any other controller; `Check
 ### Example 4 — Dependency wiring & server start
 
 The router is built once by the infra dependency factory; the group middlewares are listed as `[]adapter.Middleware`
-in pipeline order (trace, then error handler).
+in pipeline order (trace, then error handler), and the native lists come from `GetNativeHttp()`.
 
 ```go
 // File: internal/infra/dependency/server/router.go
@@ -1285,10 +1408,54 @@ func GetApp() *fiber.App {
                     middleware.NewTraceMiddleware(),
                     middleware.NewErrorHandlerMiddleware(entrypoint.GetErrorHandler()),
                 },
+                GetNativeHttp(),
             ).Route()
         })
     }
     return appInstance
+}
+```
+
+The native lists are built in their own getter — the only file a team edits to attach native Fiber handlers. With
+telemetry enabled the default `Engine` installs the telemetry middleware; without it, `Engine` is
+`func(*fiber.App) {}`. `SetNativeHttp` is the test hook: it assigns the received value and never builds.
+
+```go
+// File: internal/infra/dependency/server/http_native.go
+package server
+
+import (
+    "sync"
+
+    "github.com/gofiber/fiber/v2"
+
+    "myproject/internal/infra/server/middleware"
+    "myproject/internal/infra/server/router"
+    "myproject/internal/integration/entrypoint/dto"
+)
+
+var nativeHttpOnce sync.Once
+var nativeHttpInstance *router.NativeHttp
+
+// GetNativeHttp builds the framework-native HTTP pieces. Edit only this body to attach your own.
+func GetNativeHttp() router.NativeHttp {
+    if nativeHttpInstance == nil {
+        nativeHttpOnce.Do(func() {
+            nativeHttpInstance = &router.NativeHttp{
+                Engine:        func(app *fiber.App) { app.Use(middleware.FiberTelemetry()) },
+                Global:        nil,
+                Authenticated: nil,
+                Internal:      nil,
+                Route:         func(dto.RouteRequirement) []fiber.Handler { return nil },
+            }
+        })
+    }
+    return *nativeHttpInstance
+}
+
+func SetNativeHttp(native router.NativeHttp) {
+    nativeHttpOnce.Do(func() {})
+    nativeHttpInstance = &native
 }
 ```
 
@@ -1324,7 +1491,7 @@ func Start() error {
 │                                                           │
 │  router/          → Fiber routes, validation chains       │
 │  context/fiber.go → Wraps fiber.Ctx → MiddlewareContext   │
-│  middleware/       → FiberMiddleware() adapter function    │
+│  middleware/      → FiberMiddleware(), UnhandledErrors()  │
 │                                                           │
 │  ⬇ depends on (via FiberMiddleware adapter)               │
 ├──────────────────────────────────────────────────────────┤
@@ -1397,13 +1564,12 @@ items.Post("/", func(c *fiber.Ctx) error {
 })
 
 // GOOD — validation via middleware chain; the handler reads the already-validated DTO
-items.Post("/",
-    r.authenticate(dto.RouteRequirement{Scope: scopeItemsWrite}),
+items.Post("/", r.secured(dto.RouteRequirement{Scope: scopeItemsWrite},
     r.validatePayload("ITM-01400", dto.CreateItem{}),
     func(c *fiber.Ctx) error {
         request := c.Locals("CreateItem").(*dto.CreateItem)
         ...
-    })
+    })...)
 ```
 
 ---
@@ -1432,10 +1598,12 @@ When creating or reviewing router infrastructure, verify every item:
 - [ ] Router split into separate files per controller/domain
 - [ ] Main router file only handles setup, global middleware, and delegation
 - [ ] Router has the `public`, `authenticated` and `internal` groups; authenticated routes declare a `dto.RouteRequirement`
-- [ ] Validation done via middleware chain helpers (`authenticate`, `validatePayload`, `validatePath`; `validateQuery` once a route needs it)
+- [ ] Routes with a requirement use `r.secured(requirement, handlers...)...`; validation done via middleware chain helpers (`validatePayload`, `validatePath`; `validateQuery` once a route needs it)
 - [ ] Validated data accessed via `c.Locals()` in handlers
 - [ ] Custom middlewares live in `integration/entrypoint/middleware/`
 - [ ] Validator adapter interfaces live in `integration/adapter/` (the implementing layer)
 - [ ] Error codes passed to validators for consistent error responses
-- [ ] Global middleware order: recover → CORS → trace → error handler → route-specific
+- [ ] Native HTTP order: recovery → `Engine` → `Global` → unhandled errors (app error handler) → CORS → trace → error handler → `Authenticated` / `Internal` (+ API-key check) → `Route(requirement)` → authorization → validation → handler
+- [ ] Native Fiber handlers attached only in `GetNativeHttp()` (`internal/infra/dependency/server/http_native.go`), never by editing the router
+- [ ] Error handler and `UnhandledErrors` never overwrite a response already written (`ctx.Written()`)
 - [ ] Follows the comments skill — no inline comments, no unnecessary Go doc comments (see comments.md)

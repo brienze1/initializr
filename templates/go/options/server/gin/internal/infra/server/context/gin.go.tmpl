@@ -84,6 +84,10 @@ func (g *ginCtx) Method(override ...string) string {
 	return g.ctx.Request.Method
 }
 
+func (g *ginCtx) Written() bool {
+	return g.ctx.Writer.Written()
+}
+
 func (g *ginCtx) SendStatus(status int) error {
 	g.ctx.AbortWithStatus(status)
 	return nil

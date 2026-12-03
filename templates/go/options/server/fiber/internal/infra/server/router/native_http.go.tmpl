@@ -1,0 +1,16 @@
+package router
+
+import (
+	"github.com/gofiber/fiber/v2"
+
+	"[[.Module]]/internal/integration/entrypoint/dto"
+)
+
+// NativeHttp holds framework-native handlers. Within each list, handlers run in slice order.
+type NativeHttp struct {
+	Engine        func(app *fiber.App)                                   // applied once, right after recovery
+	Global        []fiber.Handler                                        // every route, including /health
+	Authenticated []fiber.Handler                                        // the /v1 group, after the neutral group middleware
+	Internal      []fiber.Handler                                        // the /internal/v1 group, before the internal API-key check
+	Route         func(requirement dto.RouteRequirement) []fiber.Handler // each route that declares a requirement, before authorization
+}

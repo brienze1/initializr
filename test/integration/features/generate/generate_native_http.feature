@@ -23,7 +23,8 @@ Feature: Generated APIs take framework-native middleware and engine setup from o
     And the file "out/internal/infra/dependency/server/router.go" should contain "GetNativeHttp()"
     And the file "out/internal/infra/server/router/router.go" should not contain "Telemetry"
     And the file "out/test/integration/features/native/native_http.feature" should exist
-    And the file "out/test/integration/steps/native_http_example_test.go" should contain "SetNativeHttp"
+    And the file "out/test/integration/steps/native_http_example_test.go" should contain "func nativeHttpExample(base router.NativeHttp"
+    And the file "out/test/integration/steps/step_definitions_test.go" should contain "SetNativeHttp(nativeHttpExample("
     And no file under "out/internal/infra/server/router" should match "reflect"
     And no file under "out/internal/infra/dependency/server" should match "reflect"
 

@@ -1,0 +1,39 @@
+package server
+
+import (
+	"sync"
+
+	"github.com/gin-gonic/gin"
+
+	[[if has "otel"]]"[[.Module]]/internal/infra/server/middleware"
+	[[end]]"[[.Module]]/internal/infra/server/router"
+	"[[.Module]]/internal/integration/entrypoint/dto"
+)
+
+var nativeHttpOnce sync.Once
+var nativeHttpInstance *router.NativeHttp
+
+// GetNativeHttp builds the framework-native HTTP pieces. Edit only this body to attach your own.
+func GetNativeHttp() router.NativeHttp {
+	if nativeHttpInstance == nil {
+		nativeHttpOnce.Do(func() {
+			nativeHttpInstance = &router.NativeHttp{
+[[- if has "otel"]]
+				Engine:        func(app *gin.Engine) { app.Use(middleware.GinTelemetry()) },
+[[- else]]
+				Engine:        func(*gin.Engine) {},
+[[- end]]
+				Global:        nil,
+				Authenticated: nil,
+				Internal:      nil,
+				Route:         func(dto.RouteRequirement) []gin.HandlerFunc { return nil },
+			}
+		})
+	}
+	return *nativeHttpInstance
+}
+
+func SetNativeHttp(native router.NativeHttp) {
+	nativeHttpOnce.Do(func() {})
+	nativeHttpInstance = &native
+}

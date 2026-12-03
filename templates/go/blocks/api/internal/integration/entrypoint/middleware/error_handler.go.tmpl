@@ -19,5 +19,8 @@ func (e *errorHandlerMiddleware) Handle(ctx adapter.MiddlewareContext) error {
 		return nil
 	}
 	customErr := e.errorHandler.Handle(ctx.Context(), err, nil)
+	if ctx.Written() {
+		return nil
+	}
 	return ctx.Status(customErr.StatusCode()).JSON(customErr.ToDto(logger.GetCorrelationId(ctx.Context())))
 }

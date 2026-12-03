@@ -11,6 +11,8 @@ func registerThenResponseSteps(ctx *godog.ScenarioContext, test *testUtils) {
 	ctx.Step(`^the response should contain the field "([^"]*)" equal to "([^"]*)"$`, test.theResponseShouldContainTheFieldEqualTo)
 	ctx.Step(`^the response field "([^"]*)" should exist$`, test.theResponseFieldShouldExist)
 	ctx.Step(`^the response should contain the field "([^"]*)" array length equal to (\d+)$`, test.theResponseShouldContainTheFieldArrayLengthEqualTo)
+	ctx.Step(`^the response header "([^"]*)" should be "([^"]*)"$`, test.theResponseHeaderShouldBe)
+	ctx.Step(`^the response header "([^"]*)" should not exist$`, test.theResponseHeaderShouldNotExist)
 }
 
 func (t *testUtils) theStatusReturnedShouldBe(status int) error {
@@ -47,6 +49,26 @@ func (t *testUtils) theResponseShouldContainTheFieldArrayLengthEqualTo(field str
 	items, isArray := value.([]any)
 	if !isArray || len(items) != length {
 		return fmt.Errorf("field %q: expected an array of %d items, got %s", field, length, render(value))
+	}
+	return nil
+}
+
+func (t *testUtils) theResponseHeaderShouldBe(name, expected string) error {
+	if t.response == nil {
+		return fmt.Errorf("no request has been made")
+	}
+	if actual := t.response.headers.Get(name); actual != t.expand(expected) {
+		return fmt.Errorf("header %q: expected %q, got %q", name, t.expand(expected), actual)
+	}
+	return nil
+}
+
+func (t *testUtils) theResponseHeaderShouldNotExist(name string) error {
+	if t.response == nil {
+		return fmt.Errorf("no request has been made")
+	}
+	if values := t.response.headers.Values(name); len(values) > 0 {
+		return fmt.Errorf("header %q: expected none, got %q", name, values)
 	}
 	return nil
 }

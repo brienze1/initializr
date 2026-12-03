@@ -15,8 +15,7 @@ const (
 func (r *router) registerItemRoutes(v1 fiber.Router) {
 	items := v1.Group("/items")
 
-	items.Post("/",
-		r.authenticate(dto.RouteRequirement{Scope: scopeItemsWrite}),
+	items.Post("/", r.secured(dto.RouteRequirement{Scope: scopeItemsWrite},
 		r.validatePayload("ITM-01400", dto.CreateItem{}),
 		func(c *fiber.Ctx) error {
 			request := c.Locals("CreateItem").(*dto.CreateItem)
@@ -25,20 +24,18 @@ func (r *router) registerItemRoutes(v1 fiber.Router) {
 				return err
 			}
 			return c.Status(fiber.StatusCreated).JSON(response)
-		})
+		})...)
 
-	items.Get("/",
-		r.authenticate(dto.RouteRequirement{Scope: scopeItemsRead}),
+	items.Get("/", r.secured(dto.RouteRequirement{Scope: scopeItemsRead},
 		func(c *fiber.Ctx) error {
 			response, err := r.itemController.List(c.UserContext())
 			if err != nil {
 				return err
 			}
 			return c.Status(fiber.StatusOK).JSON(response)
-		})
+		})...)
 
-	items.Get("/:id",
-		r.authenticate(dto.RouteRequirement{Scope: scopeItemsRead}),
+	items.Get("/:id", r.secured(dto.RouteRequirement{Scope: scopeItemsRead},
 		r.validatePath("ITM-02400", vartype.UUID, "id"),
 		func(c *fiber.Ctx) error {
 			response, err := r.itemController.Get(c.UserContext(), c.Locals("id").(string))
@@ -46,10 +43,9 @@ func (r *router) registerItemRoutes(v1 fiber.Router) {
 				return err
 			}
 			return c.Status(fiber.StatusOK).JSON(response)
-		})
+		})...)
 
-	items.Put("/:id",
-		r.authenticate(dto.RouteRequirement{Scope: scopeItemsWrite}),
+	items.Put("/:id", r.secured(dto.RouteRequirement{Scope: scopeItemsWrite},
 		r.validatePath("ITM-03400", vartype.UUID, "id"),
 		r.validatePayload("ITM-04400", dto.UpdateItem{}),
 		func(c *fiber.Ctx) error {
@@ -59,15 +55,14 @@ func (r *router) registerItemRoutes(v1 fiber.Router) {
 				return err
 			}
 			return c.Status(fiber.StatusOK).JSON(response)
-		})
+		})...)
 
-	items.Delete("/:id",
-		r.authenticate(dto.RouteRequirement{Scope: scopeItemsWrite, Tags: []string{"step-up"}}),
+	items.Delete("/:id", r.secured(dto.RouteRequirement{Scope: scopeItemsWrite, Tags: []string{"step-up"}},
 		r.validatePath("ITM-05400", vartype.UUID, "id"),
 		func(c *fiber.Ctx) error {
 			if err := r.itemController.Delete(c.UserContext(), c.Locals("id").(string)); err != nil {
 				return err
 			}
 			return c.SendStatus(fiber.StatusNoContent)
-		})
+		})...)
 }

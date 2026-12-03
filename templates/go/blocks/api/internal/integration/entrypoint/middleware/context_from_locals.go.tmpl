@@ -1,0 +1,30 @@
+package middleware
+
+import (
+	"context"
+
+	"[[.Module]]/internal/integration/adapter"
+)
+
+type localsKey string
+
+type contextFromLocalsMiddleware struct {
+	keys []string
+}
+
+func NewContextFromLocalsMiddleware(keys ...string) adapter.Middleware {
+	return &contextFromLocalsMiddleware{keys: keys}
+}
+
+func (c *contextFromLocalsMiddleware) Handle(ctx adapter.MiddlewareContext) error {
+	for _, key := range c.keys {
+		if value := ctx.Locals(key); value != nil {
+			ctx.SetContext(context.WithValue(ctx.Context(), localsKey(key), value))
+		}
+	}
+	return ctx.Next()
+}
+
+func LocalFromContext(ctx context.Context, key string) any {
+	return ctx.Value(localsKey(key))
+}

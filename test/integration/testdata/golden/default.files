@@ -105,6 +105,7 @@
 ./internal/infra/dependency/integration/item_persistence.go
 ./internal/infra/dependency/integration/jwk_webservice.go
 ./internal/infra/dependency/lifecycle/registry.go
+./internal/infra/dependency/server/http_native.go
 ./internal/infra/dependency/server/router.go
 ./internal/infra/properties/properties.go
 ./internal/infra/server/context/fiber.go
@@ -112,6 +113,7 @@
 ./internal/infra/server/router/health_routes.go
 ./internal/infra/server/router/internal_routes.go
 ./internal/infra/server/router/item_routes.go
+./internal/infra/server/router/native_http.go
 ./internal/infra/server/router/router.go
 ./internal/integration/adapter/authorization_validator.go
 ./internal/integration/adapter/error_handler.go
@@ -137,6 +139,7 @@
 ./internal/integration/entrypoint/enums/vartype/value.go
 ./internal/integration/entrypoint/middleware/api_key.go
 ./internal/integration/entrypoint/middleware/authorization.go
+./internal/integration/entrypoint/middleware/context_from_locals.go
 ./internal/integration/entrypoint/middleware/cors.go
 ./internal/integration/entrypoint/middleware/error_handler.go
 ./internal/integration/entrypoint/middleware/path_validator.go
@@ -164,13 +167,16 @@
 ./test/integration/features/items/items_auth.feature
 ./test/integration/features/items/items_crud.feature
 ./test/integration/features/items/items_internal.feature
+./test/integration/features/native/native_http.feature
 ./test/integration/mock/api.go
 ./test/integration/mock/jwks.go
 ./test/integration/mock/time.go
 ./test/integration/steps/given_api_steps_test.go
 ./test/integration/steps/given_env_steps_test.go
+./test/integration/steps/given_native_http_steps_test.go
 ./test/integration/steps/given_token_steps_test.go
 ./test/integration/steps/helpers_test.go
+./test/integration/steps/native_http_example_test.go
 ./test/integration/steps/step_definitions_test.go
 ./test/integration/steps/then_api_steps_test.go
 ./test/integration/steps/then_response_steps_test.go
