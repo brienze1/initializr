@@ -3,6 +3,14 @@ name: release
 on:
   push:
     tags: ["v*"]
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -10,16 +18,34 @@ permissions:
 jobs:
   release:
     name: release
+    if: github.event_name == 'push' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.workflow_run.head_sha || github.ref }}
           fetch-depth: 0
+      - name: Tag the CI-tested commit on main
+        id: tag
+        if: github.event_name == 'workflow_run'
+        run: |
+          version="$(scripts/next-version.sh HEAD)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ -z "$version" ]; then
+            echo "HEAD is already tagged; nothing to release"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$version" -m "$version"
+          git push origin "$version"
       - uses: actions/setup-go@v5
+        if: github.event_name == 'push' || steps.tag.outputs.version != ''
         with:
           go-version-file: go.mod
       - uses: goreleaser/goreleaser-action@v6
+        if: github.event_name == 'push' || steps.tag.outputs.version != ''
         with:
           distribution: goreleaser
           version: "~> v2.20"

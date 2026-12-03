@@ -131,7 +131,10 @@ make release-snapshot   # local GoReleaser dry run into dist/ (needs goreleaser)
 
 ### Releasing
 
-Push a `vX.Y.Z` tag on `main`. The `release` workflow runs GoReleaser: it builds darwin/linux × amd64/arm64,
+Releases are automatic. When the `ci` workflow passes on a push to `main`, the `release` workflow tags that commit
+with the next version from `scripts/next-version.sh` — a `feat` commit or breaking change since the latest tag bumps
+the minor version, anything else the patch — and runs GoReleaser. A hand-pushed `vX.Y.Z` tag releases the same way.
+GoReleaser builds darwin/linux × amd64/arm64,
 publishes the GitHub release with checksums, and writes `Casks/initializr.rb` to
 [`brienze1/homebrew-tap`](https://github.com/brienze1/homebrew-tap) using the `HOMEBREW_TAP_TOKEN` secret (a
 fine-grained token with *Contents: read and write* on the tap only). Tags with a pre-release suffix (`v1.0.0-rc1`)
