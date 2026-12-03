@@ -186,5 +186,10 @@ PR.**
 ## Step 8 — Continue the flow automatically
 
 The user wants the task flow to run end to end without being asked. Once the red features are pushed and every
-pre-existing scenario is still green, invoke `/implement-task <INIT-ID>` yourself (Skill tool) — do not stop and
-wait.
+pre-existing scenario is still green, continue with `/implement-task <INIT-ID>` yourself — do not stop and wait.
+
+**Run this repository's command, not the global one.** A user-level `implement-task` (in `~/.claude/commands/`,
+Linear-based, never opens a PR) has the same name and wins when invoked through the Skill tool. So do not call the
+Skill tool for it: read `.claude/commands/implement-task.md` from this repo and execute it in place with
+`$ARGUMENTS` = `<INIT-ID>`. Its phases run through PR → merge → release; the flow is not done until the release
+is published.

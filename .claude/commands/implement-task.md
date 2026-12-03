@@ -1,9 +1,11 @@
 ---
-description: "Implement a task end-to-end (GitHub issue or free description): research → plan → branch → red BDD → green impl → refactor-diff loop → push → validate → PR → merge"
+description: "Implement a task end-to-end (GitHub issue or free description): research → plan → branch → red BDD → green impl → refactor-diff loop → push → validate → PR → merge → release"
 ---
 
-You are implementing a task end-to-end. Execute the phases below **strictly in order**. Do not skip a phase and do not reorder. The run ends with a pull request that is opened and merged once every validation is green (Phase 9). This
-command opens and merges PRs — that is intended for this repository.
+You are implementing a task end-to-end. Execute the phases below **strictly in order**. Do not skip a phase and do not reorder. The run ends with a pull request that is opened and merged once every validation is green (Phase 9), then a
+published release (Phase 10). This command opens and merges PRs and tags releases — that is intended for this
+repository, and none of it waits for the user. A global `~/.claude/commands/implement-task.md` with the same name
+forbids PRs: it does not apply here; when this file is what you are executing, follow this file.
 
 This is a **single repo**: the service code (`cmd/`, `internal/`, `pkg/`), its BDD suite (`test/integration/`) and its Spec Kit specs (`specs/`) all live here. Everything — spec, tests, implementation — ships on **one branch**.
 
@@ -11,7 +13,7 @@ The full task flow, all on that branch:
 
 ```
 /research-task → /spec-task → /create-tests → /implement-task
-  (issue desc)     (specs/)     (red .feature)   (green code → push)
+  (issue desc)     (specs/)     (red .feature)   (green code → push → PR → merge → release)
 ```
 
 Earlier steps are optional — this command works from a bare issue or description too — but when they ran, **their output is your starting point**: the spec in `specs/<INIT-ID>-<slug>/` is the source of truth for *what* to build, and the red features `/create-tests` pushed are the tests you must turn green.
@@ -192,6 +194,30 @@ once the changes are proven trustworthy by **all** of the gates below.
 
 ---
 
+## Phase 10 — Release (always)
+
+Deployment is a `v*` tag: `.github/workflows/release.yml` runs GoReleaser, which publishes the GitHub release and the
+Homebrew cask. Always release after the merge — do not stop and ask.
+
+1. `git fetch origin --tags` and take the merge commit on `origin/main` from Phase 9. Wait for the `ci` workflow of
+   that push to `main` to finish green (`gh run list --repo brienze1/initializr --branch main --workflow ci --limit 1`,
+   then `gh run watch <id>` in the background). Never tag a commit whose `main` CI is red or still running.
+2. Version: latest tag `vX.Y.Z` (`git tag --sort=-v:refname | head -1`). Any `feat(` commit or breaking change in
+   `vX.Y.Z..<merge commit>` → `vX.(Y+1).0`; only fixes/refactors/docs/tests → `vX.Y.(Z+1)`. Stay below `v1` unless
+   the user says otherwise.
+3. Tag the merge commit and push the tag:
+   ```bash
+   git tag -a vX.Y.Z <merge-sha> -m "vX.Y.Z: <INIT-ID> <issue title>"
+   git push origin vX.Y.Z
+   ```
+4. Watch the `release` workflow run for that tag (`gh run watch <id>` in the background). If it fails, read
+   `gh run view <id> --log-failed`; fix forward on a new task branch through Phases 3–9 and release the next patch —
+   never move or delete a pushed tag.
+5. Confirm `gh release view vX.Y.Z --repo brienze1/initializr` lists the archives, and report the release URL. Issue
+   mode: add the version to the final issue comment.
+
+---
+
 ## Rules
 
 - Phases run in the exact order above. Research gates all code; the plan is shown, not approved — never stop for plan approval.
@@ -204,4 +230,5 @@ once the changes are proven trustworthy by **all** of the gates below.
 - Loop `/refactor-diff` until CLEAN, then stop.
 - `REFACTORING_REPORT.md` is git-ignored, never committed.
 - Push, run `make validate` + `make gate-full`, open a PR into `main`, and merge it once those and any CI checks are green — always; never merge red.
+- After the merge, tag the next version on the green `main` merge commit and see the release workflow publish it — always; never tag red, never move a pushed tag.
 - Honour the repo's Clean Architecture skills and BDD-first discipline throughout.

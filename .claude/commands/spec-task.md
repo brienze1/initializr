@@ -22,7 +22,7 @@ task id, e.g. `init-008`; see `.claude/skills/github-issues.md`):
 
 ```
 /research-task → /spec-task → /create-tests → /implement-task
-  (issue desc)     (specs/)     (red .feature)   (green code → push → PR → merge on green CI)
+  (issue desc)     (specs/)     (red .feature)   (green code → push → PR → merge on green CI → release)
 ```
 
 ## Non-negotiable rules
@@ -350,6 +350,8 @@ The user wants the task flow to run end to end without being asked. Once the Ste
 pushed, invoke `/create-tests <INIT-ID>` yourself (Skill tool) on the same branch — do not stop and wait. Stop
 instead only if something is genuinely open (a gap you could not close), and say so.
 
-The chain always ends merged: `/create-tests` invokes `/implement-task`, whose last phase opens the pull request
-into `main` and merges it once every GitHub Actions check passes (fixing and re-pushing until they do). This
-command itself only pushes the spec — the PR covers spec, tests and implementation together.
+The chain always ends released: `/create-tests` continues with this repository's `/implement-task`
+(`.claude/commands/implement-task.md`, executed in place — never the global command of the same name), which opens
+the pull request into `main`, merges it once every check passes (fixing and re-pushing until they do), then tags a
+release and waits for the published Homebrew build. No step in the chain stops to ask for a PR, a merge or a release.
+This command itself only pushes the spec — the PR covers spec, tests and implementation together.

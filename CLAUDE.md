@@ -162,7 +162,7 @@ task has an id `INIT-NNN` in its issue title and one branch (the lowercased id, 
 
 ```
 /research-task → /spec-task → /create-tests → /implement-task
-  (issue desc)     (specs/)     (red .feature)   (green code → push → PR → merge on green CI)
+  (issue desc)     (specs/)     (red .feature)   (green code → push → PR → merge on green CI → release)
 ```
 
 - `/research-task <issue>` — verify the issue against the code, resolve questions, rewrite the issue. No code.
@@ -170,7 +170,9 @@ task has an id `INIT-NNN` in its issue title and one branch (the lowercased id, 
   `specs/<INIT-ID>-<slug>/`, zero open questions, commit + push.
 - `/create-tests <issue>` — red BDD features from the spec, commit + push to the task branch.
 - `/implement-task <issue | description>` — fresh branch off `origin/main`, red → green, `/refactor-diff` until clean,
-  push, PR, merge once CI is green (never merge red).
+  push, PR, merge once CI is green (never merge red), then tag the next `v*` release and watch GoReleaser publish it.
+  It is this repo's `.claude/commands/implement-task.md`; a global command of the same name (no PRs) shadows it in
+  the Skill tool, so the chain executes the repo file directly.
 - `/refactor-diff` — refactor only the files changed vs `main` plus uncommitted work. Runs in-session, never commits.
 
 Spec Kit skills (`speckit-*`) are also available directly.
