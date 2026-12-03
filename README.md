@@ -111,7 +111,7 @@ claude mcp add initializr -- initializr mcp
 | Tool | Same as | Inputs |
 |---|---|---|
 | `catalog` | `initializr catalog -o json` | none |
-| `new` | `initializr new` | `language`, `name`, `module`, `dir`, `entrypoint`, `with` (list), `options` (block options by name, e.g. `{"server": "gin", "auth": "none"}`), `dryRun`, `force` |
+| `new` | `initializr new` | `language`, `name`, `module`, `dir`, `entrypoint`, `with` (list), `options` (block options by name, e.g. `{"server": "gin", "auth": "none"}`), `auth`, `server`, `dbSchema` (the same block options as flat inputs, like the CLI flags; a value contradicting `options` is invalid input), `dryRun`, `force`, `git`, `github`, `visibility` |
 
 Each result carries the CLI's JSON envelope (`schemaVersion`, `command`, `result`) as structured content and as
 JSON text. A failed call is a tool error whose envelope holds the CLI error contract (`code`, `class`, `message`,

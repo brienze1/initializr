@@ -1,6 +1,7 @@
 package server
 
 import (
+	"slices"
 	"net/http"
 	"sync"
 
@@ -14,6 +15,7 @@ import (
 [[- end]]
 	"[[.Module]]/internal/integration/adapter"
 	"[[.Module]]/internal/integration/entrypoint/middleware"
+	"[[.Module]]/internal/integration/entrypoint/route"
 )
 
 var appOnce sync.Once
@@ -23,11 +25,11 @@ func GetApp() http.Handler {
 	if appInstance == nil {
 		appOnce.Do(func() {
 			appInstance = router.GinRouter(
-				entrypoint.GetHealthController(),
-				entrypoint.GetItemController(),
+				slices.Concat(
+					route.Health(entrypoint.GetHealthController()),
+					route.Item(entrypoint.GetItemController(), entrypoint.GetPayloadValidator(), entrypoint.GetPathValidator()),
+				),
 				entrypoint.GetAuthorizationValidator(),
-				entrypoint.GetPayloadValidator(),
-				entrypoint.GetPathValidator(),
 				entrypoint.GetInternalAuthentication(),
 				[]adapter.Middleware{
 					middleware.NewTraceMiddleware(),

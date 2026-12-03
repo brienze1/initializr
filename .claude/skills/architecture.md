@@ -98,6 +98,9 @@ project-root/
 │   │   │   │   └── validation_error.go
 │   │   │   ├── validator/                      → Skill: rest-router (validators section)
 │   │   │   │   └── custom.go
+│   │   │   ├── route/                          → Skill: rest-router (Rule 4) — route declarations per controller
+│   │   │   │   ├── route.go
+│   │   │   │   └── user.go
 │   │   │   ├── middleware/                     → Skill: rest-router (middleware section)
 │   │   │   │   ├── cors.go
 │   │   │   │   ├── trace.go
@@ -153,8 +156,7 @@ project-root/
 │       ├── server/                             → Skill: rest-router
 │       │   ├── router/
 │       │   │   ├── router.go
-│       │   │   ├── native_http.go               ← framework-native handler slots (built in dependency/server)
-│       │   │   └── user_routes.go
+│       │   │   └── native_http.go               ← framework-native handler slots (built in dependency/server)
 │       │   ├── context/
 │       │   │   └── <framework>.go               ← one per HTTP framework
 │       │   └── middleware/
@@ -288,7 +290,8 @@ Returns domain entity (entity.User)
 | Integration adapter | `internal/integration/adapter/` | adapters |
 | Custom middleware | `internal/integration/entrypoint/middleware/` | rest-router |
 | Input validator | `internal/integration/entrypoint/validator/` | rest-router |
-| HTTP router/routes | `internal/infra/server/router/` | rest-router |
+| HTTP route declarations | `internal/integration/entrypoint/route/` | rest-router |
+| HTTP router (binding) | `internal/infra/server/router/` | rest-router |
 | Framework context wrapper | `internal/infra/server/context/` | rest-router |
 | Dependency factory | `internal/infra/dependency/{type}/` | dependency-injection |
 | Environment config | `internal/infra/properties/` | properties |
@@ -307,7 +310,7 @@ Returns domain entity (entity.User)
 ```
 HTTP Request
     ↓
-[infra] HTTP framework router → validates (scope, path, query, payload) via middleware chain
+[infra] HTTP framework router → binds the route declared in internal/integration/entrypoint/route/ → validates (scope, path, query, payload) via its middleware chain
     ↓
 [infra] The framework middleware adapter converts the framework's handler → adapter.Middleware
     ↓

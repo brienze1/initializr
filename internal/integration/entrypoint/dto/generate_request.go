@@ -19,21 +19,6 @@ type GenerateRequest struct {
 	Force  bool `json:"force"`
 }
 
-func NewGenerateRequest(language, name, module, dir, entrypoint string, with []string, options map[string]string, dryRun, force bool, publication PublicationRequest) GenerateRequest {
-	return GenerateRequest{
-		Language:           language,
-		Name:               name,
-		Module:             module,
-		Dir:                dir,
-		Entrypoint:         entrypoint,
-		With:               append([]string{}, with...),
-		Options:            maps.Clone(options),
-		DryRun:             dryRun,
-		Force:              force,
-		PublicationRequest: publication,
-	}
-}
-
 func (g GenerateRequest) ToEntity() entity.GenerationRequest {
 	return entity.GenerationRequest{
 		Name:         entity.ProjectName{Value: g.Name},

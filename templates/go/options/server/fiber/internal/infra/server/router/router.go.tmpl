@@ -8,20 +8,18 @@ import (
 
 	"[[.Module]]/internal/infra/server/middleware"
 	"[[.Module]]/internal/integration/adapter"
-	"[[.Module]]/internal/integration/entrypoint/dto"
 	"[[.Module]]/internal/integration/entrypoint/enums"
+	"[[.Module]]/internal/integration/entrypoint/enums/routegroup"
 	integrationMiddleware "[[.Module]]/internal/integration/entrypoint/middleware"
+	"[[.Module]]/internal/integration/entrypoint/route"
 [[- if has "worker"]]
 	"[[.Module]]/pkg/errs"
 [[- end]]
 )
 
 type router struct {
+	routes                 []route.Route
 	authorizationValidator adapter.AuthorizationValidator
-	payloadValidator       adapter.PayloadValidator
-	pathValidator          adapter.PathValidator
-	healthController       adapter.HealthController
-	itemController         adapter.ItemController
 	internalAuthentication fiber.Handler
 	middlewares            []fiber.Handler
 	native                 NativeHttp
@@ -31,11 +29,8 @@ type router struct {
 }
 
 func FiberRouter(
-	healthController adapter.HealthController,
-	itemController adapter.ItemController,
+	routes []route.Route,
 	authorizationValidator adapter.AuthorizationValidator,
-	payloadValidator adapter.PayloadValidator,
-	pathValidator adapter.PathValidator,
 	internalAuthentication adapter.Middleware,
 	middlewares []adapter.Middleware,
 	native NativeHttp,
@@ -48,11 +43,8 @@ func FiberRouter(
 		fiberMiddlewares = append(fiberMiddlewares, middleware.FiberMiddleware(groupMiddleware))
 	}
 	return &router{
-		healthController:       healthController,
-		itemController:         itemController,
+		routes:                 routes,
 		authorizationValidator: authorizationValidator,
-		payloadValidator:       payloadValidator,
-		pathValidator:          pathValidator,
 		internalAuthentication: middleware.FiberMiddleware(internalAuthentication),
 		middlewares:            fiberMiddlewares,
 		native:                 native,
@@ -74,7 +66,7 @@ func (r *router) Route() *fiber.App {
 	app.Use(middleware.FiberMiddleware(integrationMiddleware.NewCorsMiddleware()))
 
 	public := app.Group("")
-	r.registerHealthRoutes(public)
+	r.register(public, routegroup.Public)
 [[- if has "worker"]]
 	if !r.servesApi {
 		app.Use(func(c *fiber.Ctx) error {
@@ -88,29 +80,35 @@ func (r *router) Route() *fiber.App {
 	for _, handler := range slices.Concat(r.middlewares, r.native.Authenticated) {
 		authenticated.Use(handler)
 	}
-	r.registerItemRoutes(authenticated)
+	r.register(authenticated, routegroup.Authenticated)
 
 	internal := app.Group("/internal/v1")
 	for _, handler := range slices.Concat(r.middlewares, r.native.Internal, []fiber.Handler{r.internalAuthentication}) {
 		internal.Use(handler)
 	}
-	r.registerInternalRoutes(internal)
+	r.register(internal, routegroup.Internal)
 
 	return app
 }
 
-func (r *router) secured(requirement dto.RouteRequirement, handlers ...fiber.Handler) []fiber.Handler {
-	var native []fiber.Handler
-	if r.native.Route != nil {
-		native = r.native.Route(requirement)
+func (r *router) register(group fiber.Router, routeGroup enums.RouteGroup) {
+	for _, declared := range r.routes {
+		if declared.Group == routeGroup {
+			group.Add(declared.Method, declared.Path, r.handlers(declared)...)
+		}
 	}
-	return slices.Concat(native, []fiber.Handler{middleware.FiberMiddleware(r.authorizationValidator.Validate(requirement))}, handlers)
 }
 
-func (r *router) validatePayload(errorCode string, entity any) fiber.Handler {
-	return middleware.FiberMiddleware(r.payloadValidator.Validate(errorCode, entity))
-}
-
-func (r *router) validatePath(errorCode string, varType enums.VarType, param string) fiber.Handler {
-	return middleware.FiberMiddleware(r.pathValidator.Validate(errorCode, varType, param))
+func (r *router) handlers(declared route.Route) []fiber.Handler {
+	var handlers []fiber.Handler
+	if declared.Requirement != nil {
+		if r.native.Route != nil {
+			handlers = append(handlers, r.native.Route(*declared.Requirement)...)
+		}
+		handlers = append(handlers, middleware.FiberMiddleware(r.authorizationValidator.Validate(*declared.Requirement)))
+	}
+	for _, validation := range declared.Validations {
+		handlers = append(handlers, middleware.FiberMiddleware(validation))
+	}
+	return append(handlers, middleware.FiberMiddleware(declared.Handle))
 }
