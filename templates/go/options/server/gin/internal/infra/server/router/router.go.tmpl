@@ -25,6 +25,7 @@ type router struct {
 	itemController         adapter.ItemController
 	internalAuthentication gin.HandlerFunc
 	middlewares            []gin.HandlerFunc
+	native                 NativeHttp
 [[- if has "worker"]]
 	servesApi              bool
 [[- end]]
@@ -38,6 +39,7 @@ func GinRouter(
 	pathValidator adapter.PathValidator,
 	internalAuthentication adapter.Middleware,
 	middlewares []adapter.Middleware,
+	native NativeHttp,
 [[- if has "worker"]]
 	servesApi bool,
 [[- end]]
@@ -54,6 +56,7 @@ func GinRouter(
 		pathValidator:          pathValidator,
 		internalAuthentication: middleware.GinMiddleware(internalAuthentication),
 		middlewares:            ginMiddlewares,
+		native:                 native,
 [[- if has "worker"]]
 		servesApi:              servesApi,
 [[- end]]
@@ -65,9 +68,10 @@ func (r *router) Route() http.Handler {
 	app := gin.New()
 	app.HandleMethodNotAllowed = true
 	app.Use(gin.RecoveryWithWriter(io.Discard))
-[[- if has "otel"]]
-	app.Use(middleware.GinTelemetry())
-[[- end]]
+	if r.native.Engine != nil {
+		r.native.Engine(app)
+	}
+	app.Use(r.native.Global...)
 	app.Use(middleware.UnhandledErrors())
 	app.Use(middleware.GinMiddleware(integrationMiddleware.NewCorsMiddleware()))
 
@@ -82,17 +86,21 @@ func (r *router) Route() http.Handler {
 	}
 [[- end]]
 
-	authenticated := app.Group("/v1", r.middlewares...)
+	authenticated := app.Group("/v1", slices.Concat(r.middlewares, r.native.Authenticated)...)
 	r.registerItemRoutes(authenticated)
 
-	internal := app.Group("/internal/v1", append(slices.Clone(r.middlewares), r.internalAuthentication)...)
+	internal := app.Group("/internal/v1", slices.Concat(r.middlewares, r.native.Internal, []gin.HandlerFunc{r.internalAuthentication})...)
 	r.registerInternalRoutes(internal)
 
 	return app
 }
 
-func (r *router) authenticate(requirement dto.RouteRequirement) gin.HandlerFunc {
-	return middleware.GinMiddleware(r.authorizationValidator.Validate(requirement))
+func (r *router) secured(requirement dto.RouteRequirement, handlers ...gin.HandlerFunc) []gin.HandlerFunc {
+	var native []gin.HandlerFunc
+	if r.native.Route != nil {
+		native = r.native.Route(requirement)
+	}
+	return slices.Concat(native, []gin.HandlerFunc{middleware.GinMiddleware(r.authorizationValidator.Validate(requirement))}, handlers)
 }
 
 func (r *router) validatePayload(errorCode string, entity any) gin.HandlerFunc {

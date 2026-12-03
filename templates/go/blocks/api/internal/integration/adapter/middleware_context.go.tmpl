@@ -15,4 +15,5 @@ type MiddlewareContext interface {
 	PathParam(s string) string
 	Set(header string, value string)
 	SendStatus(status int) error
+	Written() bool
 }

@@ -12,3 +12,10 @@ func FiberMiddleware(middleware adapter.Middleware) fiber.Handler {
 		return middleware.Handle(context.Fiber(fiberCtx))
 	}
 }
+
+func UnhandledErrors(fiberCtx *fiber.Ctx, err error) error {
+	if context.Fiber(fiberCtx).Written() {
+		return nil
+	}
+	return fiber.DefaultErrorHandler(fiberCtx, err)
+}

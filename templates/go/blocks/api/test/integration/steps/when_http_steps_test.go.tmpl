@@ -45,7 +45,7 @@ func (t *testUtils) call(method, path string, payload []byte) error {
 	if err != nil {
 		return err
 	}
-	t.response = &response{status: httpResponse.StatusCode, body: body}
+	t.response = &response{status: httpResponse.StatusCode, body: body, headers: httpResponse.Header}
 	return nil
 }
 

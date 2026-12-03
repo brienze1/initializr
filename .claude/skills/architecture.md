@@ -145,11 +145,15 @@ project-root/
 │       │   │   └── client.go
 │       │   ├── lifecycle/
 │       │   │   └── registry.go              ← shutdown registry (Skill: pkg-lifecycle)
+│       │   ├── server/
+│       │   │   ├── router.go                ← GetApp()
+│       │   │   └── http_native.go           ← GetNativeHttp() — framework-native HTTP pieces
 │       │   └── storage/
 │       │       └── cloud_storage.go
 │       ├── server/                             → Skill: rest-router
 │       │   ├── router/
 │       │   │   ├── router.go
+│       │   │   ├── native_http.go               ← framework-native handler slots (built in dependency/server)
 │       │   │   └── user_routes.go
 │       │   ├── context/
 │       │   │   └── <framework>.go               ← one per HTTP framework

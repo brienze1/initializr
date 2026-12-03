@@ -1,0 +1,86 @@
+#language: en
+#utf-8
+
+@all @native_http
+Feature: Framework-native handlers attached through the native HTTP getter
+
+  Background:
+[[ if eq (option "auth") "jwt" -]]
+    Given the header contains a token with the scopes "items:read items:write"
+[[ end -]]
+[[ if has "http-client" -]]
+    [[if eq (option "auth") "jwt"]]And[[else]]Given[[end]] the "POST" request to "/v1/validate-item" returns status 200 with the following response
+      """
+      {"valid": true}
+      """
+[[ end -]]
+    [[if or (eq (option "auth") "jwt") (has "http-client")]]And[[else]]Given[[end]] I call "POST" "/v1/items" with the following payload
+      """
+      {"name": "Coffee", "description": "Dark roast"}
+      """
+    And I save the response field "id" as "item_id"
+
+  @native_http_global
+  Scenario: A global native handler runs on every route, including the health check
+    Given the native HTTP example is enabled
+    And the header contains the key "X-Native-Tenant" with "tenant-a"
+    And the header contains the key "X-Api-Key" with "test-internal-key"
+    When I call "GET" "/health"
+    Then the status returned should be 200
+    And the response header "X-Native-Global" should be "on"
+    When I call "GET" "/v1/items"
+    Then the status returned should be 200
+    And the response header "X-Native-Global" should be "on"
+    When I call "GET" "/internal/v1/items/{{item_id}}"
+    Then the status returned should be 200
+    And the response header "X-Native-Global" should be "on"
+    Given the header contains the key "X-Native-Global-Reject" with "true"
+    When I call "GET" "/health"
+    Then the status returned should be 403
+    And the response should contain the field "code" equal to "NATIVE-03403"
+
+  @native_http_authenticated
+  Scenario: An authenticated-group native handler rejects with its own response while health and internal routes are unaffected
+    Given the native HTTP example is enabled
+    When I call "GET" "/v1/items"
+    Then the status returned should be 403
+    And the response should contain the field "code" equal to "NATIVE-01403"
+    When I call "GET" "/health"
+    Then the status returned should be 200
+    Given the header contains the key "X-Api-Key" with "test-internal-key"
+    When I call "GET" "/internal/v1/items/{{item_id}}"
+    Then the status returned should be 200
+    And the response should contain the field "id" equal to "{{item_id}}"
+
+  @native_http_route
+  Scenario: A per-route native handler sees the route requirement and enforces its own rule
+    Given the native HTTP example is enabled
+    And the header contains the key "X-Native-Tenant" with "tenant-a"
+    When I call "GET" "/v1/items"
+    Then the status returned should be 200
+    And the response header "X-Native-Scope" should be "items:read"
+    When I call "DELETE" "/v1/items/{{item_id}}"
+    Then the status returned should be 403
+    And the response should contain the field "code" equal to "NATIVE-02403"
+    Given the header contains the key "X-Native-Step-Up" with "true"
+    When I call "DELETE" "/v1/items/{{item_id}}"
+    Then the status returned should be 204
+    And the response header "X-Native-Scope" should be "items:write"
+
+  @native_http_context
+  Scenario: A value a native handler stores in the framework locals reaches the request context
+    Given the native HTTP example is enabled
+    And the header contains the key "X-Native-Tenant" with "tenant-a"
+    When I call "GET" "/v1/items"
+    Then the status returned should be 200
+    And the response header "X-Native-Tenant-Seen" should be "tenant-a"
+
+  @native_http_disabled
+  Scenario: Without native handlers enabled the routes behave as before
+    When I call "GET" "/v1/items"
+    Then the status returned should be 200
+    And the response header "X-Native-Global" should not exist
+    And the response header "X-Native-Scope" should not exist
+    When I call "GET" "/health"
+    Then the status returned should be 200
+    And the response header "X-Native-Global" should not exist

@@ -30,7 +30,17 @@ internal/
             ├── item_routes.go          ← Routes for item controller
             ├── internal_routes.go      ← Routes for the internal group
             ├── health_routes.go        ← Health route
+            ├── native_http.go          ← NativeHttp: framework-native handler lists (Rule 8)
             └── router.go               ← Main router setup & app creation
+```
+
+The native handler lists are built in the dependency factory, the only file a team edits to attach native gin
+handlers:
+
+```
+internal/infra/dependency/server/
+├── http_native.go                      ← GetNativeHttp() / SetNativeHttp()
+└── router.go                           ← GetApp(): builds the router
 ```
 
 ---
@@ -60,6 +70,7 @@ type MiddlewareContext interface {
     PathParam(s string) string
     Set(header string, value string)
     SendStatus(status int) error
+    Written() bool
 }
 ```
 
@@ -151,6 +162,10 @@ func (g *ginCtx) Method(override ...string) string {
     return g.ctx.Request.Method
 }
 
+func (g *ginCtx) Written() bool {
+    return g.ctx.Writer.Written()
+}
+
 func (g *ginCtx) SendStatus(status int) error {
     g.ctx.AbortWithStatus(status)
     return nil
@@ -163,7 +178,10 @@ How the wrapper maps the contract onto `*gin.Context`:
 - **`Status()` stores the status; `JSON()` writes it.** gin sets the status at write time (`c.JSON(status, body)`), so `ctx.Status(code).JSON(body)` keeps the chained shape. `SendStatus()` writes a body-less status and aborts the chain.
 - **`Context()` / `SetContext()` use `c.Request.Context()`**, so values stored by a middleware (the correlation id from the trace middleware) reach every handler that reads `c.Request.Context()`.
 - **`Body()` restores the request body** after reading it, so the body can be read more than once along the chain.
-- **`Locals()` maps to `c.Set` / `c.Get`.**
+- **`Locals()` maps to `c.Set` / `c.Get`.** A value a native gin handler stores with `c.Set` is readable through
+  `Locals(key)` (Rule 8, *Moving native locals into the request context*).
+- **`Written()` reports `c.Writer.Written()`** — true once a response has been written (for example by a native handler
+  that called `c.AbortWithStatusJSON`). The error handler uses it to never overwrite a written response.
 
 The query and form validators below also read `Query` and `FormParam` (and file uploads `FormFile`). When a route first needs one of them, add the method to `MiddlewareContext` and delegate it in `ginCtx` to `c.Query`, `c.PostForm` and `c.FormFile`.
 
@@ -229,7 +247,7 @@ The integration contract is error-returning: `Handle(ctx) error`, `ctx.Next() er
 1. **Raising** — `GinHandler` runs a `func(*gin.Context) error`. A non-nil error is recorded with `c.Error(err)` and the chain is stopped with `c.Abort()`, so no later handler runs — exactly like returning an error from a handler stops the chain. `GinMiddleware` is `GinHandler` around `middleware.Handle(context.Gin(c))`, so middlewares and route handlers raise errors the same way.
 2. **Receiving** — a middleware calls `ctx.Next()`. `ginCtx.Next()` runs the rest of the chain and returns the error recorded downstream (if any), removing it from `c.Errors`. The middleware receives it as a plain return value, just as if the next handler had returned it.
 3. **Propagating** — a middleware that returns the error from `ctx.Next()` (trace, CORS, validators) has it recorded again by its own `GinHandler`, so it keeps travelling up to the next `ctx.Next()` caller.
-4. **Handling** — the error handler middleware is **unchanged**: it calls `ctx.Next()`, gets the error, maps it with the `ErrorHandler`, and writes `ctx.Status(code).JSON(dto)`. Because `ginCtx.Next()` already removed the error from `c.Errors`, a handled error never reaches anything above it.
+4. **Handling** — the error handler middleware calls `ctx.Next()`, gets the error and maps it with the `ErrorHandler` (which logs it). If `ctx.Written()` is true — a handler already wrote a response, then also recorded an error — it returns `nil` without writing; otherwise it writes `ctx.Status(code).JSON(dto)`. Because `ginCtx.Next()` already removed the error from `c.Errors`, a handled error never reaches anything above it.
 5. **Unhandled** — an error that nothing handled (raised outside the `/v1` group, or above the error handler) stays in `c.Errors`. `UnhandledErrors()` sits near the top of the chain and, after everything ran, writes `500` with the error text if no response was written yet. It plays the role of the framework's default error handler; gin has none of its own.
 
 Because the error handler only sees `adapter.MiddlewareContext`, the same integration code works unchanged on any framework whose adapter reproduces this flow.
@@ -242,32 +260,37 @@ The router MUST be broken into separate files per controller/domain. A single mo
 
 ```
 internal/infra/server/router/
-├── router.go              ← Main setup: gin.New(), global middleware, group creation
+├── router.go              ← Main setup: gin.New(), native lists, global middleware, group creation
+├── native_http.go         ← NativeHttp struct (native handler lists)
 ├── item_routes.go         ← func (r *router) registerItemRoutes(v1 *gin.RouterGroup)
 ├── order_routes.go        ← func (r *router) registerOrderRoutes(v1 *gin.RouterGroup)
 ├── internal_routes.go     ← func (r *router) registerInternalRoutes(internal *gin.RouterGroup)
 └── health_routes.go       ← func (r *router) registerHealthRoutes(public *gin.RouterGroup)
 ```
 
-**Main router file** — creates the app, applies global middleware, creates the groups (Rule 9) and calls route
-registrars:
+**Main router file** — creates the app, applies the native lists and global middleware in the order of Rule 8, creates
+the groups (Rule 9) and calls route registrars:
 ```go
 func (r *router) Route() http.Handler {
     gin.SetMode(gin.ReleaseMode)
     app := gin.New()
     app.HandleMethodNotAllowed = true
     app.Use(gin.RecoveryWithWriter(io.Discard))
+    if r.native.Engine != nil {
+        r.native.Engine(app)
+    }
+    app.Use(r.native.Global...)
     app.Use(middleware.UnhandledErrors())
     app.Use(middleware.GinMiddleware(integrationMiddleware.NewCorsMiddleware()))
 
     public := app.Group("")
     r.registerHealthRoutes(public)
 
-    authenticated := app.Group("/v1", r.middlewares...)
+    authenticated := app.Group("/v1", slices.Concat(r.middlewares, r.native.Authenticated)...)
     r.registerItemRoutes(authenticated)
     r.registerOrderRoutes(authenticated)
 
-    internal := app.Group("/internal/v1", append(slices.Clone(r.middlewares), r.internalAuthentication)...)
+    internal := app.Group("/internal/v1", slices.Concat(r.middlewares, r.native.Internal, []gin.HandlerFunc{r.internalAuthentication})...)
     r.registerInternalRoutes(internal)
 
     return app
@@ -285,8 +308,7 @@ func (r *router) Route() http.Handler {
 func (r *router) registerItemRoutes(v1 *gin.RouterGroup) {
     items := v1.Group("/items")
 
-    items.POST("",
-        r.authenticate(dto.RouteRequirement{Scope: scopeItemsWrite}),
+    items.POST("", r.secured(dto.RouteRequirement{Scope: scopeItemsWrite},
         r.validatePayload("ITM-01400", dto.CreateItem{}),
         middleware.GinHandler(func(c *gin.Context) error {
             request := c.MustGet("CreateItem").(*dto.CreateItem)
@@ -296,10 +318,9 @@ func (r *router) registerItemRoutes(v1 *gin.RouterGroup) {
             }
             c.JSON(http.StatusCreated, response)
             return nil
-        }))
+        }))...)
 
-    items.GET("/:id",
-        r.authenticate(dto.RouteRequirement{Scope: scopeItemsRead}),
+    items.GET("/:id", r.secured(dto.RouteRequirement{Scope: scopeItemsRead},
         r.validatePath("ITM-02400", vartype.UUID, "id"),
         middleware.GinHandler(func(c *gin.Context) error {
             response, err := r.itemController.Get(c.Request.Context(), c.MustGet("id").(string))
@@ -308,10 +329,12 @@ func (r *router) registerItemRoutes(v1 *gin.RouterGroup) {
             }
             c.JSON(http.StatusOK, response)
             return nil
-        }))
+        }))...)
 }
 ```
 
+- Every route that declares a `dto.RouteRequirement` is wrapped in `r.secured(requirement, handlers...)` and spread with
+  `...`: it returns the native `Route(requirement)` handlers, the authorization validator, then the given handlers.
 - Collection routes use `""`, not `"/"`: gin matches `/v1/items` exactly and would otherwise redirect it to `/v1/items/`.
 - Handlers pass `c.Request.Context()` to controllers — it carries what `SetContext` stored (correlation id).
 - Handlers respond with `c.JSON(status, body)` or `c.Status(status)` and return `nil`; failures are returned as errors and reach the error handler through `GinHandler`.
@@ -322,10 +345,15 @@ func (r *router) registerItemRoutes(v1 *gin.RouterGroup) {
 
 Routes validate input by chaining middleware before the handler. Validators parse and validate input, storing the result in `ctx.Locals()` for the handler to use (read in the handler with `c.MustGet()`).
 
-**Helper methods on the router** (delegate to `GinMiddleware`):
+**Helper methods on the router** (delegate to `GinMiddleware`; `secured` prepends the native `Route(requirement)`
+handlers and the authorization validator to the route's own handlers):
 ```go
-func (r *router) authenticate(requirement dto.RouteRequirement) gin.HandlerFunc {
-    return middleware.GinMiddleware(r.authorizationValidator.Validate(requirement))
+func (r *router) secured(requirement dto.RouteRequirement, handlers ...gin.HandlerFunc) []gin.HandlerFunc {
+    var native []gin.HandlerFunc
+    if r.native.Route != nil {
+        native = r.native.Route(requirement)
+    }
+    return slices.Concat(native, []gin.HandlerFunc{middleware.GinMiddleware(r.authorizationValidator.Validate(requirement))}, handlers)
 }
 
 func (r *router) validatePayload(errorCode string, entity any) gin.HandlerFunc {
@@ -346,10 +374,9 @@ func (r *router) validateQuery(errorCode string, varType enums.VarType, param st
 }
 ```
 
-**Route chain**: scope → path/query validation → payload validation → handler
+**Route chain**: native `Route(requirement)` → scope → path/query validation → payload validation → handler
 ```go
-items.PUT("/:id",
-    r.authenticate(dto.RouteRequirement{Scope: scopeItemsWrite}),
+items.PUT("/:id", r.secured(dto.RouteRequirement{Scope: scopeItemsWrite},
     r.validatePath("ITM-03400", vartype.UUID, "id"),
     r.validatePayload("ITM-04400", dto.UpdateItem{}),
     middleware.GinHandler(func(c *gin.Context) error {
@@ -360,7 +387,7 @@ items.PUT("/:id",
         }
         c.JSON(http.StatusOK, response)
         return nil
-    }))
+    }))...)
 ```
 
 ---
@@ -377,6 +404,7 @@ internal/
             ├── cors.go              ← CORS headers
             ├── trace.go             ← Correlation ID extraction/generation
             ├── authorization.go     ← JWT validation & scope checking
+            ├── context_from_locals.go ← Copies native locals into the request context
             └── error_handler.go     ← Error formatting
 ```
 
@@ -415,44 +443,93 @@ The implementations live in `internal/integration/entrypoint/middleware/` and re
 
 ---
 
-### Rule 8: Global Middleware Pipeline
+### Rule 8: Native HTTP order
 
-Global middleware is applied in this order:
-
-1. **Framework-level (infra)**, on the engine:
-   - `gin.RecoveryWithWriter(io.Discard)` — gin panic recovery.
-   - `middleware.UnhandledErrors()` — answers `500` for errors nothing handled.
-   - `middleware.GinMiddleware(integrationMiddleware.NewCorsMiddleware())` — CORS.
-2. **Application-level (integration, converted to gin handlers)**, on the API version group:
-   - trace middleware — correlation IDs.
-   - error handler middleware — error formatting.
-3. **Route-level (per endpoint)**: authorization (`authenticate`) → path/query validation → payload validation → handler.
+Teams attach their own gin handlers (a header check, a request-id stamp, an authentication handler) through the
+`router.NativeHttp` lists — never by editing the router. The struct lives in `internal/infra/server/router/native_http.go`:
 
 ```go
-app.Use(gin.RecoveryWithWriter(io.Discard))
-app.Use(middleware.UnhandledErrors())
-app.Use(middleware.GinMiddleware(integrationMiddleware.NewCorsMiddleware()))
+// File: internal/infra/server/router/native_http.go
+package router
 
-v1 := app.Group("/v1",
-    middleware.GinMiddleware(integrationMiddleware.NewTraceMiddleware()),
-    middleware.GinMiddleware(integrationMiddleware.NewErrorHandlerMiddleware(errorHandler)),
+import (
+    "github.com/gin-gonic/gin"
+
+    "myproject/internal/integration/entrypoint/dto"
 )
 
-items.GET("/:id",
-    r.authenticate(dto.RouteRequirement{Scope: scopeItemsRead}),
-    r.validatePath("ITM-02400", vartype.UUID, "id"),
-    handler,
-)
+// NativeHttp holds framework-native handlers. Within each list, handlers run in slice order.
+type NativeHttp struct {
+    Engine        func(app *gin.Engine)                                    // applied once, right after recovery
+    Global        []gin.HandlerFunc                                        // every route, including /health
+    Authenticated []gin.HandlerFunc                                        // the /v1 group, after the neutral group middleware
+    Internal      []gin.HandlerFunc                                        // the /internal/v1 group, before the internal API-key check
+    Route         func(requirement dto.RouteRequirement) []gin.HandlerFunc // each route that declares a requirement, before authorization
+}
 ```
 
-In the router the group middlewares arrive already converted (`r.middlewares...`, see Example 1), in the order the dependency factory lists them (see Example 4).
+A nil `Engine` or `Route` applies nothing; nil lists apply nothing. The router applies everything in this order:
+
+1. **Recovery** — `gin.RecoveryWithWriter(io.Discard)`.
+2. **`Engine(app)`** — applied once on the `*gin.Engine`. With telemetry enabled the default `Engine` in `GetNativeHttp()`
+   installs the telemetry middleware; otherwise it is a no-op.
+3. **`Global`** — every route, including `/health`.
+4. **Built-in global middleware** — `middleware.UnhandledErrors()` (answers `500` for errors nothing handled), then
+   CORS (`middleware.GinMiddleware(integrationMiddleware.NewCorsMiddleware())`).
+5. **Per group** — the neutral group middleware (trace, error handler), then `Authenticated` on `/v1`, or `Internal` on
+   `/internal/v1` followed by the internal API-key check. `/health` is in neither group.
+6. **Per route with a declared requirement** — `Route(requirement)`, then the authorization validator, path/query
+   validation, payload validation, then the handler (`r.secured`, Rule 5).
+
+Within each list, handlers run in slice order.
+
+In the router the group middlewares arrive already converted (`r.middlewares`, see Example 1), in the order the
+dependency factory lists them (see Example 4); the native lists arrive as `r.native` from `GetNativeHttp()`.
+
+#### Native handler rules
+
+- **To reject, write the response** — `c.AbortWithStatusJSON(status, body)` or `c.AbortWithStatus(status)`.
+- **A written response is never overwritten**, even if the handler also records an error with `c.Error(err)`: the
+  error handler still maps (logs) the error, sees `ctx.Written()` and returns without writing; `UnhandledErrors()`
+  skips a written response too.
+- **An error without a written response is handled as before** — inside a group it is mapped by the error handler;
+  elsewhere `UnhandledErrors()` answers `500`.
+- **`Route(requirement)` handlers run before the authorization validator**: they may see unauthenticated requests and
+  must not trust an identity unless an `Authenticated` handler established it.
+
+```go
+func requireHeader(c *gin.Context) {
+    if c.GetHeader("X-Example") == "" {
+        c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"message": "missing X-Example header"})
+        return
+    }
+    c.Next()
+}
+```
+
+#### Moving native locals into the request context
+
+A value a native handler stores with `c.Set` is readable through `adapter.MiddlewareContext.Locals(key)`. To hand it to
+controllers, place the neutral `NewContextFromLocalsMiddleware` right after the native handler, in the same native
+list, wrapped for gin:
+
+```go
+Authenticated: []gin.HandlerFunc{
+    stampCaller,
+    middleware.GinMiddleware(integrationMiddleware.NewContextFromLocalsMiddleware("caller")),
+},
+```
+
+`NewContextFromLocalsMiddleware(keys ...string)` copies each present local into the request context. Controllers read it
+back with `middleware.LocalFromContext(ctx, "caller")` (the integration middleware package; `nil` when absent) — they
+never import gin.
 
 ---
 
 ### Rule 9: Three Route Groups With Attachment Points
 
-Every router exposes exactly three groups, created in `Route()`, so a team can plug in its own authentication
-without touching controllers, DTOs or routes:
+Every router exposes exactly three groups, created in `Route()`, so a team can plug in its own authentication — and
+its own native gin handlers — without touching the router, controllers, DTOs or routes:
 
 | Group | Prefix | Authentication | Attachment point |
 |---|---|---|---|
@@ -460,22 +537,37 @@ without touching controllers, DTOs or routes:
 | `authenticated` | `/v1` | per route, from `entrypoint.GetAuthorizationValidator()` | the getter: return your `adapter.AuthorizationValidator` |
 | `internal` | `/internal/v1` | API-key header (`INTERNAL_API_KEY_HEADER` / `INTERNAL_API_KEY`), from `entrypoint.GetInternalAuthentication()` | the getter: return your `adapter.Middleware` |
 
+Native gin handlers attach through the `router.NativeHttp` returned by `GetNativeHttp()` in
+`internal/infra/dependency/server/http_native.go` — the only file a team edits for them (order in Rule 8):
+
+| Attachment point | Applies to |
+|---|---|
+| `Engine` | the `*gin.Engine`, once, right after recovery |
+| `Global` | every route, including `/health` |
+| `Authenticated` | the `/v1` group, after the neutral group middleware |
+| `Internal` | the `/internal/v1` group, after the neutral group middleware, before the API-key check |
+| `Route(requirement)` | each route that declares a requirement, before the authorization validator |
+
 ```go
 func (r *router) Route() http.Handler {
     gin.SetMode(gin.ReleaseMode)
     app := gin.New()
     app.HandleMethodNotAllowed = true
     app.Use(gin.RecoveryWithWriter(io.Discard))
+    if r.native.Engine != nil {
+        r.native.Engine(app)
+    }
+    app.Use(r.native.Global...)
     app.Use(middleware.UnhandledErrors())
     app.Use(middleware.GinMiddleware(integrationMiddleware.NewCorsMiddleware()))
 
     public := app.Group("")
     r.registerHealthRoutes(public)
 
-    authenticated := app.Group("/v1", r.middlewares...)
+    authenticated := app.Group("/v1", slices.Concat(r.middlewares, r.native.Authenticated)...)
     r.registerItemRoutes(authenticated)
 
-    internal := app.Group("/internal/v1", append(slices.Clone(r.middlewares), r.internalAuthentication)...)
+    internal := app.Group("/internal/v1", slices.Concat(r.middlewares, r.native.Internal, []gin.HandlerFunc{r.internalAuthentication})...)
     r.registerInternalRoutes(internal)
 
     return app
@@ -483,15 +575,20 @@ func (r *router) Route() http.Handler {
 ```
 
 - **Route requirements.** Every authenticated route declares a `dto.RouteRequirement{Scope, Tags}` and the router
-  passes it to the group's middleware: `r.authenticate(dto.RouteRequirement{Scope: scopeItemsWrite, Tags:
-  []string{"step-up"}})`. The default JWT validator enforces `Scope` and ignores `Tags`; a stricter middleware reads
-  `Tags` to enforce extra rules on specific routes. Never branch on tags in a controller.
+  passes it to `r.secured`, which hands it to the native `Route(requirement)` and to the authorization validator:
+  `r.secured(dto.RouteRequirement{Scope: scopeItemsWrite, Tags: []string{"step-up"}}, handlers...)`. The default JWT
+  validator enforces `Scope` and ignores `Tags`; a stricter middleware — or a native `Route` handler — reads `Tags` to
+  enforce extra rules on specific routes. Internal and health routes declare no requirement and do not use `secured`.
+  Never branch on tags in a controller.
 - **Replacing authentication is a getter change.** The middleware is built in exactly one dependency getter and the
   router only sees the adapter interface. With `--auth none` the getter returns a pass-through and is documented as
-  the slot to fill; no route, controller or test changes when you fill it.
+  the slot to fill (or attach a native authentication handler to `Authenticated`/`Route` in `GetNativeHttp()`); no
+  route, controller or test changes when you fill it.
+- **Adding platform middleware is a `GetNativeHttp()` change**, never a router edit: put the handler in the list that
+  matches where it must run.
 - **The internal key is compared in constant time** and an empty configured key rejects every call (secure default).
-- Group middlewares (trace, error handler) apply to `authenticated` and `internal` alike; the internal guard runs
-  after them so its errors get the standard error DTO.
+- Group middlewares (trace, error handler) apply to `authenticated` and `internal` alike; the `Internal` native list
+  and then the internal guard run after them so their errors get the standard error DTO.
 
 ## Pre-Built Validator Implementations
 
@@ -1166,6 +1263,7 @@ type router struct {
     itemController         adapter.ItemController
     internalAuthentication gin.HandlerFunc
     middlewares            []gin.HandlerFunc
+    native                 NativeHttp
 }
 
 func GinRouter(
@@ -1176,6 +1274,7 @@ func GinRouter(
     pathValidator adapter.PathValidator,
     internalAuthentication adapter.Middleware,
     middlewares []adapter.Middleware,
+    native NativeHttp,
 ) *router {
     ginMiddlewares := make([]gin.HandlerFunc, 0, len(middlewares))
     for _, groupMiddleware := range middlewares {
@@ -1189,6 +1288,7 @@ func GinRouter(
         pathValidator:          pathValidator,
         internalAuthentication: middleware.GinMiddleware(internalAuthentication),
         middlewares:            ginMiddlewares,
+        native:                 native,
     }
 }
 
@@ -1197,23 +1297,31 @@ func (r *router) Route() http.Handler {
     app := gin.New()
     app.HandleMethodNotAllowed = true
     app.Use(gin.RecoveryWithWriter(io.Discard))
+    if r.native.Engine != nil {
+        r.native.Engine(app)
+    }
+    app.Use(r.native.Global...)
     app.Use(middleware.UnhandledErrors())
     app.Use(middleware.GinMiddleware(integrationMiddleware.NewCorsMiddleware()))
 
     public := app.Group("")
     r.registerHealthRoutes(public)
 
-    authenticated := app.Group("/v1", r.middlewares...)
+    authenticated := app.Group("/v1", slices.Concat(r.middlewares, r.native.Authenticated)...)
     r.registerItemRoutes(authenticated)
 
-    internal := app.Group("/internal/v1", append(slices.Clone(r.middlewares), r.internalAuthentication)...)
+    internal := app.Group("/internal/v1", slices.Concat(r.middlewares, r.native.Internal, []gin.HandlerFunc{r.internalAuthentication})...)
     r.registerInternalRoutes(internal)
 
     return app
 }
 
-func (r *router) authenticate(requirement dto.RouteRequirement) gin.HandlerFunc {
-    return middleware.GinMiddleware(r.authorizationValidator.Validate(requirement))
+func (r *router) secured(requirement dto.RouteRequirement, handlers ...gin.HandlerFunc) []gin.HandlerFunc {
+    var native []gin.HandlerFunc
+    if r.native.Route != nil {
+        native = r.native.Route(requirement)
+    }
+    return slices.Concat(native, []gin.HandlerFunc{middleware.GinMiddleware(r.authorizationValidator.Validate(requirement))}, handlers)
 }
 
 func (r *router) validatePayload(errorCode string, entity any) gin.HandlerFunc {
@@ -1253,8 +1361,7 @@ const (
 func (r *router) registerItemRoutes(v1 *gin.RouterGroup) {
     items := v1.Group("/items")
 
-    items.POST("",
-        r.authenticate(dto.RouteRequirement{Scope: scopeItemsWrite}),
+    items.POST("", r.secured(dto.RouteRequirement{Scope: scopeItemsWrite},
         r.validatePayload("ITM-01400", dto.CreateItem{}),
         middleware.GinHandler(func(c *gin.Context) error {
             request := c.MustGet("CreateItem").(*dto.CreateItem)
@@ -1264,10 +1371,9 @@ func (r *router) registerItemRoutes(v1 *gin.RouterGroup) {
             }
             c.JSON(http.StatusCreated, response)
             return nil
-        }))
+        }))...)
 
-    items.GET("",
-        r.authenticate(dto.RouteRequirement{Scope: scopeItemsRead}),
+    items.GET("", r.secured(dto.RouteRequirement{Scope: scopeItemsRead},
         middleware.GinHandler(func(c *gin.Context) error {
             response, err := r.itemController.List(c.Request.Context())
             if err != nil {
@@ -1275,10 +1381,9 @@ func (r *router) registerItemRoutes(v1 *gin.RouterGroup) {
             }
             c.JSON(http.StatusOK, response)
             return nil
-        }))
+        }))...)
 
-    items.GET("/:id",
-        r.authenticate(dto.RouteRequirement{Scope: scopeItemsRead}),
+    items.GET("/:id", r.secured(dto.RouteRequirement{Scope: scopeItemsRead},
         r.validatePath("ITM-02400", vartype.UUID, "id"),
         middleware.GinHandler(func(c *gin.Context) error {
             response, err := r.itemController.Get(c.Request.Context(), c.MustGet("id").(string))
@@ -1287,10 +1392,9 @@ func (r *router) registerItemRoutes(v1 *gin.RouterGroup) {
             }
             c.JSON(http.StatusOK, response)
             return nil
-        }))
+        }))...)
 
-    items.PUT("/:id",
-        r.authenticate(dto.RouteRequirement{Scope: scopeItemsWrite}),
+    items.PUT("/:id", r.secured(dto.RouteRequirement{Scope: scopeItemsWrite},
         r.validatePath("ITM-03400", vartype.UUID, "id"),
         r.validatePayload("ITM-04400", dto.UpdateItem{}),
         middleware.GinHandler(func(c *gin.Context) error {
@@ -1301,10 +1405,9 @@ func (r *router) registerItemRoutes(v1 *gin.RouterGroup) {
             }
             c.JSON(http.StatusOK, response)
             return nil
-        }))
+        }))...)
 
-    items.DELETE("/:id",
-        r.authenticate(dto.RouteRequirement{Scope: scopeItemsWrite}),
+    items.DELETE("/:id", r.secured(dto.RouteRequirement{Scope: scopeItemsWrite, Tags: []string{"step-up"}},
         r.validatePath("ITM-05400", vartype.UUID, "id"),
         middleware.GinHandler(func(c *gin.Context) error {
             if err := r.itemController.Delete(c.Request.Context(), c.MustGet("id").(string)); err != nil {
@@ -1312,7 +1415,7 @@ func (r *router) registerItemRoutes(v1 *gin.RouterGroup) {
             }
             c.Status(http.StatusNoContent)
             return nil
-        }))
+        }))...)
 }
 ```
 
@@ -1343,7 +1446,7 @@ The health route is registered on the `public` group, outside `/v1`: it skips tr
 
 ### Example 4 — Dependency wiring & server start
 
-The router is built once by the infra dependency factory; the group middlewares are listed in pipeline order (trace, then error handler).
+The router is built once by the infra dependency factory; the group middlewares are listed in pipeline order (trace, then error handler), and the native lists come from `GetNativeHttp()`.
 
 ```go
 // File: internal/infra/dependency/server/router.go
@@ -1376,10 +1479,54 @@ func GetApp() http.Handler {
                     middleware.NewTraceMiddleware(),
                     middleware.NewErrorHandlerMiddleware(entrypoint.GetErrorHandler()),
                 },
+                GetNativeHttp(),
             ).Route()
         })
     }
     return appInstance
+}
+```
+
+The native lists are built in their own getter — the only file a team edits to attach native gin handlers. With
+telemetry enabled the default `Engine` installs the telemetry middleware; without it, `Engine` is
+`func(*gin.Engine) {}`. `SetNativeHttp` is the test hook: it assigns the received value and never builds.
+
+```go
+// File: internal/infra/dependency/server/http_native.go
+package server
+
+import (
+    "sync"
+
+    "github.com/gin-gonic/gin"
+
+    "myproject/internal/infra/server/middleware"
+    "myproject/internal/infra/server/router"
+    "myproject/internal/integration/entrypoint/dto"
+)
+
+var nativeHttpOnce sync.Once
+var nativeHttpInstance *router.NativeHttp
+
+// GetNativeHttp builds the framework-native HTTP pieces. Edit only this body to attach your own.
+func GetNativeHttp() router.NativeHttp {
+    if nativeHttpInstance == nil {
+        nativeHttpOnce.Do(func() {
+            nativeHttpInstance = &router.NativeHttp{
+                Engine:        func(app *gin.Engine) { app.Use(middleware.GinTelemetry()) },
+                Global:        nil,
+                Authenticated: nil,
+                Internal:      nil,
+                Route:         func(dto.RouteRequirement) []gin.HandlerFunc { return nil },
+            }
+        })
+    }
+    return *nativeHttpInstance
+}
+
+func SetNativeHttp(native router.NativeHttp) {
+    nativeHttpOnce.Do(func() {})
+    nativeHttpInstance = &native
 }
 ```
 
@@ -1494,13 +1641,12 @@ items.POST("", middleware.GinHandler(func(c *gin.Context) error {
 }))
 
 // GOOD — validation via middleware chain; the handler reads the already-validated DTO
-items.POST("",
-    r.authenticate(dto.RouteRequirement{Scope: scopeItemsWrite}),
+items.POST("", r.secured(dto.RouteRequirement{Scope: scopeItemsWrite},
     r.validatePayload("ITM-01400", dto.CreateItem{}),
     middleware.GinHandler(func(c *gin.Context) error {
         request := c.MustGet("CreateItem").(*dto.CreateItem)
         ...
-    }))
+    }))...)
 ```
 
 ---
@@ -1529,10 +1675,12 @@ When creating or reviewing router infrastructure, verify every item:
 - [ ] Router split into separate files per controller/domain
 - [ ] Main router file only handles setup, global middleware, and delegation
 - [ ] Router has the `public`, `authenticated` and `internal` groups; authenticated routes declare a `dto.RouteRequirement`
-- [ ] Validation done via middleware chain helpers (`authenticate`, `validatePayload`, `validatePath`; `validateQuery` once a route needs it)
+- [ ] Routes with a requirement use `r.secured(requirement, handlers...)...`; validation done via middleware chain helpers (`validatePayload`, `validatePath`; `validateQuery` once a route needs it)
 - [ ] Validated data accessed via `c.MustGet()` in handlers
 - [ ] Custom middlewares live in `integration/entrypoint/middleware/`
 - [ ] Validator adapter interfaces live in `integration/adapter/` (the implementing layer)
 - [ ] Error codes passed to validators for consistent error responses
-- [ ] Global middleware order: recover → unhandled errors → CORS → trace → error handler → route-specific
+- [ ] Native HTTP order: recovery → `Engine` → `Global` → unhandled errors → CORS → trace → error handler → `Authenticated` / `Internal` (+ API-key check) → `Route(requirement)` → authorization → validation → handler
+- [ ] Native gin handlers attached only in `GetNativeHttp()` (`internal/infra/dependency/server/http_native.go`), never by editing the router
+- [ ] Error handler never overwrites a response already written (`ctx.Written()`)
 - [ ] Follows the comments skill — no inline comments, no unnecessary Go doc comments (see comments.md)

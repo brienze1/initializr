@@ -18,8 +18,7 @@ const (
 func (r *router) registerItemRoutes(v1 *gin.RouterGroup) {
 	items := v1.Group("/items")
 
-	items.POST("",
-		r.authenticate(dto.RouteRequirement{Scope: scopeItemsWrite}),
+	items.POST("", r.secured(dto.RouteRequirement{Scope: scopeItemsWrite},
 		r.validatePayload("ITM-01400", dto.CreateItem{}),
 		middleware.GinHandler(func(c *gin.Context) error {
 			request := c.MustGet("CreateItem").(*dto.CreateItem)
@@ -29,10 +28,9 @@ func (r *router) registerItemRoutes(v1 *gin.RouterGroup) {
 			}
 			c.JSON(http.StatusCreated, response)
 			return nil
-		}))
+		}))...)
 
-	items.GET("",
-		r.authenticate(dto.RouteRequirement{Scope: scopeItemsRead}),
+	items.GET("", r.secured(dto.RouteRequirement{Scope: scopeItemsRead},
 		middleware.GinHandler(func(c *gin.Context) error {
 			response, err := r.itemController.List(c.Request.Context())
 			if err != nil {
@@ -40,10 +38,9 @@ func (r *router) registerItemRoutes(v1 *gin.RouterGroup) {
 			}
 			c.JSON(http.StatusOK, response)
 			return nil
-		}))
+		}))...)
 
-	items.GET("/:id",
-		r.authenticate(dto.RouteRequirement{Scope: scopeItemsRead}),
+	items.GET("/:id", r.secured(dto.RouteRequirement{Scope: scopeItemsRead},
 		r.validatePath("ITM-02400", vartype.UUID, "id"),
 		middleware.GinHandler(func(c *gin.Context) error {
 			response, err := r.itemController.Get(c.Request.Context(), c.MustGet("id").(string))
@@ -52,10 +49,9 @@ func (r *router) registerItemRoutes(v1 *gin.RouterGroup) {
 			}
 			c.JSON(http.StatusOK, response)
 			return nil
-		}))
+		}))...)
 
-	items.PUT("/:id",
-		r.authenticate(dto.RouteRequirement{Scope: scopeItemsWrite}),
+	items.PUT("/:id", r.secured(dto.RouteRequirement{Scope: scopeItemsWrite},
 		r.validatePath("ITM-03400", vartype.UUID, "id"),
 		r.validatePayload("ITM-04400", dto.UpdateItem{}),
 		middleware.GinHandler(func(c *gin.Context) error {
@@ -66,10 +62,9 @@ func (r *router) registerItemRoutes(v1 *gin.RouterGroup) {
 			}
 			c.JSON(http.StatusOK, response)
 			return nil
-		}))
+		}))...)
 
-	items.DELETE("/:id",
-		r.authenticate(dto.RouteRequirement{Scope: scopeItemsWrite, Tags: []string{"step-up"}}),
+	items.DELETE("/:id", r.secured(dto.RouteRequirement{Scope: scopeItemsWrite, Tags: []string{"step-up"}},
 		r.validatePath("ITM-05400", vartype.UUID, "id"),
 		middleware.GinHandler(func(c *gin.Context) error {
 			if err := r.itemController.Delete(c.Request.Context(), c.MustGet("id").(string)); err != nil {
@@ -77,5 +72,5 @@ func (r *router) registerItemRoutes(v1 *gin.RouterGroup) {
 			}
 			c.Status(http.StatusNoContent)
 			return nil
-		}))
+		}))...)
 }

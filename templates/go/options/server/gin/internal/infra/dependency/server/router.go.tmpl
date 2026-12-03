@@ -33,6 +33,7 @@ func GetApp() http.Handler {
 					middleware.NewTraceMiddleware(),
 					middleware.NewErrorHandlerMiddleware(entrypoint.GetErrorHandler()),
 				},
+				GetNativeHttp(),
 [[- if has "worker"]]
 				properties.Properties().Application.RunMode != worker.ModeWorker,
 [[- end]]

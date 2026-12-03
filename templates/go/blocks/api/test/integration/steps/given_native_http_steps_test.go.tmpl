@@ -1,0 +1,14 @@
+package steps
+
+import (
+	"github.com/cucumber/godog"
+)
+
+func registerGivenNativeHttpSteps(ctx *godog.ScenarioContext, test *testUtils) {
+	ctx.Step(`^the native HTTP example is enabled$`, test.theNativeHttpExampleIsEnabled)
+}
+
+func (t *testUtils) theNativeHttpExampleIsEnabled() error {
+	t.nativeArmed.Store(true)
+	return nil
+}
