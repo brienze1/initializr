@@ -51,12 +51,13 @@ Feature: The otel block traces every client through one replaceable tracer provi
     And no file under "out/test/integration/steps" should match "otlptrace"
 
   @otel_server
-  Scenario Outline: The <server> router installs the OpenTelemetry middleware without tracing /health
+  Scenario Outline: The <server> native HTTP getter installs the OpenTelemetry middleware without tracing /health
     When I run initializr with args "new go --name orders --module github.com/acme/orders --server <server> --with otel --dir out -o json"
     Then the exit code should be 0
     And the file "out/internal/infra/server/middleware/<server>_telemetry.go" should contain "<contrib>"
     And the file "out/internal/infra/server/middleware/<server>_telemetry.go" should contain "/health"
-    And the file "out/internal/infra/server/router/router.go" should contain "middleware.<handler>()"
+    And the file "out/internal/infra/dependency/server/http_native.go" should contain "middleware.<handler>()"
+    And the file "out/internal/infra/server/router/router.go" should not contain "Telemetry"
     And the file "out/go.mod" should contain "<contrib>"
     And the file "out/test/integration/features/telemetry/tracing.feature" should contain "POST /v1/items"
     And the file "out/test/integration/features/telemetry/tracing.feature" should contain "GET /v1/items/:id"

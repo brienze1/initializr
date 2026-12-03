@@ -39,6 +39,23 @@ Feature: Generated repositories explain how to replace each external client
     And the file "repo/.claude/skills/replacing-a-client.md" should contain "## Authenticated route group middleware"
     And the file "repo/.claude/skills/replacing-a-client.md" should not contain "## Token validation"
 
+  @replacing_a_client_native
+  Scenario Outline: With --auth <auth> the skill explains the framework-native seam and how to bring your own authentication
+    When I run initializr with args "new go --name orders --module github.com/acme/orders --auth <auth> --dir repo -o json"
+    Then the exit code should be 0
+    And the file "repo/.claude/skills/replacing-a-client.md" should contain "## Framework-native middleware and engine setup"
+    And the file "repo/.claude/skills/replacing-a-client.md" should contain "internal/infra/dependency/server/http_native.go"
+    And the file "repo/.claude/skills/replacing-a-client.md" should contain "GetNativeHttp() router.NativeHttp"
+    And the file "repo/.claude/skills/replacing-a-client.md" should contain "SetNativeHttp"
+    And the file "repo/.claude/skills/replacing-a-client.md" should contain "--auth none"
+    And the file "repo/.claude/skills/replacing-a-client.md" should contain "GetAuthorizationValidator"
+    And the file "repo/.claude/skills/replacing-a-client.md" should not contain "Add your platform's middleware"
+
+    Examples:
+      | auth |
+      | jwt  |
+      | none |
+
   @replacing_a_client_kinds
   Scenario Outline: Selecting <with> adds the <section> section naming <symbol>
     When I run initializr with args "new go --name orders --module github.com/acme/orders <with> --dir repo -o json"
