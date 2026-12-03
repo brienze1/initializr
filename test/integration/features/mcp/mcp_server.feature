@@ -52,6 +52,47 @@ Feature: Serve initializr to AI agents over MCP stdio
       | git        | type                      | boolean |
       | github     | type                      | string  |
       | visibility | type                      | string  |
+      | auth       | type                      | string  |
+      | server     | type                      | string  |
+      | dbSchema   | type                      | string  |
+
+  @mcp_server_tools @mcp_server_descriptions
+  Scenario: The tool descriptions come from the command contracts
+    Given I start the MCP server
+    When I list the MCP tools
+    Then the response JSON field "result.tools.0.description" should be "List the languages, blocks and block options that can be generated. Same result as `initializr catalog -o json`"
+    And the response JSON field "result.tools.1.description" should be "Generate a new repository. Same as `initializr new`; errors carry the CLI error contract so the call can be corrected and retried"
+    And the response JSON field "result.tools.0.inputSchema.properties" should not exist
+
+  @mcp_server_tools @mcp_server_descriptions
+  Scenario Outline: The new tool describes <property> with the same words as the terminal help
+    Given I start the MCP server
+    When I list the MCP tools
+    Then the response JSON field "result.tools.1.inputSchema.properties.<property>.description" should be "<description>"
+
+    Examples:
+      | property   | description                                                                                                                          |
+      | language   | language to generate, e.g. go (see the catalog)                                                                                      |
+      | name       | project name (lowercase letters, digits and dashes)                                                                                  |
+      | module     | Go module path, e.g. github.com/acme/orders                                                                                          |
+      | dir        | target directory (default ./<name>). Relative paths resolve against the server's working directory, so prefer absolute paths         |
+      | entrypoint | entrypoint blocks, comma-separated (default api), e.g. api,worker                                                                    |
+      | with       | integration blocks                                                                                                                   |
+      | auth       | authentication of the api's authenticated route group: jwt or none (default jwt)                                                     |
+      | dbSchema   | who owns each database schema: external or owned, for all instances or per instance (orders=owned,catalog=external); default external |
+      | server     | HTTP server of the api entrypoint: fiber or gin (default fiber)                                                                      |
+      | dryRun     | list the files without writing anything                                                                                              |
+      | force      | generate into a non-empty directory                                                                                                  |
+      | git        | initialize a git repository on main with one commit of the generated files                                                           |
+      | github     | create the GitHub repository owner/name and push main (implies git; token from GH_TOKEN or GITHUB_TOKEN)                             |
+      | visibility | visibility of the GitHub repository: private or public (default private)                                                             |
+
+  @mcp_server_tools @mcp_server_descriptions
+  Scenario: The options map keeps its own description
+    Given I start the MCP server
+    When I list the MCP tools
+    Then the response JSON field "result.tools.1.inputSchema.properties.options.description" should exist
+    And the response should contain "(see the catalog for each block's options)"
 
   @mcp_server_stdout
   Scenario: Logs go to stderr and stdout carries only protocol messages

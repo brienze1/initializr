@@ -55,6 +55,56 @@ Feature: Generate a project through the MCP new tool
     And the file "out/go.mod" should contain "github.com/gin-gonic/gin"
     And the file "out/go.mod" should not contain "jwx"
 
+  @mcp_generate_flat_options
+  Scenario: Block options are passed as flat inputs like the CLI flags
+    Given I start the MCP server
+    When I call the MCP tool "new" with arguments:
+      """
+      {"language": "go", "name": "orders", "module": "github.com/acme/orders", "dir": "{{root}}/out", "server": "gin", "auth": "none"}
+      """
+    Then the response JSON field "result.isError" should not exist
+    And the response JSON field "result.structuredContent.result.options.server" should be "gin"
+    And the response JSON field "result.structuredContent.result.options.auth" should be "none"
+    And the file "out/go.mod" should contain "github.com/gin-gonic/gin"
+    And the file "out/go.mod" should not contain "jwx"
+
+  @mcp_generate_flat_options
+  Scenario: The dbSchema input sets the db-schema option
+    Given I start the MCP server
+    When I call the MCP tool "new" with arguments:
+      """
+      {"language": "go", "name": "orders", "module": "github.com/acme/orders", "dir": "{{root}}/out", "with": ["postgres"], "dbSchema": "owned"}
+      """
+    Then the response JSON field "result.isError" should not exist
+    When I run initializr with args "new go --name orders --module github.com/acme/orders --with postgres --db-schema owned --dir cli -o json"
+    Then the exit code should be 0
+    And I compare the files under "out" with the files of the same relative path under "cli"
+    And the comparison should report no differences
+
+  @mcp_generate_option_conflict
+  Scenario: A flat input that contradicts the options map is invalid input
+    Given I start the MCP server
+    When I call the MCP tool "new" with arguments:
+      """
+      {"language": "go", "name": "orders", "module": "github.com/acme/orders", "dir": "{{root}}/out", "server": "gin", "options": {"server": "fiber"}}
+      """
+    Then the response JSON field "result.isError" should be "true"
+    And the response JSON field "result.structuredContent.command" should be "new"
+    And the response JSON field "result.structuredContent.error.class" should be "invalid_input"
+    And the response JSON field "result.structuredContent.error.code" should be "INIT-05400"
+    And the response JSON field "result.structuredContent.error.field" should be "server"
+    And the path "out" should not exist
+
+  @mcp_generate_option_conflict
+  Scenario: A flat input equal to the options map entry is accepted
+    Given I start the MCP server
+    When I call the MCP tool "new" with arguments:
+      """
+      {"language": "go", "name": "orders", "module": "github.com/acme/orders", "dir": "{{root}}/out", "server": "gin", "options": {"server": "gin"}}
+      """
+    Then the response JSON field "result.isError" should not exist
+    And the response JSON field "result.structuredContent.result.options.server" should be "gin"
+
   @mcp_generate_dry_run
   Scenario: A dry run lists the files and writes nothing
     Given I start the MCP server
