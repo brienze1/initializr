@@ -136,6 +136,22 @@ Setters are ONLY for factories that wrap **external infrastructure dependencies*
 - Framework-native HTTP pieces (`SetNativeHttp` in `internal/infra/dependency/server/http_native.go`) — engine setup
   and native middleware a team replaces with its own library; `GetApp()` passes `GetNativeHttp()` to the router
 
+`GetApp()` also composes the route declarations: it builds each controller's route list from the entrypoint getters and
+passes the concatenation to the router — route lists are values, not singletons, so they have no getter of their own:
+
+```go
+router.FiberRouter(
+    slices.Concat(
+        route.Health(entrypoint.GetHealthController()),
+        route.Item(entrypoint.GetItemController(), entrypoint.GetPayloadValidator(), entrypoint.GetPathValidator()),
+    ),
+    entrypoint.GetAuthorizationValidator(),
+    entrypoint.GetInternalAuthentication(),
+    []adapter.Middleware{middleware.NewTraceMiddleware(), middleware.NewErrorHandlerMiddleware(entrypoint.GetErrorHandler())},
+    GetNativeHttp(),
+).Route()
+```
+
 **Factories that MUST NOT have setters** (inner layers — never mocked):
 - Services (e.g., `GetProcessOrderService` — NO `SetProcessOrderService`)
 - Use case orchestrations

@@ -8,14 +8,6 @@ type PublicationRequest struct {
 	Git        bool   `json:"git"`
 }
 
-func NewPublicationRequest(git bool, github, visibility string) PublicationRequest {
-	return PublicationRequest{
-		GitHub:     github,
-		Visibility: visibility,
-		Git:        git,
-	}
-}
-
 func (p PublicationRequest) ToEntity() entity.PublicationRequest {
 	return entity.PublicationRequest{
 		Repository: entity.RepositoryName{Value: p.GitHub},

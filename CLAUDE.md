@@ -71,10 +71,14 @@ whatever you write. **The skills are law**: when code and a skill disagree, the 
 
 How this repo maps onto the layers:
 
-- **CLI commands play the REST router's role.** Each command is a thin adapter in `internal/infra/` that parses flags
-  into a DTO and calls a controller in `internal/integration/entrypoint/controller/`, which keeps the full controller
-  pattern (validation, `ToEntity`, application adapter, error handler). The CLI framework is imported only by
-  `internal/infra/` and `cmd/`. An MCP server later wires the same controllers through a different entrypoint.
+- **Commands are declared once, bindings stay in infra.** Each controller-backed command's contract — name,
+  description, inputs (flag, positional, kind, help, agent note, block option) and the handler calling the
+  controller (which decodes with the command's payload error code) — is declared framework-free in `internal/integration/entrypoint/route/` (`route.Generate`,
+  `route.Catalog`), the same place generated APIs declare their HTTP routes. `internal/infra/server/cli/` builds the
+  cobra commands and `internal/infra/server/mcp/` builds the MCP tools from those declarations; neither writes a help
+  text or an input list. Controllers in `internal/integration/entrypoint/controller/` keep the full controller pattern
+  (validation, `ToEntity`, application adapter, error handler). cobra and the MCP SDK are imported only by
+  `internal/infra/` and `cmd/`; `version` and `mcp` stay infra-only commands.
 - The filesystem, embedded templates, `git` and the GitHub API are outer boundaries reached through adapter
   interfaces — implementations in `internal/integration/`, never called from use cases.
 - **Generated repos follow the same rules.** Template payloads under `templates/` must themselves comply with the
@@ -158,7 +162,7 @@ task has an id `INIT-NNN` in its issue title and one branch (the lowercased id, 
 
 ```
 /research-task → /spec-task → /create-tests → /implement-task
-  (issue desc)     (specs/)     (red .feature)   (green code → push → PR → merge on green CI)
+  (issue desc)     (specs/)     (red .feature)   (green code → push → PR → merge on green CI → release)
 ```
 
 - `/research-task <issue>` — verify the issue against the code, resolve questions, rewrite the issue. No code.
@@ -166,7 +170,9 @@ task has an id `INIT-NNN` in its issue title and one branch (the lowercased id, 
   `specs/<INIT-ID>-<slug>/`, zero open questions, commit + push.
 - `/create-tests <issue>` — red BDD features from the spec, commit + push to the task branch.
 - `/implement-task <issue | description>` — fresh branch off `origin/main`, red → green, `/refactor-diff` until clean,
-  push, PR, merge once CI is green (never merge red).
+  push, PR, merge once CI is green (never merge red), then tag the next `v*` release and watch GoReleaser publish it.
+  It is this repo's `.claude/commands/implement-task.md`; a global command of the same name (no PRs) shadows it in
+  the Skill tool, so the chain executes the repo file directly.
 - `/refactor-diff` — refactor only the files changed vs `main` plus uncommitted work. Runs in-session, never commits.
 
 Spec Kit skills (`speckit-*`) are also available directly.

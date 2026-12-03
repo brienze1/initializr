@@ -41,12 +41,39 @@ Controllers MUST NOT depend on framework-specific types directly. The framework 
 ```
 Infrastructure (framework)          Integration (controller)
 ─────────────────────────           ────────────────────────
-infra/router/ (HTTP framework)            →     entrypoint/controller/
+infra/router/ (HTTP framework)            →     entrypoint/route/ → entrypoint/controller/
 infra/broker/ (queue or broker consumer)  →     entrypoint/controller/
 infra/handler/ (serverless function)      →     entrypoint/controller/
 ```
 
 The controller implements an integration adapter (e.g., `adapter.Handler`) and the infrastructure layer calls it. The controller never imports the HTTP framework, the queue or broker client, the serverless runtime, etc.
+
+#### HTTP routes are declared next to the controllers, framework-free
+
+An HTTP controller's routes are declared once in `internal/integration/entrypoint/route/`, one file per controller
+(`route/item.go` → `func Item(controller adapter.ItemController, payload adapter.PayloadValidator, path adapter.PathValidator) []Route`).
+Each `route.Route` carries the method, group (`routegroup.Public`, `Authenticated`, `Internal`), path, optional
+`dto.RouteRequirement`, the validations built from the injected validators, and a neutral `route.Handler` that reads
+validated values from `adapter.MiddlewareContext`, calls the typed controller method with `ctx.Context()` and answers
+with `ctx.Status(...).JSON(...)`. The controller files themselves never change for routing; the infrastructure router
+only binds the route list (see `rest-router.md`, Rule 4).
+
+```go
+{
+    Method:      http.MethodGet,
+    Group:       routegroup.Authenticated,
+    Path:        "/items/:id",
+    Requirement: &dto.RouteRequirement{Scope: scopeItemsRead},
+    Validations: []adapter.Middleware{path.Validate("ITM-02400", vartype.UUID, "id")},
+    Handle: Handler(func(ctx adapter.MiddlewareContext) error {
+        response, err := controller.Get(ctx.Context(), ctx.Locals("id").(string))
+        if err != nil {
+            return err
+        }
+        return ctx.Status(http.StatusOK).JSON(response)
+    }),
+},
+```
 
 > **Note:** Comments in code examples throughout this skill are for teaching purposes only. In actual code, follow the comments skill — no inline comments inside function bodies (see `comments.md`).
 
@@ -254,7 +281,7 @@ func NewGetUser(
 }
 ```
 
-The adapter interface that the controller implements lives in `internal/integration/adapter/` — this is the integration layer's own adapter folder. The infrastructure layer (routers, lambda handlers, brokers) depends on this adapter to call the controller.
+The adapter interface that the controller implements lives in `internal/integration/adapter/` — this is the integration layer's own adapter folder. The route declarations in `internal/integration/entrypoint/route/` and the infrastructure layer (lambda handlers, brokers) depend on this adapter to call the controller.
 
 ---
 
@@ -393,7 +420,7 @@ Key points:
 - Validates input DTO.
 - Converts DTO to entity (`request.ToEntity()`) before calling service.
 - Converts entity back to response DTO (`dto.CreateOrderResponseFromEntity(result)`).
-- The HTTP framework would live in `infra/router/` and call this controller through the adapter.
+- An HTTP route declared in `internal/integration/entrypoint/route/` calls this controller through the adapter; the HTTP framework in `infra/router/` only binds that route.
 
 ---
 
@@ -505,7 +532,7 @@ import "<queue or broker client module>"
 func (h *handler) Handle(msg queueclient.Message) error { ... }
 ```
 
-Framework types belong in `infra/router/`, `infra/handler/`, or `infra/broker/`. The controller receives framework-agnostic types through adapter interfaces.
+Framework types belong in `infra/router/`, `infra/handler/`, or `infra/broker/`; HTTP route declarations (`internal/integration/entrypoint/route/`) stay framework-free. The controller receives framework-agnostic types through adapter interfaces.
 
 ---
 

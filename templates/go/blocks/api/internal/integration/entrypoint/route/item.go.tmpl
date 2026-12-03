@@ -1,0 +1,104 @@
+package route
+
+import (
+	"net/http"
+
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/dto"
+	"[[.Module]]/internal/integration/entrypoint/enums/routegroup"
+	"[[.Module]]/internal/integration/entrypoint/enums/vartype"
+)
+
+const (
+	scopeItemsRead  = "items:read"
+	scopeItemsWrite = "items:write"
+)
+
+func Item(controller adapter.ItemController, payload adapter.PayloadValidator, path adapter.PathValidator) []Route {
+	return []Route{
+		{
+			Method:      http.MethodPost,
+			Group:       routegroup.Authenticated,
+			Path:        "/items",
+			Requirement: &dto.RouteRequirement{Scope: scopeItemsWrite},
+			Validations: []adapter.Middleware{payload.Validate("ITM-01400", dto.CreateItem{})},
+			Handle: Handler(func(ctx adapter.MiddlewareContext) error {
+				request := ctx.Locals("CreateItem").(*dto.CreateItem)
+				response, err := controller.Create(ctx.Context(), *request)
+				if err != nil {
+					return err
+				}
+				return ctx.Status(http.StatusCreated).JSON(response)
+			}),
+		},
+		{
+			Method:      http.MethodGet,
+			Group:       routegroup.Authenticated,
+			Path:        "/items",
+			Requirement: &dto.RouteRequirement{Scope: scopeItemsRead},
+			Handle: Handler(func(ctx adapter.MiddlewareContext) error {
+				response, err := controller.List(ctx.Context())
+				if err != nil {
+					return err
+				}
+				return ctx.Status(http.StatusOK).JSON(response)
+			}),
+		},
+		{
+			Method:      http.MethodGet,
+			Group:       routegroup.Authenticated,
+			Path:        "/items/:id",
+			Requirement: &dto.RouteRequirement{Scope: scopeItemsRead},
+			Validations: []adapter.Middleware{path.Validate("ITM-02400", vartype.UUID, "id")},
+			Handle:      getItem(controller),
+		},
+		{
+			Method:      http.MethodPut,
+			Group:       routegroup.Authenticated,
+			Path:        "/items/:id",
+			Requirement: &dto.RouteRequirement{Scope: scopeItemsWrite},
+			Validations: []adapter.Middleware{
+				path.Validate("ITM-03400", vartype.UUID, "id"),
+				payload.Validate("ITM-04400", dto.UpdateItem{}),
+			},
+			Handle: Handler(func(ctx adapter.MiddlewareContext) error {
+				request := ctx.Locals("UpdateItem").(*dto.UpdateItem)
+				response, err := controller.Update(ctx.Context(), ctx.Locals("id").(string), *request)
+				if err != nil {
+					return err
+				}
+				return ctx.Status(http.StatusOK).JSON(response)
+			}),
+		},
+		{
+			Method:      http.MethodDelete,
+			Group:       routegroup.Authenticated,
+			Path:        "/items/:id",
+			Requirement: &dto.RouteRequirement{Scope: scopeItemsWrite, Tags: []string{"step-up"}},
+			Validations: []adapter.Middleware{path.Validate("ITM-05400", vartype.UUID, "id")},
+			Handle: Handler(func(ctx adapter.MiddlewareContext) error {
+				if err := controller.Delete(ctx.Context(), ctx.Locals("id").(string)); err != nil {
+					return err
+				}
+				return ctx.SendStatus(http.StatusNoContent)
+			}),
+		},
+		{
+			Method:      http.MethodGet,
+			Group:       routegroup.Internal,
+			Path:        "/items/:id",
+			Validations: []adapter.Middleware{path.Validate("ITM-06400", vartype.UUID, "id")},
+			Handle:      getItem(controller),
+		},
+	}
+}
+
+func getItem(controller adapter.ItemController) Handler {
+	return func(ctx adapter.MiddlewareContext) error {
+		response, err := controller.Get(ctx.Context(), ctx.Locals("id").(string))
+		if err != nil {
+			return err
+		}
+		return ctx.Status(http.StatusOK).JSON(response)
+	}
+}

@@ -110,9 +110,6 @@
 ./internal/infra/properties/properties.go
 ./internal/infra/server/context/fiber.go
 ./internal/infra/server/middleware/fiber_middleware.go
-./internal/infra/server/router/health_routes.go
-./internal/infra/server/router/internal_routes.go
-./internal/infra/server/router/item_routes.go
 ./internal/infra/server/router/native_http.go
 ./internal/infra/server/router/router.go
 ./internal/integration/adapter/authorization_validator.go
@@ -135,6 +132,8 @@
 ./internal/integration/entrypoint/dto/items.go
 ./internal/integration/entrypoint/dto/route_requirement.go
 ./internal/integration/entrypoint/dto/update_item.go
+./internal/integration/entrypoint/enums/route_group.go
+./internal/integration/entrypoint/enums/routegroup/value.go
 ./internal/integration/entrypoint/enums/var_type.go
 ./internal/integration/entrypoint/enums/vartype/value.go
 ./internal/integration/entrypoint/middleware/api_key.go
@@ -145,6 +144,9 @@
 ./internal/integration/entrypoint/middleware/path_validator.go
 ./internal/integration/entrypoint/middleware/payload_validator.go
 ./internal/integration/entrypoint/middleware/trace.go
+./internal/integration/entrypoint/route/health.go
+./internal/integration/entrypoint/route/item.go
+./internal/integration/entrypoint/route/route.go
 ./internal/integration/entrypoint/validator/custom.go
 ./internal/integration/persistence/memory/item.go
 ./internal/integration/persistence/memory/item_record.go

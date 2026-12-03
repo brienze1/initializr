@@ -57,6 +57,17 @@ func fieldSuffix(field string) string {
 	return " (field: " + field + ")"
 }
 
+func routeText(response any) func(io.Writer) {
+	switch typed := response.(type) {
+	case *dto.CatalogResponse:
+		return catalogText(typed)
+	case *dto.GenerateResponse:
+		return generateText(typed)
+	default:
+		return func(io.Writer) {}
+	}
+}
+
 func catalogText(response *dto.CatalogResponse) func(io.Writer) {
 	return func(writer io.Writer) {
 		for _, language := range response.Languages {

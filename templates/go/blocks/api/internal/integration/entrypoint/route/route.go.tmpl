@@ -1,0 +1,22 @@
+package route
+
+import (
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/dto"
+	"[[.Module]]/internal/integration/entrypoint/enums"
+)
+
+type Handler func(ctx adapter.MiddlewareContext) error
+
+func (h Handler) Handle(ctx adapter.MiddlewareContext) error {
+	return h(ctx)
+}
+
+type Route struct {
+	Method      string
+	Group       enums.RouteGroup
+	Path        string
+	Requirement *dto.RouteRequirement
+	Validations []adapter.Middleware
+	Handle      adapter.Middleware
+}

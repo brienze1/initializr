@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/brienze1/initializr/internal/infra/dependency/entrypoint"
+	"github.com/brienze1/initializr/internal/integration/entrypoint/route"
 	"github.com/brienze1/initializr/pkg/errs"
 )
 
@@ -37,7 +38,12 @@ func NewRootCommand(stdout, stderr io.Writer) *rootCommand {
 	root.command.SetErr(stderr)
 	root.command.PersistentFlags().StringVarP(&root.presenter.output, "output", "o", outputText, "output format: text or json")
 	root.command.PersistentPreRunE = root.validateOutput
-	root.command.AddCommand(newCatalogCommand(root), newGenerateCommand(root), newMcpCommand(root), newVersionCommand(root))
+	root.command.AddCommand(
+		newRouteCommand(root, route.Catalog(entrypoint.GetCatalogController())),
+		newRouteCommand(root, route.Generate(entrypoint.GetGenerateController())),
+		newMcpCommand(root),
+		newVersionCommand(root),
+	)
 	return root
 }
 
