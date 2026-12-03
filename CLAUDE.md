@@ -170,7 +170,8 @@ task has an id `INIT-NNN` in its issue title and one branch (the lowercased id, 
   `specs/<INIT-ID>-<slug>/`, zero open questions, commit + push.
 - `/create-tests <issue>` — red BDD features from the spec, commit + push to the task branch.
 - `/implement-task <issue | description>` — fresh branch off `origin/main`, red → green, `/refactor-diff` until clean,
-  push, PR, merge once CI is green (never merge red), then tag the next `v*` release and watch GoReleaser publish it.
+  push, PR, merge once CI is green (never merge red), then watch the automatic `v*` release (cut by `release.yml`
+  once `main` CI passes) publish.
   It is this repo's `.claude/commands/implement-task.md`; a global command of the same name (no PRs) shadows it in
   the Skill tool, so the chain executes the repo file directly.
 - `/refactor-diff` — refactor only the files changed vs `main` plus uncommitted work. Runs in-session, never commits.
