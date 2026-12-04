@@ -10,7 +10,7 @@ Add "Rule 14: Locking" to the shipped core persistence skill (one `usecase.Lock`
 `persistence/lock.go`, lock first, rows known by criteria, lock only against a named competing writer, rows by PK or
 exact index, `FOR UPDATE` only, no cross-service locks, BDD cannot prove locks) and cascade it through every shipped
 text that today prescribes `…ForUpdate` finds: persistence Anti-Pattern 3 and checklist, the SQL block's `models.md`
-(the locking clause moves into `lock.go`, plus a MySQL vs PostgreSQL note), `entities.md` Rule 5, `comments.md`
+(the locking clause moves into `lock.go`), new per-database skills `locking-mysql.md` / `locking-postgres.md` (dialect note), `entities.md` Rule 5, `comments.md`
 Rule 2, `unit-testing.md`, `bdd-testing.md`, the generated `CLAUDE.md` and `README.md`, and both `refactor-diff`
 commands (check 3 rewritten, new check 7 **Locks**). Ship one new Go file in every generated repository:
 `test/unit/application/lock_first_test.go`, a static `go/ast` check that fails when a transaction that locks does
@@ -63,8 +63,8 @@ files, 2 feature files.
   Constraints" fixes generated repos to "the stack fixed by the Go skill set" — so generated repos' test rules come
   from their shipped skills, which this feature amends consistently (`unit-testing.md`, `bdd-testing.md`,
   `CLAUDE.md.tmpl`, `README.md.tmpl`). initializr itself adds no unit test.
-- [x] **V. Only what was selected** — core text stays vendor-neutral; the dialect note and `clause.Locking` live only
-  in the SQL block's `models.md`; the shipped test is vendor-neutral and applies to every repo (any repo can add a
+- [x] **V. Only what was selected** — core text stays vendor-neutral; `clause.Locking` lives only in the SQL block's
+  `models.md` and each dialect note only in its own database's `locking-<db>.md`; the shipped test is vendor-neutral and applies to every repo (any repo can add a
   database later). Skill drift check intact via `make sync-skills`.
 - [x] **VI. No secrets** — text only; no credentials.
 
@@ -96,7 +96,10 @@ templates/go/
 │   ├── unit-testing.md         ← Rule 1/2/4 + checklist → the lock-first static check exception
 │   └── bdd-testing.md          ← line 9 → "domain logic, pkg/ helpers and the lock-first check"
 ├── claude/skills/blocks/sql/
-│   └── models.md               ← "Transactions and row locks": lock.go examples, FOR UPDATE only, dialect note
+│   └── models.md               ← "Transactions and row locks": lock.go examples, FOR UPDATE only, → locking-<db>.md
+├── claude/skills/blocks/mysql/locking-mysql.md        ← NEW: InnoDB isolation, EXPLAIN, gap-lock remedy
+├── claude/skills/blocks/postgres/locking-postgres.md  ← NEW: READ COMMITTED, EXPLAIN, parent-row remedy
+├── catalog.json                ← mysql/postgres `skills` list their locking skill
 ├── claude/commands/
 │   └── refactor-diff.md.tmpl   ← check 3 via Lock port; new check 7 Locks; report lists seven checks
 ├── claude/root/CLAUDE.md.tmpl  ← test/unit/ line mentions the lock-first check
@@ -133,7 +136,8 @@ golden data and BDD features. No `internal/`, `cmd/` or `pkg/` code of initializ
 |---|---|
 | `@locking_persistence_skill` | FR-001…FR-008, FR-010, FR-011 — Rule 14 heading and its seven parts, `FOR SHARE` forbidden, `JobLock` line, AP3 GOOD `s.lock.Orders(ctx, id)`, checklist locks line, no `FindByIdForUpdate(ctx` recommended |
 | `@locking_scope_guard` | FR-009 — default repo: no `models.md`, persistence.md has no `clause.Locking` (existing guard kept) |
-| `@locking_models_skill` (Outline: postgres, mysql) | FR-012, FR-013 — `lock.go`, `clause.Locking{Strength: "UPDATE"}`, dialect note (gap lock / PostgreSQL parent row), no `FindByIdForUpdate`, `InTransaction` how-to kept, no `Strength: "SHARE"` |
+| `@locking_models_skill` (Outline: postgres, mysql) | FR-012 — `lock.go`, `clause.Locking{Strength: "UPDATE"}`, pointer to `locking-<database>.md`, no `ForUpdate`, `InTransaction` how-to kept |
+| `@locking_dialect_skill` (Outline: mysql, postgres) + `@locking_dialect_scope_guard` | FR-013 — own locking skill with isolation + remedy, no other database's file, `CLAUDE.md` row; none without a database. Plus `@template_block_skills` rows in `generate/template_integrity.feature` |
 | `@locking_entities_skill` | FR-014 |
 | `@locking_comments_skill` | FR-015 |
 | `@locking_unit_testing_skill` | FR-016 + cascades (bdd-testing.md, CLAUDE.md, README.md) |

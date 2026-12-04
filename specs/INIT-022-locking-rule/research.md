@@ -63,6 +63,11 @@ Clarifications). Nothing is left open.
 - **Rationale**: InnoDB locking and PostgreSQL row-locking semantics (InnoDB next-key locks; PostgreSQL row-level
   locks only on existing tuples).
 
+**Revised during implementation (owner):** the note cannot live in the shared `models.md` — it ships to every SQL
+repository and `@vendor_neutrality_selection` forbids naming an unselected vendor. It ships per database as
+`blocks/mysql/locking-mysql.md` and `blocks/postgres/locking-postgres.md` (the renderer copies
+`claude/skills/blocks/<integration>/` only for selected integrations — `internal/integration/renderer/source.go`).
+
 ## R7 — Lock-first verification (owner: ship a static check in every repo)
 
 - **Decision**: `templates/go/base/test/unit/application/lock_first_test.go.tmpl`, `package application_test`,

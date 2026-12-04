@@ -39,8 +39,8 @@ contain these numbered parts, in this order, each opening with the bold lead-in 
    is stale too), so nothing reads before the lock.
 3. `**Rows known only by criteria.**` — read the ids with a plain find before `InTransaction`; inside it lock them by
    primary key, plain-find them by id, and let an entity method re-check the criteria, skipping rows that no longer
-   match. A row inserted in between is missed; if that would change the outcome, use the remedy for your database in
-   the database block's `models.md` (an exact-index lock, or a parent-row lock).
+   match. A row inserted in between is missed; if that would change the outcome, use the remedy in your database's
+   locking skill (`locking-<database>.md`: an exact-index lock, or a parent-row lock).
 4. `**Lock only where a second writer can really race.**` — each `Lock` method's one-line doc comment names its
    competing writer (REST vs a worker, a newer review superseding an older one, a removal vs an upload). A
    single-writer path (one job, one consumer, no other writer of those rows) takes no lock and needs no transaction.
@@ -160,17 +160,30 @@ with backticks around code terms; the asserted phrase `Every lock is in lock.go`
   Text: `lock.go` is the only file that calls `Clauses(clause.Locking…)`; `Strength: "UPDATE"` only — `"SHARE"` is
   forbidden; it selects only the primary key and orders by it; SQLite in BDD ignores the clause; `SKIP LOCKED` /
   `NOWAIT` stay forbidden.
-- New bullet `**MySQL vs PostgreSQL**`: MySQL (InnoDB, REPEATABLE READ): the first plain read fixes the snapshot, and
-  an exact-index lock is a next-key lock whose gap lock blocks a concurrent insert of that key — use it for the
-  missed-insert case. PostgreSQL (READ COMMITTED): each statement reads fresh, there are no gap locks, and an
-  exact-index lock does not block an insert — for the missed-insert case lock, by primary key, a parent row that both
-  the inserting path and the deciding path lock first.
+- New bullet `**Your database's locking skill**`: what a lock scans, what it blocks and how to read its `EXPLAIN`
+  differ per database; `locking-<database>.md` (shipped with your database block) gives the isolation level, the
+  `EXPLAIN` to expect and the missed-insert remedy of `persistence.md` Rule 14 part 3. `models.md` names no vendor
+  (it ships to every SQL repository — constitution V, `@vendor_neutrality_selection`).
 
 MUST contain (literal): `the only file that calls`, `### Transactions and row locks`, `**The row lock**`,
-`**MySQL vs PostgreSQL**`, `gap lock`, `parent row`, `InTransaction`,
-`func conn(ctx context.Context, db *gorm.DB) *gorm.DB`, `clause.Locking`. The quoted strength (`Strength: "UPDATE"`)
-contains double quotes, so `/create-tests` asserts it with the docstring step `the file "…" should contain the text`.
+`locking-<database>.md`, `InTransaction`, `func conn(ctx context.Context, db *gorm.DB) *gorm.DB`, `clause.Locking`.
+The quoted strength (`Strength: "UPDATE"`) contains double quotes, so `/create-tests` asserts it with the docstring
+step `the file "…" should contain the text`.
 MUST NOT contain (literal): `ForUpdate`, `### Transactions and locking reads`, `reads with`.
+
+## 2b. Per-database locking skills
+
+- `templates/go/claude/skills/blocks/mysql/locking-mysql.md` (ships with `mysql`): InnoDB REPEATABLE READ (first plain
+  read fixes the snapshot); next-key locks on every scanned index record; `EXPLAIN` must show `type` `const`/`eq_ref`
+  on the named index; missed inserts → the exact-index lock's gap lock blocks them; deadlock error 1213, no generic
+  retry. MUST contain `REPEATABLE READ`, `gap lock blocks`, `Rule 14`.
+- `templates/go/claude/skills/blocks/postgres/locking-postgres.md` (ships with `postgres`): READ COMMITTED; `FOR
+  UPDATE` locks returned rows but the scan must be an index scan on the named index; no gap locks → missed inserts:
+  `lock a parent row` by primary key that both paths lock, or a unique constraint; deadlock SQLSTATE `40P01`, no
+  generic retry. MUST contain `READ COMMITTED`, `lock a parent row`, `Rule 14`.
+- Each repository has only its own file (`the path "…/locking-<other>.md" should not exist`); a repository without a
+  database has neither. Both are listed in `catalog.json` `skills` of their block and in the generated `CLAUDE.md`
+  Integration·Out row (`.claude/skills/locking-<db>.md`), and in `template_integrity.feature` `@template_block_skills`.
 
 ## 3. `templates/go/claude/skills/core/entities.md` Rule 5
 
@@ -201,7 +214,7 @@ non-primary-key lock, the exact index it matches (`persistence.md` Rule 14)". MU
 
 | File | Old | New |
 |---|---|---|
-| `core/bdd-testing.md` line 9 | "Unit tests are allowed only for domain logic and `pkg/` helpers — see" | "Unit tests are allowed only for domain logic, `pkg/` helpers and the shipped lock-first check — see" |
+| `core/bdd-testing.md` line 9 | "Unit tests are allowed only for domain logic and `pkg/` helpers — see" | "Unit tests are allowed only for domain logic, pkg/ helpers and the shipped lock-first check — see" (no backticks, so the asserted phrase matches) |
 | `root/CLAUDE.md.tmpl` line 25 | "unit tests for domain logic and pkg/ helpers only" | "unit tests for domain logic, pkg/ helpers and the lock-first check only" |
 | `base/README.md.tmpl` line 135 | "unit tests for domain logic and pkg/ helpers" | "unit tests for domain logic, pkg/ helpers and the lock-first check" |
 

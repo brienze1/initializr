@@ -75,7 +75,7 @@ Rule 11 bullet, Anti-Pattern 3 and checklist (FR-001…FR-011).
 
 ### Implementation
 
-- [ ] T013 [US2] In `templates/go/claude/skills/blocks/sql/models.md` change the `Clauses()` bullet, rename the section to `### Transactions and row locks (only when a use case needs an atomic change)`, rewrite its intro, replace "The locking read" with the `**The row lock**` bullet and the `lockPersistence` example (by primary key and by exact index key), and add the `**MySQL vs PostgreSQL**` bullet — per contracts/skill-text.md section 2. Keep the `InTransaction` / `conn` code block byte-identical.
+- [ ] T013 [US2] In `templates/go/claude/skills/blocks/sql/models.md` change the `Clauses()` bullet, rename the section to `### Transactions and row locks (only when a use case needs an atomic change)`, rewrite its intro, replace "The locking read" with the `**The row lock**` bullet and the `lockPersistence` example (by primary key and by exact index key), and add the `**Your database's locking skill**` bullet — per contracts/skill-text.md section 2. Create `templates/go/claude/skills/blocks/mysql/locking-mysql.md` and `templates/go/claude/skills/blocks/postgres/locking-postgres.md` per section 2b, list them in `templates/go/catalog.json` and in the Integration·Out row of `templates/go/claude/root/CLAUDE.md.tmpl`; add `@locking_dialect_skill`, `@locking_dialect_scope_guard` and the `@template_block_skills` rows (red first). Keep the `InTransaction` / `conn` code block byte-identical.
 - [ ] T014 [US2] Run `make sync-skills`, then `make bdd TAG=@locking_models_skill`, `make bdd TAG=@business_logic_models_skill` and `make bdd TAG=@vendor_neutrality`; all green.
 
 ---

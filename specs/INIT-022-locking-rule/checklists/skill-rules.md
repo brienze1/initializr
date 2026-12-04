@@ -42,8 +42,9 @@ specified completely, clearly, consistently and testably?
 - [x] CHK022 Is the core skill text required to stay free of the client's locking clause name? [Spec §FR-009, research R2] — enforced by the existing `@business_logic_scope_guard` and the new `@locking_scope_guard`.
 - [x] CHK023 Is the shipped test required to name no database vendor or client? [Spec §FR-020, plan Constraints] — `@locking_check_shipped` asserts no `gorm`/`clause.Locking`; `@vendor_neutrality_selection` scans every shipped file.
 - [x] CHK024 Is the MySQL snapshot statement accurate (first consistent, non-locking read fixes the REPEATABLE READ snapshot, so a locking read first then a plain find sees current data)? [Correctness, contract §2] — the note says "the first plain read fixes the snapshot", which matches InnoDB.
-- [x] CHK025 Is the PostgreSQL behaviour stated correctly (READ COMMITTED, no gap locks, exact-index lock does not block inserts) with a working remedy? [Correctness, Spec §FR-013] — parent row locked by PK by both the inserting and the deciding path.
-- [x] CHK026 Does the core rule point to the database block for the missed-insert remedy instead of stating InnoDB behaviour as universal? [Consistency, Spec §FR-003, contract §1.1 part 3] — yes ("use the remedy for your database in the database block's `models.md`").
+- [x] CHK025 Is the PostgreSQL behaviour stated correctly (READ COMMITTED, no gap locks, exact-index lock does not block inserts) with a working remedy? [Correctness, Spec §FR-013] — parent row locked by PK by both the inserting and the deciding path, in `locking-postgres.md`.
+- [x] CHK026 Does the core rule point to the database block for the missed-insert remedy instead of stating InnoDB behaviour as universal? [Consistency, Spec §FR-003, contract §1.1 part 3] — yes ("use the remedy in your database's locking skill (`locking-<database>.md`)").
+- [x] CHK047 Does each dialect note ship only with its own database, so no shipped file names an unselected vendor? [Vendor neutrality, Spec §FR-013, Clarifications] — added during implementation: per-database `locking-<db>.md`, locked by `@locking_dialect_skill`, `@locking_dialect_scope_guard` and `@vendor_neutrality_selection`.
 
 ## Concurrency & Data-Integrity Coverage
 

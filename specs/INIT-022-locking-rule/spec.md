@@ -45,9 +45,9 @@ The users of this feature are:
   this as its one named exception; the locking rule points to it.
 - Q: The SQL skills serve both MySQL and PostgreSQL, but the issue's rationale (first plain read fixes the snapshot;
   an exact-index lock's gap lock blocks an insert) is InnoDB-specific. → A: **Dialect-aware.** The core rule stays
-  vendor-neutral (lock first is correct on every dialect). The SQL block's models skill adds a short MySQL vs
-  PostgreSQL note: on MySQL the exact-index lock's gap lock blocks the insert; on PostgreSQL it does not (no gap
-  locks), so the missed-insert case locks, by primary key, a parent row that both writers lock.
+  vendor-neutral (lock first is correct on every dialect). Each database ships its own dialect note (see the
+  implementation-time clarification below): on MySQL the exact-index lock's gap lock blocks the insert; on PostgreSQL
+  it does not (no gap locks), so the missed-insert case locks, by primary key, a parent row that both writers lock.
 - Q: Where are a lock's competing writer and, for non-PK locks, its exact index recorded? → A: A **one-line Go doc
   comment on each `Lock` interface method** names the competing writer and, for a non-PK lock, the exact index it
   matches. The `EXPLAIN` proof goes in the pull request description, not the code. The comments skill cites this as
@@ -69,6 +69,12 @@ The users of this feature are:
   generated repository ships it** — `test/unit/application/lock_first_test.go` comes from the base template, runs in
   `make unit` / `make tests`, passes while no transaction locks, and enforces the rule from the first lock on with no
   agent action. It also proves its own detector against inline source cases, so it is never only vacuous.
+- Q: (Raised during implementation.) The shared SQL `models.md` ships to every SQL repository, and the existing
+  `@vendor_neutrality_selection` scenario (constitution V) fails a PostgreSQL-only repository that names MySQL, and
+  vice versa — so the dialect note cannot live in `models.md`. Where does it ship? → A: **Per-database skill.**
+  `models.md` keeps the vendor-neutral row-lock how-to and points to `locking-<database>.md`;
+  `templates/go/claude/skills/blocks/mysql/locking-mysql.md` and `blocks/postgres/locking-postgres.md` ship only
+  with their database (listed in `catalog.json`, referenced from the generated `CLAUDE.md` Integration·Out row).
 - Q: Which lock strengths may `lock.go` use? → A: **`FOR UPDATE` only.** Every `Lock` method takes an exclusive row
   lock; `FOR SHARE` is forbidden (two shared holders upgrading to write deadlock, and read-then-write always needs the
   exclusive lock).
@@ -126,13 +132,13 @@ or client-specific locking clause.
 
 An agent in a repository generated with MySQL or PostgreSQL reads the SQL block's models skill to build the lock. It
 finds that the client's locking clause belongs in `lock.go` (no longer in a `…ForUpdate` find), an example lock
-method by primary key and one by exact index key, and a short MySQL vs PostgreSQL note on what an exact-index lock
-does and does not block.
+method by primary key and one by exact index key, and a pointer to its database's locking skill
+(`locking-mysql.md` or `locking-postgres.md`), which says what an exact-index lock does and does not block.
 
 **Why this priority**: without the client-level how-to, the rule cannot be applied in the repositories that have a
 database, which are the only ones where it matters.
 
-**Independent Test**: generate a repository with a SQL database and read its models skill.
+**Independent Test**: generate a repository with a SQL database and read its models skill and its locking skill.
 
 **Acceptance Scenarios**:
 
@@ -140,9 +146,11 @@ database, which are the only ones where it matters.
    locking clause inside `lock.go` methods (by primary key and by exact index key), says `lock.go` is the only file
    that uses the locking clause, and no longer describes `FindByIdForUpdate` / `FindAll…ForUpdate` as the locking
    read.
-2. **Given** the same repository, **When** its models skill is read, **Then** it explains that on MySQL (InnoDB) an
-   exact-index lock's gap lock blocks a concurrent insert, and that on PostgreSQL it does not, so the missed-insert
-   case locks a parent row by primary key that both writers lock.
+2. **Given** a MySQL repository, **When** its `locking-mysql.md` is read, **Then** it explains REPEATABLE READ and
+   that an exact-index lock's gap lock blocks a concurrent insert; **given** a PostgreSQL repository, its
+   `locking-postgres.md` explains READ COMMITTED, no gap locks, and that the missed-insert case locks a parent row by
+   primary key that both writers lock. Each repository ships only its own database's locking skill, and a repository
+   without a database ships none.
 3. **Given** the same repository, **When** its models skill is read, **Then** the transaction adapter how-to
    (`InTransaction`, `conn`) is unchanged and adds no deadlock retry.
 
@@ -224,8 +232,8 @@ is where it is caught.
 - A repository without a database: Rule 14 still ships in the core persistence skill (vendor-neutral), the SQL models
   skill does not exist, and no client-specific locking clause name appears.
 - The worker block's `JobLock` (Redis run lock): untouched; Rule 14 states it is not a row lock and stays separate.
-- A path whose rows are known only by criteria and where a concurrent insert would change the outcome: the dialect
-  note decides the remedy (MySQL exact-index lock; PostgreSQL parent-row lock).
+- A path whose rows are known only by criteria and where a concurrent insert would change the outcome: the
+  database's locking skill decides the remedy (MySQL exact-index lock; PostgreSQL parent-row lock).
 - A single-writer job or consumer: takes no lock and no transaction — the rule says so explicitly.
 - initializr's own `.claude/skills/` copy: synced from the templates, so the drift scenarios stay green only when both
   are updated together.
@@ -278,9 +286,12 @@ is where it is caught.
 - **FR-012**: The SQL block's models skill MUST move the locking read into `lock.go` (examples by primary key and by
   exact index key using the client's locking clause), state that no other file uses the clause, drop the
   `…ForUpdate` locking-read description, and keep the transaction adapter how-to unchanged with no deadlock retry.
-- **FR-013**: The SQL block's models skill MUST carry the dialect note: MySQL (InnoDB, REPEATABLE READ) — an
-  exact-index lock's gap lock blocks a concurrent insert; PostgreSQL (READ COMMITTED, no gap locks) — it does not, so
-  the missed-insert case locks a parent row by primary key that both writers lock.
+- **FR-013**: The dialect note MUST ship per database, never in the shared `models.md` (constitution V):
+  `locking-mysql.md` (MySQL block: InnoDB, REPEATABLE READ — an exact-index lock's gap lock blocks a concurrent
+  insert; `EXPLAIN` expectations; deadlock error) and `locking-postgres.md` (PostgreSQL block: READ COMMITTED, no gap
+  locks — the missed-insert case locks a parent row by primary key that both writers lock; `EXPLAIN` expectations;
+  deadlock error). `models.md` points to `locking-<database>.md`; both are listed in `catalog.json` and in the
+  generated `CLAUDE.md` Integration·Out row when their database is selected.
 - **FR-014**: The shipped entities skill's Rule 5 MUST say atomic decisions run on rows the service locked through the
   `Lock` port, not rows "loaded `ForUpdate`".
 - **FR-015**: The shipped comments skill's Rule 2 MUST list the `Lock` method doc comment (competing writer, exact
@@ -325,7 +336,7 @@ is where it is caught.
   `…ForUpdate` appears only inside BAD examples or prohibitions — 0 places recommend it across all shipped skills and
   commands.
 - **SC-002**: In repositories generated with each SQL database (PostgreSQL, MySQL), the models skill documents the lock
-  port and the dialect note; in a repository without a database, 0 shipped files name the client locking clause.
+  port and the repository has exactly its own database's locking skill; in a repository without a database, 0 shipped files name the client locking clause.
 - **SC-003**: The shipped and the repository `refactor-diff` commands both list 7 cross-layer checks.
 - **SC-004**: initializr's full BDD suite, the skill-drift scenarios and the golden-output scenario pass, and every
   generated-repo gate combination stays green with the shipped lock-first test.
@@ -341,4 +352,5 @@ is where it is caught.
 - The reference implementation (campaign-deliverables-api `persistence/lock.go`, `.claude/skills/persistence.md`
   Rule 14) informs wording only; nothing is copied verbatim from that private service.
 - Out of scope (decided in the issue): a global lock-order rule and a generic deadlock retry in `InTransaction`.
-- Default MySQL isolation (REPEATABLE READ) and PostgreSQL isolation (READ COMMITTED) are assumed in the dialect note.
+- Default MySQL isolation (REPEATABLE READ) and PostgreSQL isolation (READ COMMITTED) are assumed in the per-database
+  locking skills.
