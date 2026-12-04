@@ -60,6 +60,7 @@ Must already be stable under the generated `make validate`: goimports with `-loc
 | freshly generated | exit 0 |
 | + `internal/application/service/cancel_order.go` finding before locking | non-zero; output contains `cancel_order.go` and `lock after another statement in InTransaction` |
 | + `internal/application/service/touch_order.go` locking outside a transaction | non-zero; output contains `lock outside InTransaction` |
+| + `internal/application/service/archive_order.go` passing a method value to `InTransaction` whose method locks | non-zero; output contains `archive_order.go` and `lock outside InTransaction` |
 | + `internal/application/service/cancel_order.go` with two leading locks then a find | exit 0 |
 
 The added files need not compile — the check only parses them, and `go test` builds only the test package (stdlib).

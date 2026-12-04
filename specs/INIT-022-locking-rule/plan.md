@@ -149,6 +149,7 @@ repo, so it is gate-tagged like the other generated-repo builds):
 | fresh repo: `go test ./test/unit/application/` exits 0 | FR-020 (vacuous + detector cases) |
 | add a service whose transaction finds before it locks → exits non-zero, output names the file and "lock after another statement" | FR-020 |
 | add a lock call outside `InTransaction` → non-zero, "lock outside InTransaction" | FR-020 |
+| add a transaction body passed as a method value whose method locks → non-zero, "lock outside InTransaction" | FR-020 |
 | add a service that locks first (two leading locks) → exits 0 | FR-020 |
 
 Existing scenarios kept green: `@business_logic_*` (their asserted strings stay — "Atomic changes lock, then save.",
