@@ -153,7 +153,7 @@ new generated `@persistence_update` scenario.
 
   Use `should not contain "…"` for the quote-free MUST NOT phrases, and the docstring step `the file "…" should contain the text` for the MUST phrases that contain double quotes (contracts/skill-text.md).
 - [ ] T022 [US5] Add scenario `@persistence_update` (verbatim from contracts/skill-text.md "Generated repository behaviour") to `templates/go/blocks/sql/test/integration/features/items/items_persistence.feature.tmpl`, after `@persistence_read`.
-- [ ] T023 [US5] Run `make bdd TAG=@persistence_compliance` and verify it is red. Run the generated suite of a `--with postgres` repository (`initializr new go … --with postgres` into a scratch directory, then `make setup && make bdd` inside it) and verify `@persistence_update` is red. The `GET` returns the wall-clock `updated_at`, not the advanced mock clock.
+- [ ] T023 [US5] Run `make bdd TAG=@persistence_compliance` and verify it is red. `@persistence_update` is a behaviour guard and is green today, because the column map already writes the entity's `updated_at`; it turns red if T025 lands without T024. Its sensitivity was proven during `/create-tests` (research R5).
 
 ### Implementation (Integration·Out block, then Packages block)
 

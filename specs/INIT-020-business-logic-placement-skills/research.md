@@ -80,10 +80,14 @@ Every decision below is settled. Each one was taken from the code, from the issu
   - `Select("*")` makes zero values and NULLs written, as the rule requires.
 - **Behaviour proof**: a new generated scenario `@persistence_update` in
   `templates/go/blocks/sql/test/integration/features/items/items_persistence.feature.tmpl`. It seeds a row, advances
-  the mock clock by `48h`, sends `PUT`, saves the response `updated_at`, then `GET`s and expects the same
-  `updated_at`, and expects the db columns `name`/`description` to be updated.
-  - With GORM stamping, the stored time is the wall clock, 48h before the mocked clock, so the `GET` differs and the
-    scenario is red.
+  the mock clock by `30m` (less than the BDD JWT's 3600 s lifetime), sends `PUT`, saves the response `updated_at`,
+  then `GET`s and expects the same `updated_at`. It also expects the db columns `name`/`description` to be updated.
+  - Today's column map already passes the entity's `updated_at`, so the scenario is **green before the change**. It
+    is the behaviour guard for the refactor.
+  - It was proven sensitive in a generated `--with postgres` repository (`/create-tests`, 2026-12-04). With the
+    whole-row `Updates(model.NewItem(item))` and without `autoUpdateTime:false`, it fails with
+    `expected "…14:39:34.562Z", got "…14:09:34.562Z"` (wall clock, not the mock clock). With the tag, it passes.
+  - The red evidence for FR-014 is `@persistence_compliance_sql_update`.
   - The DTO formats milliseconds (`2006-01-02T15:04:05.000Z`), and SQLite keeps sub-second precision, so the round
     trip is exact.
 - **Alternatives rejected**: keeping the column map (it violates the new rule in shipped code), and `Save` (it

@@ -115,7 +115,7 @@ The generated scenario in `templates/go/blocks/sql/test/integration/features/ite
       """
       [{"id": "33333333-3333-3333-3333-333333333333", "name": "Before", "description": "Old", "created_at": "2024-01-01T00:00:00Z", "updated_at": "2024-01-01T00:00:00Z"}]
       """
-    And the clock is advanced by "48h"
+    And the clock is advanced by "30m"
     When I call "PUT" "/v1/items/33333333-3333-3333-3333-333333333333" with the following payload
       """
       {"name": "After", "description": "New"}
