@@ -9,10 +9,11 @@ ifeq ($(GOBIN_DIR),)
 GOBIN_DIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: setup run[[if has "otel"]] build[[end]] validate sort-imports fix-struct-alignment vet check-imports check-dead-code dependency-check tests validate-coverage bdd unit[[if has "postgres" "mysql" "redis" "sqs" "rabbitmq"]] compose-up compose-down[[end]][[range .OwnedDatabases]] migrate-up[[if not .Primary]]-[[.Name]][[end]] migrate-down[[if not .Primary]]-[[.Name]][[end]][[end]]
+.PHONY: setup run[[if has "otel"]] build[[end]] validate sort-imports wrap-lines fix-struct-alignment vet check-imports check-dead-code dependency-check tests validate-coverage bdd unit[[if has "postgres" "mysql" "redis" "sqs" "rabbitmq"]] compose-up compose-down[[end]][[range .OwnedDatabases]] migrate-up[[if not .Primary]]-[[.Name]][[end]] migrate-down[[if not .Primary]]-[[.Name]][[end]][[end]]
 
 setup:
 	go install golang.org/x/tools/cmd/goimports@v0.52.0
+	go install github.com/segmentio/golines@v0.13.0
 	go install github.com/dkorunic/betteralign/cmd/betteralign@v0.16.1
 	go install golang.org/x/tools/cmd/deadcode@v0.52.0
 	go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
@@ -28,6 +29,7 @@ build:
 
 validate:
 	$(MAKE) sort-imports
+	$(MAKE) wrap-lines
 	$(MAKE) fix-struct-alignment
 	$(MAKE) vet
 	$(MAKE) check-imports
@@ -38,6 +40,9 @@ validate:
 
 sort-imports:
 	$(GOBIN_DIR)/goimports -w -local $(shell go list -m) ./cmd ./internal ./pkg ./test
+
+wrap-lines:
+	$(GOBIN_DIR)/golines -w -m 150 --base-formatter="$(GOBIN_DIR)/goimports -local $(shell go list -m)" ./cmd ./internal ./pkg ./test
 
 fix-struct-alignment:
 	@while true; do \

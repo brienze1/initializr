@@ -20,10 +20,16 @@ func GetItemPublisher() adapter.ItemPublisher {
 [[- if has "otel"]]
 			itemPublisherInstance = publisher.NewItemPublisher(
 [[- if has "sqs"]]
-				publisher.NewTracedPublisher(messaging.GetSqsItemEventsPublisher(), messaging.NameResolver(properties.Properties().Aws.ItemsQueueUrl)),
+				publisher.NewTracedPublisher(
+					messaging.GetSqsItemEventsPublisher(),
+					messaging.NameResolver(properties.Properties().Aws.ItemsQueueUrl),
+				),
 [[- end]]
 [[- if has "rabbitmq"]]
-				publisher.NewTracedPublisher(messaging.GetRabbitmqItemEventsPublisher(), messaging.NameResolver(properties.Properties().Messaging.ItemsEventsExchange)),
+				publisher.NewTracedPublisher(
+					messaging.GetRabbitmqItemEventsPublisher(),
+					messaging.NameResolver(properties.Properties().Messaging.ItemsEventsExchange),
+				),
 [[- end]]
 			)
 [[- else]]

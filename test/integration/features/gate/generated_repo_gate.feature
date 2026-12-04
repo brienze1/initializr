@@ -4,13 +4,16 @@
 @all @generated_repo_gate
 Feature: Generated repositories are green on arrival
 
-  Scenario Outline: A repository generated with <with> builds, validates and passes its own tests
-    When I run initializr with args "new go --name orders --module github.com/acme/orders <with> --dir repo -o json"
+  Scenario Outline: A repository generated with <with> builds, passes its own tests and is unchanged by make validate
+    When I run initializr with args "new go --name orders --module github.com/acme/orders <with> --dir repo --git -o json"
     Then the exit code should be 0
     When I run "make setup" in "repo"
     Then the exit code should be 0
     When I run "make validate" in "repo"
     Then the exit code should be 0
+    When I run "git status --porcelain" in "repo"
+    Then the exit code should be 0
+    And the stdout should be empty
     When I run "make bdd" in "repo"
     Then the exit code should be 0
     When I run "make unit" in "repo"

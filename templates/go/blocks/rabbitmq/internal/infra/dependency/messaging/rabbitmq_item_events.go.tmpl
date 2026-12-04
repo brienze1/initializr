@@ -17,7 +17,11 @@ var rabbitmqItemEventsPublisherInstance adapter.MessagePublisher[dto.ItemEvent]
 func GetRabbitmqItemEventsPublisher() adapter.MessagePublisher[dto.ItemEvent] {
 	if rabbitmqItemEventsPublisherInstance == nil {
 		rabbitmqItemEventsPublisherOnce.Do(func() {
-			rabbitmqItemEventsPublisherInstance = publisher.NewRabbitmqPublisher[dto.ItemEvent](rabbitmq.NewPublisher(database.GetRabbitmq()), NameResolver(properties.Properties().Messaging.ItemsEventsExchange), ContextToAttributes)
+			rabbitmqItemEventsPublisherInstance = publisher.NewRabbitmqPublisher[dto.ItemEvent](
+				rabbitmq.NewPublisher(database.GetRabbitmq()),
+				NameResolver(properties.Properties().Messaging.ItemsEventsExchange),
+				ContextToAttributes,
+			)
 		})
 	}
 	return rabbitmqItemEventsPublisherInstance

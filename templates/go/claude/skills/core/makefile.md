@@ -1,6 +1,6 @@
 ---
 name: Makefile Validation Flow
-description: This skill should be used when the user asks about "make validate", "validation pipeline", "import sorting", "struct alignment", "dead code", "mutation testing", "coverage threshold", "make targets", or when verifying changes pass all quality gates.
+description: This skill should be used when the user asks about "make validate", "validation pipeline", "import sorting", "line length", "wrap-lines", "struct alignment", "dead code", "mutation testing", "coverage threshold", "make targets", or when verifying changes pass all quality gates.
 version: 1.0.0
 ---
 
@@ -16,7 +16,7 @@ The project root `Makefile` defines the full validation pipeline and build targe
 make validate
 ```
 
-This runs the quality checks in order (steps 1–7). If any step fails, the pipeline stops.
+This runs the quality checks in order (steps 1–7, including step 1b, line wrapping). If any step fails, the pipeline stops.
 Mutation testing (steps 8–10) is separate: `make validate-mutation`, run occasionally.
 
 ---
@@ -31,6 +31,21 @@ Uses `goimports` to auto-sort and organize all Go imports. Fixes IDE warnings ab
 
 ```bash
 make sort-imports
+```
+
+### 1b. `make wrap-lines`
+
+Uses `golines` (pinned in `make setup`) to wrap every Go line longer than **150** characters — long calls, argument
+lists and method chains are split — with `goimports -local <module>` as the base formatter, so imports stay grouped
+exactly as `make sort-imports` leaves them. Fixes files in place. Struct tags are aligned in columns. Comments are not
+wrapped.
+
+golines cannot split a long string literal (an inline SQL condition, a long message): leave it on one line,
+never extract it into a constant to satisfy the limit. A freshly generated repository is already wrapped, so the
+first `make validate` changes nothing.
+
+```bash
+make wrap-lines
 ```
 
 ### 2. `make fix-struct-alignment`
@@ -137,6 +152,7 @@ make validate-test-efficacy
 ## When to Use
 
 - **After making code changes:** Run `make sort-imports` to fix import ordering before running tests.
+- **After writing long calls:** Run `make wrap-lines` to wrap lines over 150 characters.
 - **Before final verification:** Run `make validate` for the full static validation pipeline.
 - **During development:** Run individual targets (`make vet`, `make tests`, `make check-dead-code`) for quick feedback.
 - **After adding/removing code:** Run `make check-dead-code` to catch unused functions.
@@ -161,7 +177,7 @@ TEST_THRESHOLD_COVERAGE := 65.0
 MUTATION_THRESHOLD_COVERAGE := 72.0
 MUTATION_THRESHOLD_EFFICACY=100
 
-.PHONY: run build-binary validate deadcode vet
+.PHONY: run build-binary validate sort-imports wrap-lines deadcode vet
 
 run:
 	go run ./cmd/local/main.go
@@ -181,6 +197,8 @@ fix-env-encoding:
 validate:
 	@echo "Sort imports..."
 	make sort-imports
+	@echo "Wrap long lines..."
+	make wrap-lines
 	@echo "Fix struct alignment..."
 	make fix-struct-alignment
 	@echo "Running go vet..."
@@ -209,6 +227,12 @@ sort-imports:
 	go install golang.org/x/tools/cmd/goimports@latest
 	goimports -w .
 	@echo "Imports sorted!"
+
+wrap-lines:
+	@echo "Wrapping lines longer than 150 characters..."
+	go install github.com/segmentio/golines@v0.13.0
+	golines -w -m 150 --base-formatter="goimports -local $(shell go list -m)" .
+	@echo "Lines wrapped!"
 
 fix-struct-alignment:
 	@echo "Installing betteralign..."

@@ -8,7 +8,10 @@ import (
 
 func registerThenQueueSteps(ctx *godog.ScenarioContext, test *testUtils) {
 	ctx.Step(`^the sqs queue "([^"]*)" should have (\d+) messages published$`, test.theSqsQueueShouldHaveMessagesPublished)
-	ctx.Step(`^the sqs queue "([^"]*)" should have the (\d+) message published with "([^"]*)" field equal to "([^"]*)"$`, test.theSqsQueueShouldHaveTheMessagePublishedWithFieldEqualTo)
+	ctx.Step(
+		`^the sqs queue "([^"]*)" should have the (\d+) message published with "([^"]*)" field equal to "([^"]*)"$`,
+		test.theSqsQueueShouldHaveTheMessagePublishedWithFieldEqualTo,
+	)
 }
 
 func (t *testUtils) theSqsQueueShouldHaveMessagesPublished(queue string, count int) error {

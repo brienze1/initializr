@@ -14,7 +14,13 @@ var deleteItemServiceInstance adapter.DeleteItemService
 func GetDeleteItemService() adapter.DeleteItemService {
 	if deleteItemServiceInstance == nil {
 		deleteItemServiceOnce.Do(func() {
-			deleteItemServiceInstance = service.NewDeleteItemService(integration.GetItemPersistence(), integration.GetItemPersistence()[[if has "sqs" "rabbitmq"]], integration.GetItemPublisher()[[end]])
+			deleteItemServiceInstance = service.NewDeleteItemService(
+				integration.GetItemPersistence(),
+				integration.GetItemPersistence(),
+[[- if has "sqs" "rabbitmq"]]
+				integration.GetItemPublisher(),
+[[- end]]
+			)
 		})
 	}
 	return deleteItemServiceInstance

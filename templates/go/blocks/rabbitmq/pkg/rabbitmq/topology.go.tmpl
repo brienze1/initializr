@@ -25,7 +25,14 @@ func declareQueue(channel *amqp.Channel, config ConsumerConfig) error {
 		name      string
 	}{
 		{name: config.Queue, arguments: amqp.Table{"x-dead-letter-exchange": "", "x-dead-letter-routing-key": config.Queue + deadLetterSuffix}},
-		{name: config.Queue + retrySuffix, arguments: amqp.Table{"x-message-ttl": config.RetryDelay.Milliseconds(), "x-dead-letter-exchange": "", "x-dead-letter-routing-key": config.Queue}},
+		{
+			name: config.Queue + retrySuffix,
+			arguments: amqp.Table{
+				"x-message-ttl":             config.RetryDelay.Milliseconds(),
+				"x-dead-letter-exchange":    "",
+				"x-dead-letter-routing-key": config.Queue,
+			},
+		},
 		{name: config.Queue + deadLetterSuffix},
 	}
 	for _, queue := range queues {

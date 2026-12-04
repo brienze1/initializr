@@ -29,7 +29,11 @@ func (p *pathValidatorHandler) Handle(ctx adapter.MiddlewareContext) error {
 	value := ctx.PathParam(p.name)
 	if p.variableType == vartype.UUID {
 		if _, err := uuid.Parse(value); err != nil {
-			return errs.BadRequestError("invalid path variable "+p.name, p.errorCode, errs.ErrorDetails{Attribute: p.name, Messages: []string{"must be a valid UUID"}})
+			return errs.BadRequestError(
+				"invalid path variable "+p.name,
+				p.errorCode,
+				errs.ErrorDetails{Attribute: p.name, Messages: []string{"must be a valid UUID"}},
+			)
 		}
 	}
 	ctx.Locals(p.name, value)

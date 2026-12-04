@@ -51,6 +51,10 @@ initializr/
   `modules/corrections.json` — the gate's `go mod tidy` check proves the result.
 - The default output is pinned by `test/integration/testdata/golden/` (checksums, `go.mod`/`go.sum` excluded). Change
   it only on purpose, regenerating both files from a default `new go --name orders --module github.com/acme/orders`.
+- Rendered Go is formatted with `go/format` by the renderer (a template that does not format fails generation with
+  `INIT-16500`). Template Go must already be stable under the generated `make validate` (goimports, golines at 150,
+  betteralign): write long calls one argument per line, conditional arguments on their own `[[- if]]` lines, and
+  struct fields in betteralign order. The gate fails on any file `make validate` changes in a fresh repository.
 - The Go skills' source of truth is `templates/go/claude/skills/`; run `make sync-skills` after editing them — the
   `@skill_drift` scenarios fail when `.claude/skills/` differs (core, blocks and the default option variants).
 - `make bdd-fast` skips the generated-repo gates; `make bdd` runs the 6-combination `@gate`; `make gate-full` runs the

@@ -24,7 +24,10 @@ func NewDb(name string, models map[string]any) *Db {
 	if db, exists := dbInstances[name]; exists {
 		return db
 	}
-	conn, err := gorm.Open(sqlite.Open(fmt.Sprintf("file:%s?mode=memory&cache=shared", name)), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	conn, err := gorm.Open(
+		sqlite.Open(fmt.Sprintf("file:%s?mode=memory&cache=shared", name)),
+		&gorm.Config{Logger: logger.Default.LogMode(logger.Silent)},
+	)
 	if err != nil {
 		panic("failed to connect to test database: " + err.Error())
 	}

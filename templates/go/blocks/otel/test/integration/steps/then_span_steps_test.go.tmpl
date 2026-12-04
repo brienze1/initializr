@@ -17,7 +17,10 @@ const (
 func registerThenSpanSteps(ctx *godog.ScenarioContext, test *testUtils) {
 	ctx.Step(`^a span named "([^"]*)" should have been recorded$`, test.aSpanNamedShouldHaveBeenRecorded)
 	ctx.Step(`^no span named "([^"]*)" should have been recorded$`, test.noSpanNamedShouldHaveBeenRecorded)
-	ctx.Step(`^the span named "([^"]*)" should be in the same trace as the span named "([^"]*)"$`, test.theSpanNamedShouldBeInTheSameTraceAsTheSpanNamed)
+	ctx.Step(
+		`^the span named "([^"]*)" should be in the same trace as the span named "([^"]*)"$`,
+		test.theSpanNamedShouldBeInTheSameTraceAsTheSpanNamed,
+	)
 	ctx.Step(`^the span named "([^"]*)" should be in the trace "([^"]*)"$`, test.theSpanNamedShouldBeInTheTrace)
 }
 

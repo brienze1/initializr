@@ -17,7 +17,10 @@ type rabbitmqConsumer[T any] struct {
 	attributesToContext func(ctx context.Context, attributes map[string]string) context.Context
 }
 
-func NewRabbitmqConsumer[T any](consumer rabbitmq.Consumer, attributesToContext func(ctx context.Context, attributes map[string]string) context.Context) adapter.MessageConsumer[T] {
+func NewRabbitmqConsumer[T any](
+	consumer rabbitmq.Consumer,
+	attributesToContext func(ctx context.Context, attributes map[string]string) context.Context,
+) adapter.MessageConsumer[T] {
 	return &rabbitmqConsumer[T]{consumer: consumer, attributesToContext: attributesToContext}
 }
 
@@ -28,7 +31,10 @@ func (r *rabbitmqConsumer[T]) Start(ctx context.Context, handler func(ctx contex
 			logger.Error(ctx, err, "Undecodable message dead-lettered", map[string]any{"type": delivery.Type})
 			return rabbitmq.DeadLetter
 		}
-		err := handler(r.attributesToContext(ctx, delivery.Headers), message.Message[T]{Type: delivery.Type, Payload: payload, Attributes: delivery.Headers})
+		err := handler(
+			r.attributesToContext(ctx, delivery.Headers),
+			message.Message[T]{Type: delivery.Type, Payload: payload, Attributes: delivery.Headers},
+		)
 		switch {
 		case err == nil:
 			return rabbitmq.Ack

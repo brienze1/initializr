@@ -31,12 +31,19 @@ func (s *SqsClient) SendMessage(_ context.Context, params *sqs.SendMessageInput,
 	if s.failure != "" {
 		return nil, errors.New(s.failure)
 	}
-	s.messages[*params.QueueUrl] = append(s.messages[*params.QueueUrl], SqsMessage{Body: *params.MessageBody, Attributes: attributes(params.MessageAttributes)})
+	s.messages[*params.QueueUrl] = append(
+		s.messages[*params.QueueUrl],
+		SqsMessage{Body: *params.MessageBody, Attributes: attributes(params.MessageAttributes)},
+	)
 	messageId := uuid.NewString()
 	return &sqs.SendMessageOutput{MessageId: &messageId}, nil
 }
 
-func (s *SqsClient) SendMessageBatch(_ context.Context, params *sqs.SendMessageBatchInput, _ ...func(*sqs.Options)) (*sqs.SendMessageBatchOutput, error) {
+func (s *SqsClient) SendMessageBatch(
+	_ context.Context,
+	params *sqs.SendMessageBatchInput,
+	_ ...func(*sqs.Options),
+) (*sqs.SendMessageBatchOutput, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.failure != "" {
@@ -44,7 +51,10 @@ func (s *SqsClient) SendMessageBatch(_ context.Context, params *sqs.SendMessageB
 	}
 	output := &sqs.SendMessageBatchOutput{}
 	for _, entry := range params.Entries {
-		s.messages[*params.QueueUrl] = append(s.messages[*params.QueueUrl], SqsMessage{Body: *entry.MessageBody, Attributes: attributes(entry.MessageAttributes)})
+		s.messages[*params.QueueUrl] = append(
+			s.messages[*params.QueueUrl],
+			SqsMessage{Body: *entry.MessageBody, Attributes: attributes(entry.MessageAttributes)},
+		)
 		messageId := uuid.NewString()
 		output.Successful = append(output.Successful, types.SendMessageBatchResultEntry{Id: entry.Id, MessageId: &messageId})
 	}

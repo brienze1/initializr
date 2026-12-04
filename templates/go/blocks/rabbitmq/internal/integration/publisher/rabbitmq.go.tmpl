@@ -16,7 +16,11 @@ type rabbitmqPublisher[T any] struct {
 	exchange            string
 }
 
-func NewRabbitmqPublisher[T any](publisher rabbitmq.Publisher, exchange string, contextToAttributes func(ctx context.Context) map[string]string) adapter.MessagePublisher[T] {
+func NewRabbitmqPublisher[T any](
+	publisher rabbitmq.Publisher,
+	exchange string,
+	contextToAttributes func(ctx context.Context) map[string]string,
+) adapter.MessagePublisher[T] {
 	return &rabbitmqPublisher[T]{publisher: publisher, exchange: exchange, contextToAttributes: contextToAttributes}
 }
 
@@ -33,7 +37,10 @@ func (r *rabbitmqPublisher[T]) PublishBatch(ctx context.Context, msgs []message.
 		if err != nil {
 			return err
 		}
-		publishings = append(publishings, rabbitmq.Publishing{RoutingKey: msg.Type, Type: msg.Type, Headers: msg.MergedAttributes(r.contextToAttributes(ctx)), Body: body})
+		publishings = append(
+			publishings,
+			rabbitmq.Publishing{RoutingKey: msg.Type, Type: msg.Type, Headers: msg.MergedAttributes(r.contextToAttributes(ctx)), Body: body},
+		)
 	}
 	if err := r.publisher.Publish(ctx, r.exchange, publishings...); err != nil {
 		return err

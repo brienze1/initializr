@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"go/format"
 	"io/fs"
 	"path"
 	"slices"
@@ -17,7 +18,10 @@ import (
 	"github.com/brienze1/initializr/pkg/logger"
 )
 
-const templateSuffix = ".tmpl"
+const (
+	templateSuffix = ".tmpl"
+	goSuffix       = ".go"
+)
 
 type projectRenderer struct {
 	templates fs.FS
@@ -86,6 +90,13 @@ func (p *projectRenderer) addFile(destination string, content []byte, data rende
 		}
 		content = rendered
 	}
+	if strings.HasSuffix(destination, goSuffix) {
+		formatted, err := formatGoSource(destination, content)
+		if err != nil {
+			return err
+		}
+		content = formatted
+	}
 	if _, exists := output.files[destination]; exists {
 		return errs.InternalServerError(errors.New(destination), "INIT-08500", "two templates produce the same file "+destination)
 	}
@@ -143,6 +154,14 @@ func renderTemplate(name string, content []byte, data renderContext) ([]byte, er
 		return nil, errs.InternalServerError(err, "INIT-10500", "failed to render template "+name)
 	}
 	return rendered.Bytes(), nil
+}
+
+func formatGoSource(name string, content []byte) ([]byte, error) {
+	formatted, err := format.Source(content)
+	if err != nil {
+		return nil, errs.InternalServerError(err, "INIT-16500", "failed to format generated Go file "+name)
+	}
+	return formatted, nil
 }
 
 type renderOutput struct {

@@ -24,7 +24,11 @@ func GetWorker() *worker.Worker {
 				entrypoint.GetWorkerStatus(),
 [[- if has "rabbitmq"]]
 				[]worker.Consumer{
-					worker.NewConsumer(messaging.NameResolver(properties.Properties().Messaging.ItemsCommandsQueue), messaging.GetItemCommandsConsumer(), entrypoint.GetItemConsumer().Create),
+					worker.NewConsumer(
+						messaging.NameResolver(properties.Properties().Messaging.ItemsCommandsQueue),
+						messaging.GetItemCommandsConsumer(),
+						entrypoint.GetItemConsumer().Create,
+					),
 				},
 [[- end]]
 				[]worker.Job{countItemsJob()},

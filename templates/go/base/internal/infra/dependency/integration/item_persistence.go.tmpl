@@ -3,7 +3,6 @@ package integration
 import (
 	"sync"
 
-
 	"[[.Module]]/internal/infra/dependency/database"
 [[- if has "redis"]]
 	"[[.Module]]/internal/infra/properties"
@@ -27,9 +26,19 @@ func GetItemPersistence() adapter.ItemPersistence {
 	if itemPersistenceInstance == nil {
 		itemPersistenceOnce.Do(func() {
 [[- if .Databases]]
-			itemPersistenceInstance = persistence.NewItemPersistence(database.Get[[.PrimaryDb.Title]]Db()[[if has "redis"]], redis.Redis(database.GetRedis(), properties.Properties().Application.ServiceName, logger.LoggerWrapper())[[end]])
+			itemPersistenceInstance = persistence.NewItemPersistence(
+				database.Get[[.PrimaryDb.Title]]Db(),
+[[- if has "redis"]]
+				redis.Redis(database.GetRedis(), properties.Properties().Application.ServiceName, logger.LoggerWrapper()),
+[[- end]]
+			)
 [[- else]]
-			itemPersistenceInstance = memory.NewItemPersistence(database.GetMemoryStore()[[if has "redis"]], redis.Redis(database.GetRedis(), properties.Properties().Application.ServiceName, logger.LoggerWrapper())[[end]])
+			itemPersistenceInstance = memory.NewItemPersistence(
+				database.GetMemoryStore(),
+[[- if has "redis"]]
+				redis.Redis(database.GetRedis(), properties.Properties().Application.ServiceName, logger.LoggerWrapper()),
+[[- end]]
+			)
 [[- end]]
 		})
 	}

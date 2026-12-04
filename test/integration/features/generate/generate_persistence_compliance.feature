@@ -9,18 +9,10 @@ Feature: Shipped code follows the persistence, entity and logging rules it ships
     When I run initializr with args "new go --name orders --module github.com/acme/orders --dir out -o json"
     Then the exit code should be 0
     And the file "out/pkg/http/client.go" should not contain "request := map[string]any"
-    And the file "out/pkg/http/client.go" should contain the text
-      """
-      "http request failed", map[string]any{
-      """
-    And the file "out/pkg/http/client.go" should contain the text
-      """
-      "http response could not be read", map[string]any{
-      """
-    And the file "out/pkg/http/client.go" should contain the text
-      """
-      "http request finished", map[string]any{
-      """
+    When I run "cat pkg/http/client.go" in "out"
+    Then the stdout should match "http request failed.,\s*map\[string\]any\{"
+    And the stdout should match "http response could not be read.,\s*map\[string\]any\{"
+    And the stdout should match "http request finished.,\s*map\[string\]any\{"
 
   @persistence_compliance_memory_cache
   Scenario: The in-memory item persistence writes its cache keys inline

@@ -97,7 +97,10 @@ func (w *Worker) RunJob(ctx context.Context, name string) error {
 
 [[- if has "otel"]]
 
-func traced[T any](name string, handler func(ctx context.Context, msg message.Message[T]) error) func(ctx context.Context, msg message.Message[T]) error {
+func traced[T any](
+	name string,
+	handler func(ctx context.Context, msg message.Message[T]) error,
+) func(ctx context.Context, msg message.Message[T]) error {
 	tracer := otel.Tracer("[[.Module]]/internal/infra/server/worker")
 	return func(ctx context.Context, msg message.Message[T]) error {
 		ctx, span := tracer.Start(ctx, "process "+name,

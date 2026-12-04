@@ -13,9 +13,9 @@ var ErrNotConfirmed = errors.New("rabbitmq: publishing not confirmed by the brok
 
 type Publishing struct {
 	Headers    map[string]string
-	Body       []byte
 	RoutingKey string
 	Type       string
+	Body       []byte
 }
 
 type Publisher interface {

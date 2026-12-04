@@ -20,7 +20,10 @@ const (
 func TestLogLineCarriesTheTraceAndSpanIdsOfTheActiveSpan(t *testing.T) {
 	traceId, _ := trace.TraceIDFromHex(traceIdHex)
 	spanId, _ := trace.SpanIDFromHex(spanIdHex)
-	ctx := trace.ContextWithSpanContext(context.Background(), trace.NewSpanContext(trace.SpanContextConfig{TraceID: traceId, SpanID: spanId, TraceFlags: trace.FlagsSampled}))
+	ctx := trace.ContextWithSpanContext(
+		context.Background(),
+		trace.NewSpanContext(trace.SpanContextConfig{TraceID: traceId, SpanID: spanId, TraceFlags: trace.FlagsSampled}),
+	)
 
 	line := captureLogLine(t, ctx)
 

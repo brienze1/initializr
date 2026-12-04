@@ -7,7 +7,10 @@ import (
 )
 
 func registerGivenApiSteps(ctx *godog.ScenarioContext, test *testUtils) {
-	ctx.Step(`^the "([^"]*)" request to "([^"]*)" returns status (\d+) with the following response$`, test.theRequestReturnsStatusWithTheFollowingResponse)
+	ctx.Step(
+		`^the "([^"]*)" request to "([^"]*)" returns status (\d+) with the following response$`,
+		test.theRequestReturnsStatusWithTheFollowingResponse,
+	)
 	ctx.Step(`^the "([^"]*)" request to "([^"]*)" returns status (\d+) after "([^"]*)"$`, test.theRequestReturnsStatusAfter)
 [[- if eq (option "auth") "jwt"]]
 	ctx.Step(`^the JWKS endpoint serves the keys "([^"]*)"$`, test.theJwksEndpointServesTheKeys)

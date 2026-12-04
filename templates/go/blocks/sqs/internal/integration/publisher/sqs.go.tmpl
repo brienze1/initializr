@@ -17,7 +17,11 @@ type sqsPublisher[T any] struct {
 	queueUrl            string
 }
 
-func NewSqsPublisher[T any](sqs aws.SqsHelperAdapter, queueUrl string, contextToAttributes func(ctx context.Context) map[string]string) adapter.MessagePublisher[T] {
+func NewSqsPublisher[T any](
+	sqs aws.SqsHelperAdapter,
+	queueUrl string,
+	contextToAttributes func(ctx context.Context) map[string]string,
+) adapter.MessagePublisher[T] {
 	return &sqsPublisher[T]{sqs: sqs, queueUrl: queueUrl, contextToAttributes: contextToAttributes}
 }
 
