@@ -355,7 +355,7 @@ This section is how those rules apply to GORM, the client this block ships.
 - `Limit()`, `Offset()`, `Order()`, `Group()`, `Having()`
 - `Count()`, `Pluck()`, `Distinct()`
 - `Model()`, `Table()`
-- `Clauses()` — only for the locking read (`clause.Locking`, below)
+- `Clauses()` — only in `lock.go`, for the row lock (`clause.Locking{Strength: "UPDATE"}`, below)
 - Subqueries via `p.db.Where("column IN (?)", p.db.Model(...).Select(...))`
 
 ```go
@@ -393,10 +393,10 @@ err := p.db.WithContext(ctx).
 Every condition is written inline where it runs (`persistence.md` Rule 13) — never as a named scope, constant or
 helper, even when several methods repeat it.
 
-### Transactions and locking reads (only when a use case needs an atomic change)
+### Transactions and row locks (only when a use case needs an atomic change)
 
-`persistence.md` Anti-Pattern 3: an atomic change opens a transaction, reads with `…ForUpdate`, lets the entity
-decide and change, then saves. Add these pieces only when a use case needs them — never ahead of time (unused code
+`persistence.md` Rule 14: an atomic change opens a transaction, locks its rows through the `Lock` port first,
+plain-finds them, lets the entity decide and change, then saves. Add these pieces only when a use case needs them — never ahead of time (unused code
 fails `make check-dead-code`).
 
 - **The adapter**: `adapter.Transaction` with `InTransaction(ctx context.Context, fn func(ctx context.Context) error) error`,
@@ -406,10 +406,14 @@ fails `make check-dead-code`).
 - **`conn(ctx, db)`**: one unexported helper in the `persistence` package returns the transaction the context carries,
   or `db.WithContext(ctx)` when there is none. Every persistence method starts its query with `conn(ctx, p.db)`, so
   it joins the caller's transaction without knowing about it.
-- **The locking read**: `FindByIdForUpdate` / `FindAll…ForUpdate` add the lock clause inline —
-  `conn(ctx, p.db).Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", id).First(&orderModel).Error`. The
-  in-memory SQLite used by BDD ignores `clause.Locking` (SQLite has no row locks), so the read stays portable.
+- **The row lock**: `lock.go` is the only file that calls `Clauses(clause.Locking{Strength: "UPDATE"})`. Strength
+  `"UPDATE"` only — `"SHARE"` is forbidden. Each method selects only the primary key, filters by primary key or by
+  every column of one unique/composite index, orders by the primary key and finds into a throwaway slice. The
+  in-memory SQLite used by BDD ignores `clause.Locking` (SQLite has no row locks), so the lock stays portable.
   `SKIP LOCKED` / `NOWAIT` options stay forbidden (`persistence.md` Rule 11).
+- **Your database's locking skill**: what a lock scans, what it blocks and how to read its `EXPLAIN` differ per
+  database. `locking-<database>.md` (shipped with your database block) gives the isolation level, the `EXPLAIN` to
+  expect and the remedy for the missed-insert case of `persistence.md` Rule 14 part 3.
 
 ```go
 func (t *transaction) InTransaction(ctx context.Context, fn func(ctx context.Context) error) error {
@@ -423,6 +427,28 @@ func conn(ctx context.Context, db *gorm.DB) *gorm.DB {
         return tx
     }
     return db.WithContext(ctx)
+}
+```
+
+```go
+func (p *lockPersistence) Orders(ctx context.Context, ids ...string) error {
+    logger.Debug(ctx, "Started", map[string]any{"ids": ids})
+    if err := conn(ctx, p.db).Clauses(clause.Locking{Strength: "UPDATE"}).Model(&model.Order{}).Select("id").
+        Where("id IN ?", ids).Order("id").Find(&[]model.Order{}).Error; err != nil {
+        return errs.DbError(err)
+    }
+    logger.Debug(ctx, "Finished", map[string]any{"ids": ids})
+    return nil
+}
+
+func (p *lockPersistence) LiveActionsOfCreatorOnAd(ctx context.Context, adId, creatorId string) error {
+    logger.Debug(ctx, "Started", map[string]any{"adId": adId, "creatorId": creatorId})
+    if err := conn(ctx, p.db).Clauses(clause.Locking{Strength: "UPDATE"}).Model(&model.Action{}).Select("id").
+        Where("ad_id = ? AND live_creator_id = ?", adId, creatorId).Order("id").Find(&[]model.Action{}).Error; err != nil {
+        return errs.DbError(err)
+    }
+    logger.Debug(ctx, "Finished", map[string]any{"adId": adId, "creatorId": creatorId})
+    return nil
 }
 ```
 

@@ -1,0 +1,234 @@
+package application_test
+
+import (
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestLockFirst(t *testing.T) {
+	err := filepath.WalkDir("../../../internal/application", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return err
+		}
+		fset := token.NewFileSet()
+		file, err := parser.ParseFile(fset, path, nil, 0)
+		if err != nil {
+			return err
+		}
+		for _, violation := range lockViolations(fset, file) {
+			t.Error(violation)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walk internal/application: %v", err)
+	}
+}
+
+func TestLockFirstDetector(t *testing.T) {
+	cases := []struct {
+		name   string
+		source string
+		want   int
+	}{
+		{
+			name: "lock first",
+			source: `package service
+func (s *cancelOrder) Cancel(ctx context.Context, id string) error {
+	return s.transaction.InTransaction(ctx, func(ctx context.Context) error {
+		if err := s.lock.Orders(ctx, id); err != nil {
+			return err
+		}
+		order, err := s.findOrder.FindById(ctx, id)
+		if err != nil {
+			return err
+		}
+		return s.updateOrder.Update(ctx, order)
+	})
+}`,
+			want: 0,
+		},
+		{
+			name: "several leading locks",
+			source: `package service
+func (s *cancelOrder) Cancel(ctx context.Context, id, customerId string) error {
+	return s.transaction.InTransaction(ctx, func(ctx context.Context) error {
+		if err := s.lock.Customers(ctx, customerId); err != nil {
+			return err
+		}
+		if err := s.lock.Orders(ctx, id); err != nil {
+			return err
+		}
+		order, err := s.findOrder.FindById(ctx, id)
+		if err != nil {
+			return err
+		}
+		return s.updateOrder.Update(ctx, order)
+	})
+}`,
+			want: 0,
+		},
+		{
+			name: "no lock",
+			source: `package service
+func (s *renameOrder) Rename(ctx context.Context, id, name string) error {
+	return s.transaction.InTransaction(ctx, func(ctx context.Context) error {
+		order, err := s.findOrder.FindById(ctx, id)
+		if err != nil {
+			return err
+		}
+		order.Rename(name)
+		return s.updateOrder.Update(ctx, order)
+	})
+}`,
+			want: 0,
+		},
+		{
+			name: "find before lock",
+			source: `package service
+func (s *cancelOrder) Cancel(ctx context.Context, id string) error {
+	return s.transaction.InTransaction(ctx, func(ctx context.Context) error {
+		order, err := s.findOrder.FindById(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := s.lock.Orders(ctx, id); err != nil {
+			return err
+		}
+		return s.updateOrder.Update(ctx, order)
+	})
+}`,
+			want: 1,
+		},
+		{
+			name: "lock inside a later if",
+			source: `package service
+func (s *cancelOrder) Cancel(ctx context.Context, id string) error {
+	return s.transaction.InTransaction(ctx, func(ctx context.Context) error {
+		order, err := s.findOrder.FindById(ctx, id)
+		if err != nil {
+			return err
+		}
+		if order.IsOpen() {
+			if err := s.lock.Orders(ctx, id); err != nil {
+				return err
+			}
+		}
+		return s.updateOrder.Update(ctx, order)
+	})
+}`,
+			want: 1,
+		},
+		{
+			name: "lock outside transaction",
+			source: `package service
+func (s *touchOrder) Touch(ctx context.Context, id string) error {
+	if err := s.lock.Orders(ctx, id); err != nil {
+		return err
+	}
+	return nil
+}`,
+			want: 1,
+		},
+		{
+			name: "method value body",
+			source: `package service
+func (s *archiveOrder) Archive(ctx context.Context) error {
+	return s.transaction.InTransaction(ctx, s.archive)
+}
+func (s *archiveOrder) archive(ctx context.Context) error {
+	if err := s.lock.Orders(ctx, s.id); err != nil {
+		return err
+	}
+	return nil
+}`,
+			want: 1,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			fset := token.NewFileSet()
+			file, err := parser.ParseFile(fset, "case.go", c.source, 0)
+			if err != nil {
+				t.Fatalf("parse %q: %v", c.name, err)
+			}
+			if got := lockViolations(fset, file); len(got) != c.want {
+				t.Fatalf("%q: got %d violations %v, want %d", c.name, len(got), got, c.want)
+			}
+		})
+	}
+}
+
+func lockViolations(fset *token.FileSet, file *ast.File) []string {
+	var violations []string
+	inTransaction := map[*ast.CallExpr]bool{}
+	ast.Inspect(file, func(node ast.Node) bool {
+		call, ok := node.(*ast.CallExpr)
+		if !ok || !isMethodCall(call, "InTransaction") {
+			return true
+		}
+		for _, arg := range call.Args {
+			if body, ok := arg.(*ast.FuncLit); ok {
+				violations = append(violations, lateLocks(fset, body.Body.List, inTransaction)...)
+			}
+		}
+		return true
+	})
+	ast.Inspect(file, func(node ast.Node) bool {
+		if call, ok := node.(*ast.CallExpr); ok && isLockCall(call) && !inTransaction[call] {
+			violations = append(violations, fmt.Sprintf("%s: lock outside InTransaction", fset.Position(call.Pos())))
+		}
+		return true
+	})
+	return violations
+}
+
+func lateLocks(fset *token.FileSet, statements []ast.Stmt, inTransaction map[*ast.CallExpr]bool) []string {
+	var violations []string
+	leading := true
+	for _, statement := range statements {
+		locks := lockCalls(statement)
+		for _, call := range locks {
+			inTransaction[call] = true
+		}
+		if len(locks) == 0 {
+			leading = false
+			continue
+		}
+		if !leading {
+			violations = append(violations, fmt.Sprintf("%s: lock after another statement in InTransaction", fset.Position(statement.Pos())))
+		}
+	}
+	return violations
+}
+
+func lockCalls(node ast.Node) []*ast.CallExpr {
+	var calls []*ast.CallExpr
+	ast.Inspect(node, func(child ast.Node) bool {
+		if call, ok := child.(*ast.CallExpr); ok && isLockCall(call) {
+			calls = append(calls, call)
+		}
+		return true
+	})
+	return calls
+}
+
+func isLockCall(call *ast.CallExpr) bool {
+	method, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	field, ok := method.X.(*ast.SelectorExpr)
+	return ok && field.Sel.Name == "lock"
+}
+
+func isMethodCall(call *ast.CallExpr, name string) bool {
+	method, ok := call.Fun.(*ast.SelectorExpr)
+	return ok && method.Sel.Name == name
+}

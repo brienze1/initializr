@@ -14,13 +14,16 @@ scenario cannot: **pure domain logic** and **reusable `pkg/` helpers**.
 
 ## Core Rules
 
-### Rule 1: Scope — Domain and pkg/ Only
+### Rule 1: Scope — Domain, pkg/ and the Lock-First Check
 
 Unit tests MAY cover:
 
 - Entity methods, value objects and enums in `internal/domain/` (business rules, calculations, predicates).
 - Plain-function use cases in `internal/application/usecase/` (pure logic, no I/O).
 - Helpers in `pkg/` (errors, time utilities, stores, clients — anything copy-ready and framework-free).
+- The lock-first check, `test/unit/application/lock_first_test.go` — shipped with the repository; a static check of
+  the application layer's source (`persistence.md` Rule 14). It is the only unit test outside domain and `pkg/`;
+  never add another test under `test/unit/application/`.
 
 Unit tests MUST NOT cover services, controllers, persistence, webservices, publishers, routers or factories. Those
 are exercised end to end by BDD scenarios. A unit test that needs a mock of an inner layer is in the wrong place —
@@ -31,6 +34,8 @@ write a scenario instead.
 ```
 test/
 └── unit/
+    ├── application/      ← package application_test — lock_first_test.go only (shipped)
+    │   └── lock_first_test.go
     ├── domain/           ← package domain_test — tests for internal/domain/**
     │   └── item_test.go
     └── pkg/              ← package pkg_test — tests for pkg/**
@@ -72,7 +77,8 @@ func TestProjectNameIssuePrefix(t *testing.T) {
 ### Rule 4: No I/O
 
 Unit tests never touch the network, a database, the filesystem outside `t.TempDir()`, or environment variables of the
-running process. If the subject needs any of those, it is not a unit — cover it with a scenario.
+running process. If the subject needs any of those, it is not a unit — cover it with a scenario. The lock-first check
+is the one exception: it reads `internal/application/` source files, read-only.
 
 ### Rule 5: Running
 
@@ -83,8 +89,8 @@ running process. If the subject needs any of those, it is not a unit — cover i
 
 ## Quick Reference Checklist
 
-- [ ] Subject is domain logic, a plain-function use case, or a `pkg/` helper
-- [ ] File lives in `test/unit/domain/` or `test/unit/pkg/` with a `_test` package
+- [ ] Subject is domain logic, a plain-function use case, a `pkg/` helper, or the shipped lock-first check
+- [ ] File lives in `test/unit/domain/` or `test/unit/pkg/` (or is the shipped `test/unit/application/lock_first_test.go`) with a `_test` package
 - [ ] Standard `testing` only, table-driven where inputs vary
 - [ ] No I/O, no mocks of inner layers
 - [ ] Time controlled through `timeutils` and restored

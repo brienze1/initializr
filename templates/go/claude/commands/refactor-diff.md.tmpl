@@ -64,9 +64,9 @@ every result in the report, even when it finds nothing:
 2. **Criteria**: for every persistence query with business enums or time windows in its `WHERE`, is the criterion
    defined by the domain and passed in as plain filter values? If not → move it to the entity (`persistence.md`
    Anti-Pattern 3 BAD 3).
-3. **Transactions**: for every transaction, is a business decision made inside persistence? → the service locks with
-   `…ForUpdate`, a pure domain function decides, the changed entities are saved (`persistence.md` Anti-Pattern 3
-   BAD 4).
+3. **Transactions**: for every transaction, is a business decision made inside persistence? → the service
+   locks through the `Lock` port first, plain-finds, a pure domain function decides, the changed entities are saved
+   (`persistence.md` Anti-Pattern 3 BAD 4, Rule 14).
 4. **Thin entities**: for every entity with 0–1 methods, grep its status enums and fields in
    `internal/integration/persistence/` and `internal/application/`. A hit is an anemic entity (`entities.md` Rule 5).
 5. **Inline**: no const/var/helper that only names a SQL fragment, column, lock, alias, cache key or log field map; no
@@ -74,6 +74,11 @@ every result in the report, even when it finds nothing:
    Rule 13, `pkg-logger.md` Key Rules, `architecture.md` principle 12).
 6. **Legacy shapes**: methods named after business events (`MarkStuckAsFailed`, `ApproveAndClear…`) or copied from a
    legacy service (`architecture.md` principle 13) → rename to the data operation and move the rule to the entity.
+7. **Locks**: every row lock is a `usecase.Lock` method implemented in `internal/integration/persistence/lock.go` —
+   the only file with the locking clause, `FOR UPDATE` only; every lock call is the first statement of its
+   `InTransaction` (`test/unit/application/lock_first_test.go` green); every `Lock` method's doc comment names its
+   competing writer, and a non-PK one its exact index (with `EXPLAIN` in the PR); no lock on a single-writer path, on
+   another service's table, or held across an outbound call; no `…ForUpdate` find exists (`persistence.md` Rule 14).
 
 Fix what the pass finds with the Step 4 cycle (fix → test → self-review), inside the same diff-scope boundary.
 
@@ -88,7 +93,7 @@ the next verification pass.
 1. `make validate` — must be green.
 2. Write `REFACTORING_REPORT.md` (git-ignored, never committed):
    - scope (file list), findings fixed per layer with the skill/rule, findings skipped (out of scope / stuck) and why,
-   - cross-layer pass results — each of the six Step 5 checks with its findings or "none",
+   - cross-layer pass results — each of the seven Step 5 checks with its findings or "none",
    - skill inconsistencies noticed (rule vs example, contradictions between skills, missing rules) — these are
      suggestions for improving `.claude/skills/`, not changes to make now,
    - final verdict: **CLEAN** or **NOT CLEAN** (with what remains).

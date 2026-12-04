@@ -54,6 +54,7 @@ Go doc comments (the `// FunctionName ...` pattern above exported functions) are
 - The function has non-obvious behavior (e.g., panics on invalid input)
 - The function has important constraints callers must know
 - The function is a public API in a `pkg/` package
+- A `Lock` port method: one line naming its competing writer and, for a non-primary-key lock, the exact index it matches (`persistence.md` Rule 14)
 
 **When NOT to add a Go doc comment:**
 - The function name already explains what it does (`IsActive`, `ToEntity`, `FindById`)
