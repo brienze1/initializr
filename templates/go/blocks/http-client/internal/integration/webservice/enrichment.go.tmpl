@@ -34,7 +34,12 @@ func (e *enrichmentWebservice) Validate(ctx context.Context, item entity.Item) e
 	}
 	timeoutCtx, cancel := context.WithTimeout(ctx, properties.Properties().Outbound.Timeout)
 	defer cancel()
-	request, err := http.NewRequestWithContext(timeoutCtx, http.MethodPost, properties.Properties().Outbound.Url+validateItemPath, bytes.NewReader(body))
+	request, err := http.NewRequestWithContext(
+		timeoutCtx,
+		http.MethodPost,
+		properties.Properties().Outbound.Url+validateItemPath,
+		bytes.NewReader(body),
+	)
 	if err != nil {
 		return errs.InternalServerError(err, "ENR-02500", "failed to build validation request")
 	}

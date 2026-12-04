@@ -13,10 +13,10 @@ func (h Handler) Handle(ctx adapter.MiddlewareContext) error {
 }
 
 type Route struct {
+	Handle      adapter.Middleware
+	Requirement *dto.RouteRequirement
 	Method      string
 	Group       enums.RouteGroup
 	Path        string
-	Requirement *dto.RouteRequirement
 	Validations []adapter.Middleware
-	Handle      adapter.Middleware
 }

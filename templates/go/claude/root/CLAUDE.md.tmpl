@@ -114,11 +114,12 @@ Spec Kit skills (`speckit-*`) are also available directly.
 
 | Command | What it does |
 |---|---|
-| `make setup` | installs the tools (goimports, betteralign, deadcode, govulncheck) and downloads modules |
+| `make setup` | installs the tools (goimports, golines, betteralign, deadcode, govulncheck) and downloads modules |
 | `make run` | starts the service on `$PORT` (default 8080) |
 | `make bdd` / `make bdd TAG=@tag` | BDD suite / one tag |
 | `make unit` | unit tests |
-| `make validate` | the full quality gate (imports, alignment, vet, import boundaries, dead code, vulnerabilities, tests, coverage) — must be green before every push |
+| `make validate` | the full quality gate (imports, line wrapping at 150, alignment, vet, import boundaries, dead code, vulnerabilities, tests, coverage) — must be green before every push |
+| `make wrap-lines` | wraps Go lines longer than 150 characters (golines); a long string literal stays on one line |
 | `make check-imports` | fails when domain, application or integration import a module not listed in `import-allowlist.txt` or break the dependency direction |
 [[- if has "postgres" "mysql" "redis" "sqs" "rabbitmq"]]
 | `make compose-up` / `make compose-down` | local dependencies in containers (`docker-compose.yml`) |

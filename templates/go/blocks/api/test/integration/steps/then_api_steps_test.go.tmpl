@@ -8,7 +8,10 @@ import (
 
 func registerThenApiSteps(ctx *godog.ScenarioContext, test *testUtils) {
 	ctx.Step(`^the "([^"]*)" request to "([^"]*)" should have been called (\d+) times$`, test.theRequestShouldHaveBeenCalledTimes)
-	ctx.Step(`^the (\d+) "([^"]*)" request for "([^"]*)" json body should have the variable "([^"]*)" with value "([^"]*)"$`, test.theRequestJsonBodyShouldHaveTheVariableWithValue)
+	ctx.Step(
+		`^the (\d+) "([^"]*)" request for "([^"]*)" json body should have the variable "([^"]*)" with value "([^"]*)"$`,
+		test.theRequestJsonBodyShouldHaveTheVariableWithValue,
+	)
 }
 
 func (t *testUtils) theRequestShouldHaveBeenCalledTimes(method, path string, times int) error {

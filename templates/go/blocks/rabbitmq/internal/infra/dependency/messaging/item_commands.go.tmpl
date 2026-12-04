@@ -27,7 +27,10 @@ func GetItemCommandsConsumer() adapter.MessageConsumer[dto.CreateItem] {
 				MaxRetries:  settings.MaxRetries,
 				RetryDelay:  settings.RetryDelay,
 			}
-			itemCommandsConsumerInstance = consumer.NewRabbitmqConsumer[dto.CreateItem](rabbitmq.NewConsumer(database.GetRabbitmq(), config, logger.LoggerWrapper()), AttributesToContext)
+			itemCommandsConsumerInstance = consumer.NewRabbitmqConsumer[dto.CreateItem](
+				rabbitmq.NewConsumer(database.GetRabbitmq(), config, logger.LoggerWrapper()),
+				AttributesToContext,
+			)
 		})
 	}
 	return itemCommandsConsumerInstance

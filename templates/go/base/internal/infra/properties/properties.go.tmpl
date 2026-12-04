@@ -108,10 +108,12 @@ type rabbitmq struct {
 }
 
 type messaging struct {
+[[- if has "worker"]]
+	ItemsCommands       *queueConsumer
+[[- end]]
 	ItemsEventsExchange string
 [[- if has "worker"]]
 	ItemsCommandsQueue  string
-	ItemsCommands       *queueConsumer
 [[- end]]
 }
 [[- if has "worker"]]
@@ -143,8 +145,8 @@ type jobs struct {
 type scheduledJob struct {
 	Schedule    string
 [[- if has "redis"]]
-	LockTtl     time.Duration
 	OnLockError string
+	LockTtl     time.Duration
 [[- end]]
 }
 [[- end]]

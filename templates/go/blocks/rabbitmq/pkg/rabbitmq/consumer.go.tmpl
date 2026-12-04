@@ -26,8 +26,8 @@ const (
 
 type Delivery struct {
 	Headers    map[string]string
-	Body       []byte
 	Type       string
+	Body       []byte
 	RetryCount int
 }
 
@@ -59,7 +59,14 @@ type consumer struct {
 }
 
 func NewConsumer(connection Connection, config ConsumerConfig, logger loggerAdapter) Consumer {
-	return &consumer{connection: connection, config: config, logger: logger, status: StatusStopped, stop: make(chan struct{}), done: make(chan struct{})}
+	return &consumer{
+		connection: connection,
+		config:     config,
+		logger:     logger,
+		status:     StatusStopped,
+		stop:       make(chan struct{}),
+		done:       make(chan struct{}),
+	}
 }
 
 func (c *consumer) Start(ctx context.Context, handler Handler) error {
@@ -148,7 +155,11 @@ func (c *consumer) consume(ctx context.Context, handler Handler) error {
 
 func (c *consumer) handle(ctx context.Context, channel *amqp.Channel, delivery amqp.Delivery, handler Handler) {
 	retryCount := retryCount(delivery.Headers)
-	outcome := safeOutcome(ctx, handler, Delivery{Headers: headers(delivery.Headers), Body: delivery.Body, Type: delivery.Type, RetryCount: retryCount})
+	outcome := safeOutcome(
+		ctx,
+		handler,
+		Delivery{Headers: headers(delivery.Headers), Body: delivery.Body, Type: delivery.Type, RetryCount: retryCount},
+	)
 	if outcome == Retry && retryCount >= c.config.MaxRetries {
 		outcome = DeadLetter
 	}

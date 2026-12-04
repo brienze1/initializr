@@ -46,6 +46,7 @@
 ./.claude/skills/unit-testing.md
 ./.claude/skills/usecases.md
 ./.claude/skills/webservices.md
+./.editorconfig
 ./.env.example
 ./.gitignore
 ./.specify/init-options.json

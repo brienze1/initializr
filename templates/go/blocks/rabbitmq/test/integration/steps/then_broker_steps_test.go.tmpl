@@ -10,11 +10,23 @@ import (
 
 func registerThenBrokerSteps(ctx *godog.ScenarioContext, test *testUtils) {
 	ctx.Step(`^the broker destination "([^"]*)" should have received (\d+) messages$`, test.theBrokerDestinationShouldHaveReceivedMessages)
-	ctx.Step(`^the broker destination "([^"]*)" should have received the (\d+) message of type "([^"]*)"$`, test.theBrokerDestinationShouldHaveReceivedTheMessageOfType)
-	ctx.Step(`^the broker destination "([^"]*)" should have received the (\d+) message with "([^"]*)" field equal to "([^"]*)"$`, test.theBrokerDestinationShouldHaveReceivedTheMessageWithFieldEqualTo)
-	ctx.Step(`^the broker destination "([^"]*)" should have received the (\d+) message with the attribute "([^"]*)"$`, test.theBrokerDestinationShouldHaveReceivedTheMessageWithTheAttribute)
+	ctx.Step(
+		`^the broker destination "([^"]*)" should have received the (\d+) message of type "([^"]*)"$`,
+		test.theBrokerDestinationShouldHaveReceivedTheMessageOfType,
+	)
+	ctx.Step(
+		`^the broker destination "([^"]*)" should have received the (\d+) message with "([^"]*)" field equal to "([^"]*)"$`,
+		test.theBrokerDestinationShouldHaveReceivedTheMessageWithFieldEqualTo,
+	)
+	ctx.Step(
+		`^the broker destination "([^"]*)" should have received the (\d+) message with the attribute "([^"]*)"$`,
+		test.theBrokerDestinationShouldHaveReceivedTheMessageWithTheAttribute,
+	)
 [[- if has "worker"]]
-	ctx.Step(`^the broker destination "([^"]*)" should have delivered the (\d+) message (\d+) times$`, test.theBrokerDestinationShouldHaveDeliveredTheMessageTimes)
+	ctx.Step(
+		`^the broker destination "([^"]*)" should have delivered the (\d+) message (\d+) times$`,
+		test.theBrokerDestinationShouldHaveDeliveredTheMessageTimes,
+	)
 [[- end]]
 }
 

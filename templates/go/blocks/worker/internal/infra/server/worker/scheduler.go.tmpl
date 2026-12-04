@@ -32,10 +32,12 @@ const (
 
 type Job struct {
 	Run        func(ctx context.Context) error
+[[- if has "redis"]]
+	FailClosed func() bool
+[[- end]]
 	Name       string
 	Schedule   string
 [[- if has "redis"]]
-	FailClosed func() bool
 	LockTtl    time.Duration
 [[- end]]
 }

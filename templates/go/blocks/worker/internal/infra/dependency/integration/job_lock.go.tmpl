@@ -18,7 +18,9 @@ var jobLockInstance adapter.JobLock
 func GetJobLock() adapter.JobLock {
 	if jobLockInstance == nil {
 		jobLockOnce.Do(func() {
-			jobLockInstance = persistence.NewJobLockPersistence(redis.Redis(database.GetRedis(), properties.Properties().Application.ServiceName, logger.LoggerWrapper()))
+			jobLockInstance = persistence.NewJobLockPersistence(
+				redis.Redis(database.GetRedis(), properties.Properties().Application.ServiceName, logger.LoggerWrapper()),
+			)
 		})
 	}
 	return jobLockInstance

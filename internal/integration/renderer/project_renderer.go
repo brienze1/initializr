@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"go/format"
 	"io/fs"
 	"path"
 	"slices"
@@ -85,6 +86,13 @@ func (p *projectRenderer) addFile(destination string, content []byte, data rende
 			return nil
 		}
 		content = rendered
+	}
+	if path.Ext(destination) == ".go" {
+		formatted, err := format.Source(content)
+		if err != nil {
+			return errs.InternalServerError(err, "INIT-16500", "failed to format generated Go file "+destination)
+		}
+		content = formatted
 	}
 	if _, exists := output.files[destination]; exists {
 		return errs.InternalServerError(errors.New(destination), "INIT-08500", "two templates produce the same file "+destination)

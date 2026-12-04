@@ -188,9 +188,22 @@ func newTestUtils() *testUtils {
 		database.SetSqs(test.sqs)
 [[- end]]
 [[- if has "rabbitmq"]]
-		messaging.SetRabbitmqItemEventsPublisher(mock.NewBrokerPublisher[dto.ItemEvent](test.broker, messaging.NameResolver(properties.Properties().Messaging.ItemsEventsExchange), messaging.ContextToAttributes))
+		messaging.SetRabbitmqItemEventsPublisher(
+			mock.NewBrokerPublisher[dto.ItemEvent](
+				test.broker,
+				messaging.NameResolver(properties.Properties().Messaging.ItemsEventsExchange),
+				messaging.ContextToAttributes,
+			),
+		)
 [[- if has "worker"]]
-		messaging.SetItemCommandsConsumer(mock.NewBrokerConsumer[entrypointDto.CreateItem](test.broker, messaging.NameResolver(properties.Properties().Messaging.ItemsCommandsQueue), properties.Properties().Messaging.ItemsCommands.MaxRetries, messaging.AttributesToContext))
+		messaging.SetItemCommandsConsumer(
+			mock.NewBrokerConsumer[entrypointDto.CreateItem](
+				test.broker,
+				messaging.NameResolver(properties.Properties().Messaging.ItemsCommandsQueue),
+				properties.Properties().Messaging.ItemsCommands.MaxRetries,
+				messaging.AttributesToContext,
+			),
+		)
 [[- end]]
 [[- end]]
 	})

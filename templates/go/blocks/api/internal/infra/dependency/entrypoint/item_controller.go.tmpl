@@ -14,7 +14,14 @@ var itemControllerInstance adapter.ItemController
 func GetItemController() adapter.ItemController {
 	if itemControllerInstance == nil {
 		itemControllerOnce.Do(func() {
-			itemControllerInstance = controller.NewItem(GetErrorHandler(), application.GetCreateItemService(), application.GetGetItemService(), application.GetListItemsService(), application.GetUpdateItemService(), application.GetDeleteItemService())
+			itemControllerInstance = controller.NewItem(
+				GetErrorHandler(),
+				application.GetCreateItemService(),
+				application.GetGetItemService(),
+				application.GetListItemsService(),
+				application.GetUpdateItemService(),
+				application.GetDeleteItemService(),
+			)
 		})
 	}
 	return itemControllerInstance

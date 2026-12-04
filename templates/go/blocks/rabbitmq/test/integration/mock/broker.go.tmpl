@@ -38,7 +38,14 @@ var brokerInstance *Broker
 
 func NewBroker() *Broker {
 	if brokerInstance == nil {
-		brokerInstance = &Broker{destinations: map[string][]*BrokerMessage{}[[if has "worker"]], subscriptions: map[string]*subscription{}, failures: map[string]int{}, disconnected: map[string]bool{}[[end]]}
+		brokerInstance = &Broker{
+			destinations: map[string][]*BrokerMessage{},
+[[- if has "worker"]]
+			subscriptions: map[string]*subscription{},
+			failures:      map[string]int{},
+			disconnected:  map[string]bool{},
+[[- end]]
+		}
 	}
 	return brokerInstance
 }
@@ -179,7 +186,12 @@ type brokerConsumer[T any] struct {
 	maxRetries          int
 }
 
-func NewBrokerConsumer[T any](broker *Broker, name string, maxRetries int, attributesToContext func(ctx context.Context, attributes map[string]string) context.Context) adapter.MessageConsumer[T] {
+func NewBrokerConsumer[T any](
+	broker *Broker,
+	name string,
+	maxRetries int,
+	attributesToContext func(ctx context.Context, attributes map[string]string) context.Context,
+) adapter.MessageConsumer[T] {
 	return &brokerConsumer[T]{broker: broker, name: name, maxRetries: maxRetries, attributesToContext: attributesToContext}
 }
 
@@ -190,7 +202,11 @@ func (c *brokerConsumer[T]) Start(ctx context.Context, handler func(ctx context.
 		if err := json.Unmarshal([]byte(delivered.Body), &payload); err != nil {
 			return deadLetter
 		}
-		return handled(c.attributesToContext(ctx, delivered.Attributes), handler, message.Message[T]{Type: delivered.Type, Payload: payload, Attributes: delivered.Attributes})
+		return handled(
+			c.attributesToContext(ctx, delivered.Attributes),
+			handler,
+			message.Message[T]{Type: delivered.Type, Payload: payload, Attributes: delivered.Attributes},
+		)
 	}})
 	return nil
 }
@@ -228,7 +244,11 @@ type brokerPublisher[T any] struct {
 	name                string
 }
 
-func NewBrokerPublisher[T any](broker *Broker, name string, contextToAttributes func(ctx context.Context) map[string]string) adapter.MessagePublisher[T] {
+func NewBrokerPublisher[T any](
+	broker *Broker,
+	name string,
+	contextToAttributes func(ctx context.Context) map[string]string,
+) adapter.MessagePublisher[T] {
 	return &brokerPublisher[T]{broker: broker, name: name, contextToAttributes: contextToAttributes}
 }
 

@@ -20,7 +20,10 @@ import (
 
 func registerGivenWorkerSteps(ctx *godog.ScenarioContext, test *testUtils) {
 	ctx.Step(`^the scheduled job "([^"]*)" runs$`, test.theScheduledJobRuns)
-	ctx.Step(`^starting the application with "([^"]*)" set to "([^"]*)" should fail with "([^"]*)"$`, test.startingTheApplicationWithSetToShouldFailWith)
+	ctx.Step(
+		`^starting the application with "([^"]*)" set to "([^"]*)" should fail with "([^"]*)"$`,
+		test.startingTheApplicationWithSetToShouldFailWith,
+	)
 [[- if has "redis"]]
 	ctx.Step(`^the job lock "([^"]*)" is held$`, test.theJobLockIsHeld)
 [[- end]]

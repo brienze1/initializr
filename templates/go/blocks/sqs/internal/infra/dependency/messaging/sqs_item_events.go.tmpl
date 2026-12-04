@@ -18,7 +18,11 @@ var sqsItemEventsPublisherInstance adapter.MessagePublisher[dto.ItemEvent]
 func GetSqsItemEventsPublisher() adapter.MessagePublisher[dto.ItemEvent] {
 	if sqsItemEventsPublisherInstance == nil {
 		sqsItemEventsPublisherOnce.Do(func() {
-			sqsItemEventsPublisherInstance = publisher.NewSqsPublisher[dto.ItemEvent](aws.Sqs(database.GetSqs(), logger.LoggerWrapper()), NameResolver(properties.Properties().Aws.ItemsQueueUrl), ContextToAttributes)
+			sqsItemEventsPublisherInstance = publisher.NewSqsPublisher[dto.ItemEvent](
+				aws.Sqs(database.GetSqs(), logger.LoggerWrapper()),
+				NameResolver(properties.Properties().Aws.ItemsQueueUrl),
+				ContextToAttributes,
+			)
 		})
 	}
 	return sqsItemEventsPublisherInstance

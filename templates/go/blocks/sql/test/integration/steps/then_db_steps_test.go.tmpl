@@ -8,7 +8,10 @@ import (
 
 func registerThenDbSteps(ctx *godog.ScenarioContext, test *testUtils) {
 	ctx.Step(`^the db should contain (\d+) objects in the "([^"]*)" table$`, test.theDbShouldContainObjectsInTheTable)
-	ctx.Step(`^the db should contain the "([^"]*)" with the id "([^"]*)" column "([^"]*)" equal to "([^"]*)"$`, test.theDbShouldContainTheWithTheIdColumnEqualTo)
+	ctx.Step(
+		`^the db should contain the "([^"]*)" with the id "([^"]*)" column "([^"]*)" equal to "([^"]*)"$`,
+		test.theDbShouldContainTheWithTheIdColumnEqualTo,
+	)
 }
 
 func (t *testUtils) theDbShouldContainObjectsInTheTable(count int, table string) error {

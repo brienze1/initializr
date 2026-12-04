@@ -48,7 +48,11 @@ func (s *sqsHelper) SendMessage(ctx context.Context, queueUrl string, message Sq
 	if err != nil {
 		return err
 	}
-	input := &sqs.SendMessageInput{QueueUrl: aws.String(queueUrl), MessageBody: aws.String(string(body)), MessageAttributes: messageAttributes(message.Attributes)}
+	input := &sqs.SendMessageInput{
+		QueueUrl:          aws.String(queueUrl),
+		MessageBody:       aws.String(string(body)),
+		MessageAttributes: messageAttributes(message.Attributes),
+	}
 	if _, err := s.client.SendMessage(ctx, input); err != nil {
 		s.logger.Error(ctx, err, "sqs send failed", map[string]any{"queueUrl": queueUrl})
 		return err
@@ -84,7 +88,14 @@ func batchEntries(messages []SqsMessage) ([]types.SendMessageBatchRequestEntry, 
 		if err != nil {
 			return nil, err
 		}
-		entries = append(entries, types.SendMessageBatchRequestEntry{Id: aws.String(strconv.Itoa(index)), MessageBody: aws.String(string(body)), MessageAttributes: messageAttributes(message.Attributes)})
+		entries = append(
+			entries,
+			types.SendMessageBatchRequestEntry{
+				Id:                aws.String(strconv.Itoa(index)),
+				MessageBody:       aws.String(string(body)),
+				MessageAttributes: messageAttributes(message.Attributes),
+			},
+		)
 	}
 	return entries, nil
 }
