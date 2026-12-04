@@ -184,6 +184,7 @@
 ./test/integration/steps/then_api_steps_test.go
 ./test/integration/steps/then_response_steps_test.go
 ./test/integration/steps/when_http_steps_test.go
+./test/unit/application/lock_first_test.go
 ./test/unit/domain/item_test.go
 ./test/unit/pkg/errs_test.go
 ./test/unit/pkg/lifecycle_test.go

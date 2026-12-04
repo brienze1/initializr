@@ -26,20 +26,22 @@ Feature: Template trees stay consistent with the catalog
     And the file "{{repo}}/templates/go/claude/skills/blocks/<block>/<skill>" should exist
 
     Examples:
-      | block     | skill            |
-      | api       | controllers.md   |
-      | api       | webservices.md   |
-      | api       | mock-api.md      |
-      | sql       | models.md        |
-      | sql       | mock-database.md |
-      | redis     | mock-redis.md    |
-      | sqs       | mock-sqs.md      |
-      | messaging | publishers.md    |
-      | rabbitmq  | pkg-rabbitmq.md  |
-      | rabbitmq  | mock-broker.md   |
-      | worker    | consumers.md     |
-      | worker    | jobs.md          |
-      | otel      | telemetry.md     |
+      | block     | skill               |
+      | api       | controllers.md      |
+      | api       | webservices.md      |
+      | api       | mock-api.md         |
+      | sql       | models.md           |
+      | sql       | mock-database.md    |
+      | mysql     | locking-mysql.md    |
+      | postgres  | locking-postgres.md |
+      | redis     | mock-redis.md       |
+      | sqs       | mock-sqs.md         |
+      | messaging | publishers.md       |
+      | rabbitmq  | pkg-rabbitmq.md     |
+      | rabbitmq  | mock-broker.md      |
+      | worker    | consumers.md        |
+      | worker    | jobs.md             |
+      | otel      | telemetry.md        |
 
   @template_catalog_overlays
   Scenario: Every available block in the catalog has an overlay folder

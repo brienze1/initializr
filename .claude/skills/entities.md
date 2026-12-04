@@ -131,7 +131,7 @@ Business behavior that lives on entities:
 - Collection queries (`HasPendingTasksOfIdTypeAndChannel` iterating over `[]Task`)
 - **State changes** — the entity changes its own fields (`FailAsStuck(at) bool`, `Approve(now)`, `ResetForResend(now)`): statuses, flags, timestamps (`UpdatedAt` from `timeutils.Now()`), "decided by". It never returns a transition/change set for persistence to interpret, and the domain has no enum that names operations
 - **Business criteria** — what "stuck", "open", "active", "removable" mean (`IsStuck(now)`, `StuckBefore(now) time.Time`); persistence only receives plain filter values
-- **Atomic decisions** — which rows win or survive (`NewestPending([]ManualRecognition)`, `RemovableCreators(...)`), as pure functions the **service** calls on rows it loaded `ForUpdate` inside `InTransaction`; the changed entities are then saved
+- **Atomic decisions** — which rows win or survive (`NewestPending([]ManualRecognition)`, `RemovableCreators(...)`), as pure functions the **service** calls on rows it locked through the `Lock` port (first statement of `InTransaction`, see `persistence.md` Rule 14) and then plain-found; the changed entities are then saved
 
 An entity is anemic when **any layer** — service, use case **or persistence** — decides its states, criteria or
 transitions. Check before you claim an entity has no rule: grep the entity's status enums and fields in

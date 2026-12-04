@@ -307,8 +307,8 @@ only representative if persistence code stays inside what every dialect accepts:
   forbids raw SQL; this is the reason.
 - No vendor-only functions, hints or syntax (`ON DUPLICATE KEY`, `RETURNING`, `ILIKE`, `JSON_EXTRACT`, `SKIP LOCKED`
   / `NOWAIT` lock hints, index hints, `NOW()` in queries). Compute values in Go (`timeutils.Now()`) and pass them in.
-- A row lock goes through the query builder's locking clause (see the database block's `models.md`); the in-memory
-  substitute ignores it, so a locking read stays portable.
+- A row lock goes through the query builder's locking clause, only in `lock.go` (Rule 14); the in-memory substitute
+  ignores it, so the lock stays portable — and BDD cannot prove it.
 - Types the models use must map in every dialect — production and the in-memory substitute (`string`, numbers, `bool`,
   `time.Time`); store ids as strings.
 - If a feature truly needs a vendor-only construct, isolate it in one persistence method, document why, and accept that
@@ -356,6 +356,92 @@ p.db.WithContext(ctx).Model(&model.Action{}).Where("creator_id = ? AND ad_id = ?
 p.cache.Get(ctx, "action:"+actionId, &actionModel)
 logger.Debug(ctx, "Started", map[string]any{"adId": adId, "creatorId": creatorId})
 ```
+
+### Rule 14: Locking — One Port, Lock First, Rows by Primary Key or Exact Index
+
+A row lock is a business decision ("these two writers must not interleave"), so every lock is visible, justified and
+as small as a row. Seven parts, all mandatory:
+
+1. **One lock port.** Row locks go through one application port, `usecase.Lock`, implemented only in
+   `internal/integration/persistence/lock.go` (adapter `adapter.LockPersistence`, struct `lockPersistence`,
+   constructor `NewLockPersistence`). One method per lockable table taking ids, or one per exact unique or composite
+   index taking that key. Services hold the port in a field named `lock`, and only application services call it. The
+   query builder's locking clause appears in `lock.go` and nowhere else, always exclusive, never a shared lock:
+   `FOR UPDATE` only, `FOR SHARE` is forbidden. There are no `…ForUpdate` finds.
+   `grep -rnE '\.lock\.[A-Z]' internal/application` lists every lock in the service. A `Lock` method returns only an
+   error; no rows found is not an error (the plain find that follows reports it).
+2. **Lock first.** The lock call(s) are the first statement(s) inside `InTransaction`, then a plain find, then the
+   entity changes itself, then `Update`/`UpdateAll`. A read before the lock can return a row another writer is about
+   to change (and on databases whose first read fixes the transaction snapshot, every later read in the transaction
+   is stale too), so nothing reads before the lock. The transaction body is a function literal written inline in the
+   `InTransaction` call (never a method value or named function), so `lock_first_test.go` can see it.
+3. **Rows known only by criteria.** Read the ids with a plain find before `InTransaction`. Inside it, lock them by
+   primary key, plain-find them by id, and let an entity method re-check the criteria, skipping rows that no longer
+   match. A row inserted in between is missed; if that would change the outcome, use the remedy in your database's
+   locking skill (`locking-<database>.md`: an exact-index lock, or a parent-row lock).
+4. **Lock only where a second writer can really race.** Each `Lock` method's one-line doc comment names its competing
+   writer (REST vs a worker, a newer review superseding an older one, a removal vs an upload). A single-writer path
+   (one job, one consumer, no other writer of those rows) takes no lock and needs no transaction.
+5. **Rows, never tables.** Lock by primary key, or by a `WHERE` that matches a unique or composite index exactly
+   (every column of the index, equality only). Never a `LIKE`, a join, a subquery, a range, or a filter only one
+   column of an index covers: the database locks every row it scans, not the rows it returns. Prove every non-PK lock
+   with `EXPLAIN` against the production schema and put the output in the pull request description; the method's doc
+   comment names the index.
+6. **Locks never cross a service boundary.** No lock on another service's table (not even a shared one), and no HTTP
+   call, publish or other outbound call while a lock is held.
+7. **BDD cannot prove locks.** The in-memory BDD database ignores row locks. `test/unit/application/lock_first_test.go`
+   (shipped in every repository) fails when a transaction that locks does anything before its lock, or when a lock is
+   called outside `InTransaction`; keep it green.
+
+```go
+// application/usecase/lock.go — the only lock port
+type Lock interface {
+    // races the stuck-order job against REST cancel
+    Orders(ctx context.Context, ids ...string) error
+    // matches uk(ad_id, live_creator_id) exactly; races REST approve against the review worker
+    LiveActionsOfCreatorOnAd(ctx context.Context, adId, creatorId string) error
+}
+```
+
+```go
+// BAD — a lock hidden in a find: nobody sees where locking happens
+func (p *orderPersistence) FindByIdForUpdate(ctx context.Context, id string) (entity.Order, error)
+
+// BAD — a find before the lock: the row read first is stale
+return s.transaction.InTransaction(ctx, func(ctx context.Context) error {
+    order, err := s.findOrder.FindById(ctx, id)
+    // ...
+    if err := s.lock.Orders(ctx, id); err != nil {
+        return err
+    }
+    // ...
+})
+
+// BAD — a lock by LIKE and a subquery: every scanned row of the creator, in every campaign, is locked
+// Where("post_url LIKE ? AND campaign_id IN (?)", "%"+code+"%", subquery)
+
+// BAD — a lock on another service's table
+// creator_group_invites belongs to another service: read it through its API, never lock it
+```
+
+```go
+// GOOD — lock first, plain find, the entity changes itself, save
+return s.transaction.InTransaction(ctx, func(ctx context.Context) error {
+    if err := s.lock.Orders(ctx, id); err != nil {
+        return err
+    }
+    order, err := s.findOrder.FindById(ctx, id)
+    if err != nil {
+        return err
+    }
+    if !order.FailAsStuck(timeutils.Now()) {
+        return nil
+    }
+    return s.updateOrder.Update(ctx, order)
+})
+```
+
+`JobLock` (the worker block's run lock on the cache) is not a row lock and stays its own port.
 
 ## Code Examples
 
@@ -689,9 +775,12 @@ func (o *Order) FailAsStuck(at time.Time) bool {
     return true
 }
 
-// service: lock the row, let the entity decide and change, save the entity
+// service: lock first, plain find, let the entity decide and change, save the entity
 return s.transaction.InTransaction(ctx, func(ctx context.Context) error {
-    order, err := s.findOrder.FindByIdForUpdate(ctx, id)
+    if err := s.lock.Orders(ctx, id); err != nil {
+        return err
+    }
+    order, err := s.findOrder.FindById(ctx, id)
     if err != nil {
         return err
     }
@@ -713,7 +802,7 @@ func (p *orderPersistence) Update(ctx context.Context, order entity.Order) error
 ```
 
 `conn(ctx, p.db)` returns the transaction the context carries, or the client when there is none; the database block's
-`models.md` shows how the transaction adapter and `conn` are built and how a `…ForUpdate` read locks its rows.
+`models.md` shows how the transaction adapter and `conn` are built and how `lock.go` takes the row lock.
 
 Persistence retrieves and stores data. It never decides a value, a state, a criterion or which rows win:
 - **The entity changes itself.** Methods like `Approve(now)`, `ResetForResend(now)`, `MarkPosted(url, at, origin)`
@@ -725,13 +814,14 @@ Persistence retrieves and stores data. It never decides a value, a state, a crit
   models. A model converts an entity to columns (`NewOrder(entity)`) and back (`ToEntity()`), nothing else — and the
   database client never stamps timestamps on its own.
 - **Atomic changes lock, then save.** Where a write must be atomic (a guarded `WHERE status IN …`, `posted_at IS
-  NULL`, a claim), the service opens `InTransaction`, reads with `…ForUpdate`, lets the entity decide and change, then
-  saves. Persistence never carries the guard.
-- **Bulk changes too.** Load and lock every matching row (`FindAll…ForUpdate`), let a domain function or each entity
-  decide and change them, save exactly those with `UpdateAll`. Persistence never decides which rows win or survive.
+  NULL`, a claim), the service opens `InTransaction`, locks the rows through the `Lock` port first (Rule 14),
+  plain-finds them, lets the entity decide and change, then saves. Persistence never carries the guard.
+- **Bulk changes too.** Lock every matching row through the `Lock` port (ids read before the transaction — Rule 14),
+  plain-find them, let a domain function or each entity decide and change them, save exactly those with `UpdateAll`.
+  Persistence never decides which rows win or survive.
 - **Queries take plain filter values** (ids, statuses, time bounds) chosen above persistence; persistence only
   translates them to the `WHERE`. What "stuck", "open" or "active" means is decided by the domain.
-- Name methods after the data operation (`Update`, `UpdateAll`, `FindByIdForUpdate`, `FindAllByStatus`) —
+- Name methods after the data operation (`Update`, `UpdateAll`, `FindById`, `FindAllByStatus`) —
   never after the business event (`MarkStuckAsFailed`, `ApproveAndClear…`, `ResetForResend`) and never `Transition`.
 
 ---
@@ -831,5 +921,6 @@ When creating or reviewing a persistence file, verify every item:
 - [ ] Every write receives entities and stores them — no transition/changes structs, no operation enums, no `New<Entity>Changes` builders; the entity changed itself before the call
 - [ ] Finds take plain filter values chosen above persistence — no business criterion is defined in the query
 - [ ] Methods are named after the data operation, not the business event
+- [ ] Every lock is in lock.go behind `usecase.Lock`, is the first statement of its `InTransaction`, names its competing writer, locks by primary key or an exact index with `FOR UPDATE`, and no `…ForUpdate` find exists (Rule 14)
 - [ ] Queries, cache keys and log field maps are written inline — no const/var/helper that only names a fragment or a log map (Rule 13)
 - [ ] Follows the comments skill — no inline comments, no unnecessary Go doc comments (see comments.md)

@@ -132,7 +132,7 @@ curl http://localhost:8080/health
 ```bash
 make bdd             # BDD scenarios (no containers needed — every dependency is faked in-process)
 make bdd TAG=@items_crud
-make unit            # unit tests for domain logic and pkg/ helpers
+make unit            # unit tests for domain logic, pkg/ helpers and the lock-first check
 ```
 
 ## Validate

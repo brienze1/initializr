@@ -57,7 +57,8 @@
       ],
       "skills": [
         "models.md",
-        "mock-database.md"
+        "mock-database.md",
+        "locking-postgres.md"
       ],
       "instances": true
     },
@@ -81,7 +82,8 @@
       ],
       "skills": [
         "models.md",
-        "mock-database.md"
+        "mock-database.md",
+        "locking-mysql.md"
       ],
       "instances": true
     },
