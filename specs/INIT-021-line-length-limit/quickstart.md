@@ -13,9 +13,8 @@ Prerequisites: Go toolchain, network for `make setup` (installs pinned tools), r
 2. Clean on arrival, one combination by hand:
 
    ```bash
-   ./initializr new go --name orders --module github.com/acme/orders --with postgres,redis,sqs,http-client --dir /tmp/o
-   cd /tmp/o && git init -q && git add -A && git commit -qm generated
-   make setup && make validate && git diff --exit-code --stat   # exit 0, no output
+   ./initializr new go --name orders --module github.com/acme/orders --with postgres,redis,sqs,http-client --dir /tmp/o --git
+   cd /tmp/o && make setup && make validate && git status --porcelain   # exit 0, no output
    ```
 
 3. Wrapping works on new code:

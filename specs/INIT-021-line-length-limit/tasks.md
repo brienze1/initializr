@@ -93,11 +93,9 @@ every row).
 - [ ] T007 [P] [US2] Add Scenario Outline `@line_length_gofmt` to
   `test/integration/features/generate/generate_line_length.feature` over the three T002 rows: generate into `out`;
   `I run "gofmt -l ." in "out"` → exit 0 and stdout empty (FR-013)
-- [ ] T008 [US2] Edit `test/integration/features/gate/generated_repo_gate.feature` outline: right after the
-  generation step's exit-code check add
-  `When I run "git init -q && git add -A && git -c user.name=initializr -c user.email=gate@initializr.invalid commit -qm generated" in "repo"`
-  + exit 0; right after `make validate`'s exit-code check add `When I run "git diff --exit-code --stat" in "repo"` +
-  `Then the exit code should be 0`
+- [ ] T008 [US2] Edit `test/integration/features/gate/generated_repo_gate.feature` outline: generate with `--git`
+  (`<with> --dir repo --git -o json`); right after `make validate`'s exit-code check add
+  `When I run "git status --porcelain" in "repo"` + exit 0 + `And the stdout should be empty`
 - [ ] T009 [US2] Run `make bdd TAG=@line_length_gofmt` (red: conditional sections leave unformatted Go) and
   `make bdd TAG="@gate && @generated_repo_gate"` (red: `git diff` non-empty on the default row)
 
@@ -160,7 +158,7 @@ Tests templates (load bdd-testing.md, bdd-step-definitions.md, testing-setup.md,
 - [ ] T029 [P] [US2] Multi-line form in `templates/go/blocks/otel/test/integration/steps/then_span_steps_test.go.tmpl`
   and `templates/go/blocks/otel/test/unit/pkg/logger_trace_test.go.tmpl`
 - [ ] T030 [US2] Sweep every row of `generated_repo_gate.feature` (37) with the scratch tools: generate, commit,
-  `make setup && make validate`, `git diff --exit-code`; port any remaining hunk into its template until all 37 are
+  `make setup && make validate`, `git status --porcelain`; port any remaining hunk into its template until all 37 are
   empty. No `make templates-gomod` run: the sweep changes layout only, never imports (research R5)
 - [ ] T031 [US2] Run `make bdd` (`@gate` rows) and `make gate-full`; green
 

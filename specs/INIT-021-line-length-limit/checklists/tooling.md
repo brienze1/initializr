@@ -40,7 +40,7 @@ render-time formatting, golden/determinism, gate coverage, documentation consist
   [Clarity, Spec §Edge Cases, §SC-002] — fixed: single long string literal; developer comments are not wrapped, while
   SC-002 counts every generated line (measured 0 over 150 after wrapping).
 - [x] CHK014 - Is "clean on arrival" used with one meaning across spec, plan, tasks and contract? [Clarity] — all
-  refer to `git diff --exit-code` after `make validate` on a committed fresh repo (FR-005, R6, T008, contract).
+  refer to `git status --porcelain` being empty after `make validate` on a repo generated with `--git` (FR-005, R6, T008, contract).
 
 ## Requirement Consistency
 
@@ -59,7 +59,7 @@ render-time formatting, golden/determinism, gate coverage, documentation consist
 ## Acceptance Criteria Quality
 
 - [x] CHK020 - Can SC-001 be measured automatically for every gated row? [Measurability, Spec §SC-001] — gate step
-  `git diff --exit-code --stat` (T008).
+  `git status --porcelain` empty on a `--git` repo (T008).
 - [x] CHK021 - Can SC-002 be measured objectively? [Measurability, Spec §SC-002] — follows from SC-001 (golines
   changes nothing ⇒ no splittable line over 150) plus the R3 measurement of zero remaining lines.
 - [x] CHK022 - Is US1 acceptance 3 (long literal untouched) backed by a concrete fixture? [Measurability, Spec §US1]
@@ -93,8 +93,8 @@ render-time formatting, golden/determinism, gate coverage, documentation consist
   — stdlib `go/format` only; third-party formatters rejected at generation time (research R5).
 - [x] CHK032 - Is a generation-time performance requirement needed? [NFR] — not applicable: stdlib formatting of
   ~100–200 small files is negligible against the existing render; no target is set, deliberately.
-- [x] CHK033 - Can any credential reach output through the new gate step? [NFR, Security] — the commit uses a fixed
-  `gate@initializr.invalid` identity in a temp dir; nothing is pushed (Plan §Constitution Check VI).
+- [x] CHK033 - Can any credential reach output through the new gate step? [NFR, Security] — the commit is initializr's own
+  `--git` commit in a temp dir; nothing is pushed (Plan §Constitution Check VI).
 
 ## Dependencies & Assumptions
 

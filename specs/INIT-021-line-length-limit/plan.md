@@ -11,7 +11,7 @@ formatter) that `make validate` runs right after `sort-imports`, plus a root `.e
 `CLAUDE.md`, `README.md` and the makefile skill. To make the first `make validate` change nothing on every gated
 combination, initializr formats every rendered `.go` file with `go/format` (removes the goimports drift that
 conditional template sections cause), and the templates golines and betteralign still touch are rewritten in their
-fixed form (research R5). The generated-repo gate commits the fresh repository and asserts `git diff` is empty after
+fixed form (research R5). The generated-repo gate generates with `--git` and asserts `git status --porcelain` is empty after
 `make validate`.
 
 ## Technical Context
@@ -53,8 +53,8 @@ template file; golden regenerated
 - [x] **V. Only what was selected** — `.editorconfig` and `wrap-lines` are language-level (base) files shipped to
   every Go repo, like `Makefile` and `.gitignore`; nothing block-specific is added; skill drift check kept (`make
   sync-skills`).
-- [x] **VI. No secrets** — the gate's throwaway commit uses a fixed non-routable identity
-  (`gate@initializr.invalid`) inside the scenario's temp dir; nothing else written.
+- [x] **VI. No secrets** — the gate's commit is initializr's own `--git` commit (initializr identity when none is
+  configured) inside the scenario's temp dir; nothing is pushed.
 
 Post-design re-check (after Phase 1): unchanged — all ✅.
 
@@ -122,7 +122,7 @@ Maintainer docs
 | FR-001 setup installs golines@v0.13.0 | `generate_line_length.feature` — Makefile content outline |
 | FR-002 `wrap-lines` target + `.PHONY` | `generate_line_length.feature` — Makefile content outline |
 | FR-003 validate order | `generate_line_length.feature` — Makefile content outline (docstring `sort-imports` → `wrap-lines` → `fix-struct-alignment`) |
-| FR-004 / FR-005 clean on arrival | `generated_repo_gate.feature` — every row: commit, `make validate`, `git diff --exit-code` |
+| FR-004 / FR-005 clean on arrival | `generated_repo_gate.feature` — every row: `--git`, `make validate`, `git status --porcelain` empty |
 | FR-006 CLAUDE.md | `generate_line_length.feature` — documentation scenario |
 | FR-007 README | `generate_line_length.feature` — documentation scenario |
 | FR-008 makefile skill + sync | `generate_line_length.feature` — documentation scenario; `skill_drift.feature` (existing) |

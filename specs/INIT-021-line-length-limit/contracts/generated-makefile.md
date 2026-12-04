@@ -38,8 +38,8 @@ long string literal) are left as they are and do not fail the target.
 
 ## Clean-on-arrival guarantee
 
-For every gated combination: commit the fresh repository, run `make setup` and `make validate` → exit 0 and
-`git diff --exit-code` → exit 0.
+For every gated combination: generate with `--git`, run `make setup` and `make validate` → exit 0 and
+`git status --porcelain` → empty.
 
 ## `.editorconfig` (`templates/go/base/.editorconfig`, verbatim)
 

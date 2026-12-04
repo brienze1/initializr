@@ -97,10 +97,10 @@ betteralign (`fix-struct-alignment`) touches:
 
 ## R6 — proving "first `make validate` changes nothing"
 
-- **Decision**: in the gate scenario outline, right after generation, commit the fresh repo
-  (`git init -q && git add -A && git -c user.name=initializr -c user.email=gate@initializr.invalid commit -qm generated`),
-  and after `make validate` run `git diff --exit-code --stat` and expect exit code 0. Untracked build outputs
-  (`coverage.out`) are git-ignored by the generated `.gitignore` and not part of the check.
+- **Decision**: the gate scenario outline generates with `--git` (initializr's own flag: the target becomes a repository
+  with one commit of exactly the generated files, authored by initializr when no identity is configured — locked by
+  `remote/git_commit.feature`), and after `make validate` runs `git status --porcelain` and expects empty stdout. Build
+  outputs (`coverage.out`) are git-ignored by the generated `.gitignore`; any other new or modified file fails it.
 - **Dependency**: `git` on the gate machine — already required by the existing `remote/` and `mcp_generate` scenarios
   and present on GitHub Actions runners.
 - **Rationale**: uses the existing generic steps (`I run "…" in "…"`, `the exit code should be N`); no new step
