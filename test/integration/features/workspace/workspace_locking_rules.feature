@@ -39,16 +39,14 @@ Feature: Shipped skills carry the row-locking rule
     And the file "out/.claude/skills/persistence.md" should not contain "clause.Locking"
 
   @locking_models_skill
-  Scenario Outline: The <db> models skill builds the row lock in lock.go and explains the dialect difference
+  Scenario Outline: The <db> models skill builds the row lock in lock.go and points to the database's locking skill
     When I run initializr with args "new go --name orders --module github.com/acme/orders --with <db> --dir <dir> -o json"
     Then the exit code should be 0
     And the file "<dir>/.claude/skills/models.md" should contain "### Transactions and row locks"
     And the file "<dir>/.claude/skills/models.md" should contain "**The row lock**"
     And the file "<dir>/.claude/skills/models.md" should contain "the only file that calls"
     And the file "<dir>/.claude/skills/models.md" should contain "clause.Locking"
-    And the file "<dir>/.claude/skills/models.md" should contain "**MySQL vs PostgreSQL**"
-    And the file "<dir>/.claude/skills/models.md" should contain "gap lock"
-    And the file "<dir>/.claude/skills/models.md" should contain "parent row"
+    And the file "<dir>/.claude/skills/models.md" should contain "locking-<database>.md"
     And the file "<dir>/.claude/skills/models.md" should contain "InTransaction"
     And the file "<dir>/.claude/skills/models.md" should contain "func conn(ctx context.Context, db *gorm.DB) *gorm.DB"
     And the file "<dir>/.claude/skills/models.md" should contain the text
@@ -63,6 +61,28 @@ Feature: Shipped skills carry the row-locking rule
       | db       | dir |
       | postgres | pg  |
       | mysql    | my  |
+
+  @locking_dialect_skill
+  Scenario Outline: A <db> repository ships only its own locking skill with the missed-insert remedy
+    When I run initializr with args "new go --name orders --module github.com/acme/orders --with <db> --dir <dir> -o json"
+    Then the exit code should be 0
+    And the file "<dir>/.claude/skills/locking-<db>.md" should contain "<isolation>"
+    And the file "<dir>/.claude/skills/locking-<db>.md" should contain "<remedy>"
+    And the file "<dir>/.claude/skills/locking-<db>.md" should contain "Rule 14"
+    And the path "<dir>/.claude/skills/locking-<other>.md" should not exist
+    And the file "<dir>/CLAUDE.md" should contain ".claude/skills/locking-<db>.md"
+
+    Examples:
+      | db       | dir | other    | isolation       | remedy                    |
+      | mysql    | my  | postgres | REPEATABLE READ | gap lock blocks           |
+      | postgres | pg  | mysql    | READ COMMITTED  | lock a parent row         |
+
+  @locking_dialect_scope_guard
+  Scenario: A repository without a database ships no locking skill
+    When I run initializr with args "new go --name orders --module github.com/acme/orders --dir out -o json"
+    Then the exit code should be 0
+    And the path "out/.claude/skills/locking-mysql.md" should not exist
+    And the path "out/.claude/skills/locking-postgres.md" should not exist
 
   @locking_entities_skill
   Scenario: The entities skill runs atomic decisions on rows locked through the Lock port
