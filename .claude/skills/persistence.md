@@ -192,9 +192,8 @@ func (p *userPersistence) FindById(ctx context.Context, userId int64) (*entity.U
     logger.Debug(ctx, "Started", map[string]any{"userId": userId})
 
     // Try cache first
-    cacheKey := fmt.Sprintf("user:%d", userId)
     var userModel model.User
-    if err := p.cache.Get(ctx, cacheKey, &userModel); err == nil {
+    if err := p.cache.Get(ctx, fmt.Sprintf("user:%d", userId), &userModel); err == nil {
         user := userModel.ToEntity()
         logger.Debug(ctx, "Finished (cache hit)", map[string]any{"userId": userId})
         return &user, nil
@@ -207,7 +206,7 @@ func (p *userPersistence) FindById(ctx context.Context, userId int64) (*entity.U
     }
 
     // Store in cache (the cache client applies the configured TTL)
-    if err := p.cache.Put(ctx, cacheKey, userModel); err != nil {
+    if err := p.cache.Put(ctx, fmt.Sprintf("user:%d", userId), userModel); err != nil {
         logger.Error(ctx, err, "failed to cache user", map[string]any{"userId": userId})
     }
 
@@ -260,7 +259,6 @@ scanning rows into structs by hand (`Raw(...)`, `Scan(...)`, building SQL by str
 
 - Conditions, selection, ordering, pagination, grouping, counting, relationship loading and writes all use the
   builder's methods.
-- Reusable conditions are builder scopes (functions that take and return the builder), not shared SQL fragments.
 - Subqueries are built with the builder and passed as arguments — never embedded as SQL strings.
 - The complete list of allowed builder methods for the selected database client, with examples, is in the database
   block's `models.md`.
@@ -307,8 +305,10 @@ only representative if persistence code stays inside what every dialect accepts:
 
 - Use the query builder (`Where`, `Order`, `Limit`, `Preload`, `Create`, `Save`, `Delete`) — Rule 10 already
   forbids raw SQL; this is the reason.
-- No vendor-only functions, hints or syntax (`ON DUPLICATE KEY`, `RETURNING`, `ILIKE`, `JSON_EXTRACT`, `FOR UPDATE
-  SKIP LOCKED`, index hints, `NOW()` in queries). Compute values in Go (`timeutils.Now()`) and pass them in.
+- No vendor-only functions, hints or syntax (`ON DUPLICATE KEY`, `RETURNING`, `ILIKE`, `JSON_EXTRACT`, `SKIP LOCKED`
+  / `NOWAIT` lock hints, index hints, `NOW()` in queries). Compute values in Go (`timeutils.Now()`) and pass them in.
+- A row lock goes through the query builder's locking clause (see the database block's `models.md`); the in-memory
+  substitute ignores it, so a locking read stays portable.
 - Types the models use must map in every dialect — production and the in-memory substitute (`string`, numbers, `bool`,
   `time.Time`); store ids as strings.
 - If a feature truly needs a vendor-only construct, isolate it in one persistence method, document why, and accept that
@@ -327,6 +327,35 @@ only representative if persistence code stays inside what every dialect accepts:
   `migrations/` (primary) or `migrations/<name>/` and run on startup and via `make migrate-up[-<name>]`.
 - In both modes BDD creates tables from the persistence models (the client's auto-migration, `AutoMigrate`, in
   `test/integration/mock/db.go`, test harness only). Production code never auto-migrates.
+
+### Rule 13: Queries and Log Fields Are Written Inline (FORBIDDEN: named fragments)
+
+Every query is written in full inside the builder call that runs it. SQL conditions, column names, expressions,
+lock strengths, table aliases, cache key prefixes, stored marker values and log field maps are **never** pulled into
+constants, variables or helpers just to name them — not even when the same condition appears in several methods. A
+reader must see the whole query where it runs.
+
+```go
+// BAD — the query is spread over a const block; the reader has to jump to understand one line
+const (
+    liveActionCondition      = "creator_id = ? AND ad_id = ? AND deleted_at IS NULL"
+    manualRecognitionFlag    = "post_verification_requires_manual_recognition"
+    shareLock                = "SHARE"
+    recognitionOriginOrEmpty = "COALESCE(act.recognition_origin, '')"
+    actionCachePrefix        = "action:"
+)
+p.db.WithContext(ctx).Model(&model.Action{}).Where(liveActionCondition, creatorId, adId).Find(&actionModels)
+
+// BAD — a variable that exists only to be logged
+input := map[string]any{"adId": adId, "creatorId": creatorId}
+logger.Debug(ctx, "Started", input)
+
+// GOOD
+p.db.WithContext(ctx).Model(&model.Action{}).Where("creator_id = ? AND ad_id = ? AND deleted_at IS NULL", creatorId, adId).
+    Find(&actionModels)
+p.cache.Get(ctx, "action:"+actionId, &actionModel)
+logger.Debug(ctx, "Started", map[string]any{"adId": adId, "creatorId": creatorId})
+```
 
 ## Code Examples
 
@@ -535,9 +564,8 @@ func (p *configPersistence) GetByKey(ctx context.Context, key string) (*entity.C
     logger.Debug(ctx, "Started", map[string]any{"key": key})
 
     // Try cache
-    cacheKey := fmt.Sprintf("config:%s", key)
     var configModel model.Config
-    if err := p.cache.Get(ctx, cacheKey, &configModel); err == nil {
+    if err := p.cache.Get(ctx, fmt.Sprintf("config:%s", key), &configModel); err == nil {
         config := configModel.ToEntity()
         logger.Debug(ctx, "Finished (cache hit)", map[string]any{"key": key})
         return &config, nil
@@ -550,7 +578,7 @@ func (p *configPersistence) GetByKey(ctx context.Context, key string) (*entity.C
     }
 
     // Cache for next time (the cache client applies the configured TTL)
-    if err := p.cache.Put(ctx, cacheKey, configModel); err != nil {
+    if err := p.cache.Put(ctx, fmt.Sprintf("config:%s", key), configModel); err != nil {
         logger.Error(ctx, err, "failed to cache config", map[string]any{"key": key})
     }
 
@@ -600,19 +628,111 @@ func (p *userPersistence) FindById(ctx context.Context, userId int64) (*entity.U
 
 ### Anti-Pattern 3 — Business logic in persistence (FORBIDDEN)
 
+Business logic hides in persistence in five shapes. All five are forbidden.
+
 ```go
-// BAD — business logic in persistence
-func (p *userPersistence) FindById(ctx context.Context, userId int64) (*entity.User, error) {
-    // ...
-    user := userModel.ToEntity()
-    if !user.IsActive() {  // WRONG — business decision
-        return nil, nil
+// BAD 1 — a decision on the loaded entity
+user := userModel.ToEntity()
+if !user.IsActive() {  // WRONG — business decision
+    return nil, nil
+}
+
+// BAD 2 — a state transition written as a column map: persistence decides what "failed" means
+func (p *orderPersistence) MarkStuckAsFailed(ctx context.Context, id string, at time.Time) error {
+    return p.db.WithContext(ctx).Model(&model.Order{}).Where("id = ?", id).Updates(map[string]any{
+        "status": orderstatus.Failed, "result": orderresult.Fail, "decided_by": "stuck-reconcile", "completed_at": at,
+    })
+}
+
+// BAD 3 — a business definition baked into the query: what "stuck" means lives in persistence
+func (p *orderPersistence) FindStuck(ctx context.Context, olderThan time.Time) ([]entity.Order, error) {
+    // Where("status = ? AND result = ? AND created_at < ?", orderstatus.Processing, orderresult.Pending, olderThan)
+}
+
+// BAD 4 — a decision inside a transaction: persistence decides which rows survive
+err := p.transaction.InTransaction(ctx, func(ctx context.Context) error {
+    // ... read the pending rows, keep only the newest, soft-delete the rest ...
+})
+```
+
+```go
+// BAD 5 — the entity hands persistence a "transition" and persistence turns it into columns.
+// Persistence now knows the business vocabulary (transition kinds, "clears review", "clears post").
+// No transition structs, no transition/operation enums, no New<Entity>Changes builders — ever.
+type ActionTransition struct {
+    Kind                      enums.ActionTransitionKind // WRONG — an enum that names operations
+    ApprovedAt, UpdatedAt     *time.Time
+    RequiresManualRecognition *bool
+    ClearsReview, ClearsPost  bool                       // WRONG — business flags for persistence to interpret
+}
+func NewActionChanges(transition entity.ActionTransition) map[string]any { // WRONG — persistence/model decides the columns
+    changes := map[string]any{}
+    if transition.ApprovedAt != nil {
+        changes["approved_at"] = *transition.ApprovedAt
     }
-    return &user, nil
+    if transition.ClearsReview {
+        changes["approved_at"], changes["refused_at"], changes["refusal_reason"], changes["refused_by"] = nil, nil, nil, nil
+    }
+    return changes
+}
+func (p *actionPersistence) Transition(ctx context.Context, id string, transition entity.ActionTransition) error // WRONG
+```
+
+```go
+// GOOD — the entity changes itself, the service saves it, persistence stores what it is given
+// domain: the entity mutates its own fields and says whether anything changed
+func (o *Order) FailAsStuck(at time.Time) bool {
+    if !o.IsStuck(at) {
+        return false
+    }
+    o.Status, o.Result, o.DecidedBy, o.CompletedAt, o.UpdatedAt = orderstatus.Failed, orderresult.Fail, "stuck-reconcile", &at, at
+    return true
+}
+
+// service: lock the row, let the entity decide and change, save the entity
+return s.transaction.InTransaction(ctx, func(ctx context.Context) error {
+    order, err := s.findOrder.FindByIdForUpdate(ctx, id)
+    if err != nil {
+        return err
+    }
+    if !order.FailAsStuck(timeutils.Now()) {
+        return nil
+    }
+    return s.updateOrder.Update(ctx, order)
+})
+
+// persistence: generic — writes the entity's columns by id, NULLs included, knows nothing about why
+func (p *orderPersistence) Update(ctx context.Context, order entity.Order) error {
+    logger.Debug(ctx, "Started", map[string]any{"id": order.Id})
+    if err := conn(ctx, p.db).Model(&model.Order{}).Where("id = ?", order.Id).Select("*").Omit("created_at").Updates(model.NewOrder(order)); err != nil {
+        return errs.DbError(err)
+    }
+    logger.Debug(ctx, "Finished", map[string]any{"id": order.Id})
+    return nil
 }
 ```
 
-Persistence retrieves data. Business logic belongs on entities, orchestrated by services.
+`conn(ctx, p.db)` returns the transaction the context carries, or the client when there is none; the database block's
+`models.md` shows how the transaction adapter and `conn` are built and how a `…ForUpdate` read locks its rows.
+
+Persistence retrieves and stores data. It never decides a value, a state, a criterion or which rows win:
+- **The entity changes itself.** Methods like `Approve(now)`, `ResetForResend(now)`, `MarkPosted(url, at, origin)`
+  set the entity's own fields, `UpdatedAt` included (from `timeutils.Now()`). Persistence receives the **entity** (or a
+  slice of entities) and writes it with `Create`/`Update`/`UpdateAll` — the whole row by id, NULLs included. It never
+  receives a transition, a change set, a kind or a flag to interpret.
+- **No operation vocabulary below the domain.** No `*Transition`/`*Changes` structs passed to persistence, no enum
+  that names an operation (`ActionTransitionKind`), no `New<Entity>Changes`/`New<Entity>Transition` builders in
+  models. A model converts an entity to columns (`NewOrder(entity)`) and back (`ToEntity()`), nothing else — and the
+  database client never stamps timestamps on its own.
+- **Atomic changes lock, then save.** Where a write must be atomic (a guarded `WHERE status IN …`, `posted_at IS
+  NULL`, a claim), the service opens `InTransaction`, reads with `…ForUpdate`, lets the entity decide and change, then
+  saves. Persistence never carries the guard.
+- **Bulk changes too.** Load and lock every matching row (`FindAll…ForUpdate`), let a domain function or each entity
+  decide and change them, save exactly those with `UpdateAll`. Persistence never decides which rows win or survive.
+- **Queries take plain filter values** (ids, statuses, time bounds) chosen above persistence; persistence only
+  translates them to the `WHERE`. What "stuck", "open" or "active" means is decided by the domain.
+- Name methods after the data operation (`Update`, `UpdateAll`, `FindByIdForUpdate`, `FindAllByStatus`) —
+  never after the business event (`MarkStuckAsFailed`, `ApproveAndClear…`, `ResetForResend`) and never `Transition`.
 
 ---
 
@@ -707,5 +827,9 @@ When creating or reviewing a persistence file, verify every item:
 - [ ] Does NOT call other persistence files (use Preload instead, unless different DB)
 - [ ] Queries use the query-builder API only — no `Raw()`, no `Scan()`, no raw SQL strings
 - [ ] Subqueries use the query-builder API (not raw SQL embedded in strings)
-- [ ] No business logic — only data retrieval, conversion, and caching
+- [ ] No business logic — only data retrieval, conversion, and caching (all five shapes of Anti-Pattern 3)
+- [ ] Every write receives entities and stores them — no transition/changes structs, no operation enums, no `New<Entity>Changes` builders; the entity changed itself before the call
+- [ ] Finds take plain filter values chosen above persistence — no business criterion is defined in the query
+- [ ] Methods are named after the data operation, not the business event
+- [ ] Queries, cache keys and log field maps are written inline — no const/var/helper that only names a fragment or a log map (Rule 13)
 - [ ] Follows the comments skill — no inline comments, no unnecessary Go doc comments (see comments.md)

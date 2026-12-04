@@ -161,6 +161,9 @@ ERROR > WARN > INFO > DEBUG > TRACE > OFF
 - **Context carries metadata** — correlation IDs, transaction IDs, request IDs flow through
 - **JSON output** — structured logs with consistent fields
 - **Log levels by layer**: Info for controllers/services, Debug for persistence/webservices
+- **Field maps are written inline in the call** — `logger.Info(ctx, "Started", map[string]any{"id": id})`. Never
+  build a variable only to log it (`input := map[string]any{...}; logger.Info(ctx, "Started", input)`): it adds a
+  line and a name and says nothing. Passing a value the code already has (`request`, `metadata`) is fine.
 
 ---
 

@@ -53,17 +53,43 @@ Packages → Tests → Build. Skip blocks with no files in scope.
 5. **Self-review** the block against its skills and the review checklist; fix anything left, then move to the next
    block.
 
-## Step 5 — Verify and loop
+## Step 5 — Cross-layer pass (mandatory, once per run)
 
-Re-run Step 4 (load → scan) over the **whole** scope, block by block. Any violation left → fix it in that block. Repeat until a scan finds **zero**.
+The per-file scan cannot see logic that sits in the wrong layer. Run these checks over the whole scope and record
+every result in the report, even when it finds nothing:
+
+1. **Writes**: every persistence write takes an entity (or entities) and stores it. Any status, flag, timestamp or
+   actor chosen inside persistence, and any `*Transition`/`*Changes` struct, operation enum or `New<Entity>Changes`
+   builder passed into or living in persistence/models → the entity changes itself, the service saves it
+   (`persistence.md` Anti-Pattern 3 BAD 2 and BAD 5, `entities.md` Rule 5).
+2. **Criteria**: for every persistence query with business enums or time windows in its `WHERE`, is the criterion
+   defined by the domain and passed in as plain filter values? If not → move it to the entity (`persistence.md`
+   Anti-Pattern 3 BAD 3).
+3. **Transactions**: for every transaction, is a business decision made inside persistence? → the service locks with
+   `…ForUpdate`, a pure domain function decides, the changed entities are saved (`persistence.md` Anti-Pattern 3
+   BAD 4).
+4. **Thin entities**: for every entity with 0–1 methods, grep its status enums and fields in
+   `internal/integration/persistence/` and `internal/application/`. A hit is an anemic entity (`entities.md` Rule 5).
+5. **Inline**: no const/var/helper that only names a SQL fragment, column, lock, alias, cache key or log field map; no
+   variable built only to be logged; no single-use intermediate that adds a line and nothing else (`persistence.md`
+   Rule 13, `pkg-logger.md` Key Rules, `architecture.md` principle 12).
+6. **Legacy shapes**: methods named after business events (`MarkStuckAsFailed`, `ApproveAndClear…`) or copied from a
+   legacy service (`architecture.md` principle 13) → rename to the data operation and move the rule to the entity.
+
+Fix what the pass finds with the Step 4 cycle (fix → test → self-review), inside the same diff-scope boundary.
+
+## Step 6 — Verify and loop
+
+Re-run Step 4 (load → scan) over the **whole** scope, block by block, then Step 5. Any violation left → fix it in that block. Repeat until a scan finds **zero**.
 Stuck on the same finding 3 times → try another approach; after 5 attempts log it and continue, then revisit it in
 the next verification pass.
 
-## Step 6 — Final gate and report
+## Step 7 — Final gate and report
 
 1. `make validate` — must be green.
 2. Write `REFACTORING_REPORT.md` (git-ignored, never committed):
    - scope (file list), findings fixed per layer with the skill/rule, findings skipped (out of scope / stuck) and why,
+   - cross-layer pass results — each of the six Step 5 checks with its findings or "none",
    - skill inconsistencies noticed (rule vs example, contradictions between skills, missing rules) — these are
      suggestions for improving `.claude/skills/`, not changes to make now,
    - final verdict: **CLEAN** or **NOT CLEAN** (with what remains).

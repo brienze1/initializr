@@ -351,7 +351,8 @@ Error handler catches any errors at the edge
 ## Key Architecture Principles
 
 ### 1. Entities Own Business Logic (DDD)
-Never put business logic in services or use cases. Entities are rich, not anemic.
+Never put business logic in services, use cases or persistence. Entities are rich, not anemic: they change their own
+state, define business criteria and make atomic decisions; persistence only stores what it is given.
 → Skill: **entities**
 
 ### 2. Dependencies Flow Inward Only
@@ -393,6 +394,19 @@ Every `pkg/` folder works standalone. Zero internal imports, zero cross-pkg impo
 ### 11. Minimal Comments — No Inline Comments
 No comments inside function bodies. Go doc comments only when truly necessary, one line max.
 → Skill: **comments**
+
+### 12. Every Line Earns Its Place — Inline Single-Use Names
+Do not add a constant, variable or helper whose only job is to name something used where it is written: query and
+cache-key fragments, column names, lock strengths, aliases, log field maps, single-use intermediate results. More
+lines and more names make code harder to read, not easier. Queries and log fields are written inline (persistence
+Rule 13, pkg-logger Key Rules). Names fixed by an external protocol or configuration — an API version, a header, a
+content type, a timeout or TTL — are not fragments and may stay constants.
+
+### 13. Port Behaviour, Never Copy Legacy Code
+When a service is rebuilt from a legacy one, the legacy code is the reference for **what** happens — rows, contracts,
+messages — never for **how** the code is shaped. Do not copy its repositories, function names, signatures or SQL
+helpers. Rebuild each behaviour in this architecture: rules on entities, orchestration in services, generic
+persistence. Parity is observable behaviour only.
 
 ---
 
