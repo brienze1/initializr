@@ -148,7 +148,8 @@ type User struct {
     Name      string         `json:"name" gorm:"column:name"`
     Email     string         `json:"email" gorm:"column:email"`
     Status    string         `json:"status" gorm:"column:status"`
-    CreatedAt time.Time      `json:"created_at" gorm:"column:created_at"`
+    CreatedAt time.Time      `json:"created_at" gorm:"column:created_at;autoCreateTime:false"`
+    UpdatedAt time.Time      `json:"updated_at" gorm:"column:updated_at;autoUpdateTime:false"`
     ID        int64          `json:"id" gorm:"primaryKey;column:id"`
 }
 
@@ -158,19 +159,23 @@ func (User) TableName() string {
 
 func (u *User) ToEntity() entity.User {
     return entity.User{
-        Id:     u.ID,
-        Name:   u.Name,
-        Email:  u.Email,
-        Status: u.Status,
+        Id:        u.ID,
+        Name:      u.Name,
+        Email:     u.Email,
+        Status:    u.Status,
+        CreatedAt: u.CreatedAt.UTC(),
+        UpdatedAt: u.UpdatedAt.UTC(),
     }
 }
 
 func NewUser(user entity.User) User {
     return User{
-        ID:     user.Id,
-        Name:   user.Name,
-        Email:  user.Email,
-        Status: user.Status,
+        ID:        user.Id,
+        Name:      user.Name,
+        Email:     user.Email,
+        Status:    user.Status,
+        CreatedAt: user.CreatedAt.UTC(),
+        UpdatedAt: user.UpdatedAt.UTC(),
     }
 }
 ```
@@ -191,18 +196,26 @@ func (Order) TableName() string {
 }
 ```
 
-#### GORM Hooks
+#### Models Convert Only — Timestamps Come From the Entity
+
+A model converts an entity to columns (`NewUser(entity)`) and back (`ToEntity()`), nothing else. It never decides a
+value: no `New<Entity>Changes` builders, no hooks that stamp a time, and no automatic timestamps from GORM. GORM stamps
+any field named `CreatedAt`/`UpdatedAt` with the wall clock by convention, so every timestamp column is tagged
+`autoCreateTime:false` / `autoUpdateTime:false`; the entity sets its own times from `timeutils.Now()` (the clock BDD
+controls).
 
 ```go
+// BAD — the model decides the time (wall clock, not the entity's clock)
 func (u *User) BeforeCreate(tx *gorm.DB) error {
     u.CreatedAt = time.Now().UTC()
     return nil
 }
 
-func (u *User) AfterFind(tx *gorm.DB) error {
-    // Post-query transformations if needed
-    return nil
-}
+// BAD — GORM stamps UpdatedAt on every update by convention
+UpdatedAt time.Time `json:"updated_at" gorm:"column:updated_at"`
+
+// GOOD — the entity's value is written as is
+UpdatedAt time.Time `json:"updated_at" gorm:"column:updated_at;autoUpdateTime:false"`
 ```
 
 ---
@@ -249,8 +262,8 @@ func NewUser(user entity.User) User {
         Name:      user.Name,
         Email:     user.Email,
         Status:    user.Status,
-        CreatedAt: time.Now().UTC(),
-        UpdatedAt: time.Now().UTC(),
+        CreatedAt: user.CreatedAt.UTC(),
+        UpdatedAt: user.UpdatedAt.UTC(),
     }
 }
 ```
@@ -342,7 +355,7 @@ This section is how those rules apply to GORM, the client this block ships.
 - `Limit()`, `Offset()`, `Order()`, `Group()`, `Having()`
 - `Count()`, `Pluck()`, `Distinct()`
 - `Model()`, `Table()`
-- `Scopes()` for reusable query conditions
+- `Clauses()` — only for the locking read (`clause.Locking`, below)
 - Subqueries via `p.db.Where("column IN (?)", p.db.Model(...).Select(...))`
 
 ```go
@@ -375,16 +388,42 @@ err := p.db.WithContext(ctx).
             Where("project_id = ?", projectId),
     ).
     Find(&orders).Error
+```
 
-// GOOD — GORM scopes for reusable conditions
-func ActiveScope(db *gorm.DB) *gorm.DB {
-    return db.Where("deleted_at IS NULL AND status = ?", "active")
+Every condition is written inline where it runs (`persistence.md` Rule 13) — never as a named scope, constant or
+helper, even when several methods repeat it.
+
+### Transactions and locking reads (only when a use case needs an atomic change)
+
+`persistence.md` Anti-Pattern 3: an atomic change opens a transaction, reads with `…ForUpdate`, lets the entity
+decide and change, then saves. Add these pieces only when a use case needs them — never ahead of time (unused code
+fails `make check-dead-code`).
+
+- **The adapter**: `adapter.Transaction` with `InTransaction(ctx context.Context, fn func(ctx context.Context) error) error`,
+  implemented in `internal/integration/persistence/transaction.go`. It calls `p.db.WithContext(ctx).Transaction(...)`
+  and runs `fn` with a context that carries the `*gorm.DB` transaction. The service receives it through its
+  constructor like any other adapter.
+- **`conn(ctx, db)`**: one unexported helper in the `persistence` package returns the transaction the context carries,
+  or `db.WithContext(ctx)` when there is none. Every persistence method starts its query with `conn(ctx, p.db)`, so
+  it joins the caller's transaction without knowing about it.
+- **The locking read**: `FindByIdForUpdate` / `FindAll…ForUpdate` add the lock clause inline —
+  `conn(ctx, p.db).Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", id).First(&orderModel).Error`. The
+  in-memory SQLite used by BDD ignores `clause.Locking` (SQLite has no row locks), so the read stays portable.
+  `SKIP LOCKED` / `NOWAIT` options stay forbidden (`persistence.md` Rule 11).
+
+```go
+func (t *transaction) InTransaction(ctx context.Context, fn func(ctx context.Context) error) error {
+    return t.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+        return fn(context.WithValue(ctx, transactionKey{}, tx))
+    })
 }
 
-err := p.db.WithContext(ctx).
-    Scopes(ActiveScope).
-    Where("user_id = ?", userId).
-    Find(&orders).Error
+func conn(ctx context.Context, db *gorm.DB) *gorm.DB {
+    if tx, ok := ctx.Value(transactionKey{}).(*gorm.DB); ok {
+        return tx
+    }
+    return db.WithContext(ctx)
+}
 ```
 
 ### GORM errors → `errs.DbError`
@@ -736,5 +775,6 @@ When creating or reviewing a model, verify every item:
 - [ ] Has `New{Name}(entity)` constructor for entity → model conversion (if writes are needed)
 - [ ] Domain layer does NOT import the model — conversion is on the model side
 - [ ] Helper methods are database-level (navigation, aggregation, enum conversion) — NOT business logic
+- [ ] Converts only — no `New<Entity>Changes` builders, no hooks that set values; timestamp columns tagged `autoCreateTime:false` / `autoUpdateTime:false`
 - [ ] Nested model collections use loop + `ToEntity()` for conversion
 - [ ] Follows the comments skill — no inline comments, no unnecessary Go doc comments (see comments.md)

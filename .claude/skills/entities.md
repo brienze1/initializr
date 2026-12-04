@@ -129,13 +129,21 @@ Business behavior that lives on entities:
 - Calculations and derivations (`GetMediaType`, `TotalAmount`)
 - Delegation to composed sub-entities (`IsAccountConnected` delegating to `Credential.IsValid`)
 - Collection queries (`HasPendingTasksOfIdTypeAndChannel` iterating over `[]Task`)
+- **State changes** — the entity changes its own fields (`FailAsStuck(at) bool`, `Approve(now)`, `ResetForResend(now)`): statuses, flags, timestamps (`UpdatedAt` from `timeutils.Now()`), "decided by". It never returns a transition/change set for persistence to interpret, and the domain has no enum that names operations
+- **Business criteria** — what "stuck", "open", "active", "removable" mean (`IsStuck(now)`, `StuckBefore(now) time.Time`); persistence only receives plain filter values
+- **Atomic decisions** — which rows win or survive (`NewestPending([]ManualRecognition)`, `RemovableCreators(...)`), as pure functions the **service** calls on rows it loaded `ForUpdate` inside `InTransaction`; the changed entities are then saved
+
+An entity is anemic when **any layer** — service, use case **or persistence** — decides its states, criteria or
+transitions. Check before you claim an entity has no rule: grep the entity's status enums and fields in
+`internal/integration/persistence/` and `internal/application/`.
 
 Entities MUST NOT call repositories, external services, or anything that requires I/O. Side-effect-free methods only.
 
-**Pure value objects are allowed.** A small struct that only groups values (an error detail, an option, a key/value
-pair) and has no business rule attached may have no methods. Never invent methods nobody calls just to look "rich" —
-unused code fails `make check-dead-code`. The anemic-model ban is about rules that exist but live in the wrong place
-(a service comparing entity fields), not about value objects with no rules.
+**Pure value objects are allowed — narrowly.** A small struct that only groups values (an error detail, an option, a
+key/value pair) may have no methods only when no layer ever transitions, classifies or filters it by a business rule —
+confirm it with the grep above. Never invent methods nobody calls just to look "rich" — unused code fails
+`make check-dead-code`. The anemic-model ban is about rules that exist but live in the wrong place (a service comparing
+entity fields, a persistence method writing a status or filtering by one), not about value objects with no rules.
 
 ```go
 // BAD — entity calling a repository (belongs in application layer)
@@ -465,7 +473,7 @@ type Order struct {
     Total  float64
 }
 
-// All logic leaks into OrderService instead of living on the entity
+// All logic leaks into OrderService — or into orderPersistence as an Updates map or a WHERE — instead of living on the entity
 func (s *OrderService) ProcessOrder(o *Order) {
     if o.Status == "active" && o.Total > 0 {
         // do something
@@ -520,7 +528,7 @@ When creating or reviewing a domain entity, verify every item:
 - [ ] **One struct per file** — no multiple struct definitions in the same file
 - [ ] No struct tags of any kind (`json`, `xml`, `yaml`, `db`, ORM or document-store tags, etc.)
 - [ ] Imports are limited to stdlib, `internal/domain/`, and domain-safe `pkg/` utilities
-- [ ] Entity is NOT anemic — it has methods that encode business rules
+- [ ] Entity is NOT anemic — it has methods that encode business rules, and no other layer (persistence included) decides its states, criteria or changes
 - [ ] State checks like `status == "x"` live as predicate methods (`IsX() bool`) on the entity
 - [ ] Composed entities belong to the same bounded context
 - [ ] Methods are side-effect-free — no I/O, no repository calls, no external service calls

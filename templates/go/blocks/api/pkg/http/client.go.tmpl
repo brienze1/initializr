@@ -29,20 +29,19 @@ func HttpClient(timeout time.Duration, [[if has "otel"]]transport http.RoundTrip
 }
 
 func (c *customHttp) Do(ctx context.Context, req *http.Request) (*http.Response, error) {
-	request := map[string]any{"method": req.Method, "url": req.URL.String(), "headers": maskHeaders(req.Header)}
 	response, err := c.client.Do(req.WithContext(ctx))
 	if err != nil {
-		c.logger.Error(ctx, err, "http request failed", request)
+		c.logger.Error(ctx, err, "http request failed", map[string]any{"method": req.Method, "url": req.URL.String(), "headers": maskHeaders(req.Header)})
 		return nil, err
 	}
 	body, err := io.ReadAll(response.Body)
 	_ = response.Body.Close()
 	if err != nil {
-		c.logger.Error(ctx, err, "http response could not be read", request)
+		c.logger.Error(ctx, err, "http response could not be read", map[string]any{"method": req.Method, "url": req.URL.String(), "headers": maskHeaders(req.Header)})
 		return nil, err
 	}
 	response.Body = io.NopCloser(bytes.NewBuffer(body))
-	c.logger.Debug(ctx, "http request finished", request, map[string]any{"status": response.StatusCode, "body": string(body)})
+	c.logger.Debug(ctx, "http request finished", map[string]any{"method": req.Method, "url": req.URL.String(), "headers": maskHeaders(req.Header)}, map[string]any{"status": response.StatusCode, "body": string(body)})
 	return response, nil
 }
 

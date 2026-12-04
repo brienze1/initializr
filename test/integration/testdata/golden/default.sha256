@@ -1,10 +1,10 @@
 1fdc26965e6c7e5432aa37be50d77d4df105fe63683e511c2c7f6435a43f7fe0  ./.claude/commands/create-tests.md
 bb04d03b6b6e291ad36abb70118dee22536dab039edec9fcab2485ad28e9e8a3  ./.claude/commands/implement-task.md
-a132dce63d8c8cef22dc5724d4ee4e22c9428bc2e6c14f1fe8cd12a441128736  ./.claude/commands/refactor-diff.md
+81690a6822e4faf073ab88a8bd3f0b2534d8a39c1c87a4352c9633f5b50bf58e  ./.claude/commands/refactor-diff.md
 8a978605d7d3b94f87fe37a4cd65f94c563c9086fdc3bd2d06b2bf6498227d11  ./.claude/commands/research-task.md
 75d63445b7921b51742f2e007d936afe7191bbdefc00b7594021c2cf383a5596  ./.claude/commands/spec-task.md
 922ca4d058cea26835705d7d6ebdf918120a79e5540dffc2a4c4c770bb878976  ./.claude/skills/adapters.md
-d9b1546c2238524b94651b50b4e4b1fdcffda22791766cf07b5b6fff6fc2fa01  ./.claude/skills/architecture.md
+18e3f6876a5d7e3b0507c2aa4e8d0ca02a16cf3e857c2560f1a078c6c2fd66e5  ./.claude/skills/architecture.md
 a9a5d5b83cde411695050243558d56d04a68c9271e89f1ec787cb06169120068  ./.claude/skills/bdd-feature-files.md
 8e424ffc80e8aa32f470e4bfe7fa8f3c2738a10065c3e3bff2ead7dfc6201335  ./.claude/skills/bdd-step-definitions.md
 2fce20d3a656fbe28673e81a537cf82856c9f9741ba20e3d116ab6c6b055dadb  ./.claude/skills/bdd-testing.md
@@ -12,7 +12,7 @@ a9a5d5b83cde411695050243558d56d04a68c9271e89f1ec787cb06169120068  ./.claude/skil
 0e8222e6b7bc49f8e0eec3b962de6aa4f0534e8cefce79e9c161bd61397e41e4  ./.claude/skills/controllers.md
 e64404ab908f69ac1022bbe93ac8fa4e9239ed349de0b5c801ef5db110780cc1  ./.claude/skills/dependency-injection.md
 1b28167473db2f0b8e2c0724fbbac94912514c8acc5efc3abe145203236df094  ./.claude/skills/dtos.md
-5aa7ee139b5d1d38d228b48bebe69b34597445d574c73b929093f379512cc0d9  ./.claude/skills/entities.md
+3040611ccbdd3a9c3aa1f7a8c695cbfcf33b38a0cb2b739b82ead366e3052534  ./.claude/skills/entities.md
 b37192e4e934d1c4f8e0d39dd9a1995fd42f7ae24ac7723d203bbed71d232f7a  ./.claude/skills/enums.md
 291cd12ff70af81c4efebd09e6c897b67201d2c4326d594748052ca3921f23fb  ./.claude/skills/error-handler.md
 9088133fb130aec66a6385975563601bcf52d3b58d22a758e8609f7707ae87f3  ./.claude/skills/github-issues.md
@@ -21,12 +21,12 @@ d1cdb8a1514a3bed06a575e15abfbe07cb99538f5cd0e1c1fd40d6d8d9d761e1  ./.claude/skil
 ce83800dcaae35243563bb69590bc8447a942dd52351269e66ffa413b19bbd9f  ./.claude/skills/mock-generic.md
 35ed49bdae4b61c152043d8b8740357d67ef2aeb0f905fedc0fe5f4339679128  ./.claude/skills/mock-time.md
 3cc0b953fcc1ba2554ca63b651772f302ad400c953f7e8555b69540f2a8b9258  ./.claude/skills/naming-conventions.md
-a27e228798316b63e9198908c315f0b7eaaa0183769cae55a21e72216597bfd3  ./.claude/skills/persistence.md
+82f1f363c85a5c5c1e5206e3c976890ee2ba61e07a208f8d84e959607aa946be  ./.claude/skills/persistence.md
 7775842057c9477b365e1f5ab8ec34d31289d71bcb56a730bd0b094e72257e03  ./.claude/skills/pkg-errs.md
 9ded0542cc441055da3f56a437dcfc4e740629ebcb99aad9c73f0c1229821c33  ./.claude/skills/pkg-generic.md
 cfbddb0a77d3e520e4e5d2172e819a40f40a976faaa897e4930739cbf49e268d  ./.claude/skills/pkg-http.md
 56b64677fb14ac95ffc478dc720037fc187c349fcb8abcf3b165a7b4ea25f2b6  ./.claude/skills/pkg-lifecycle.md
-65ed1a625beee679d2a2e11b25d15f9f5ae8ce3a7a8bb91fdabb19ba1347fb9b  ./.claude/skills/pkg-logger.md
+5cfdf5e54040a24e50ff198b8fe628df996a54fcf5177c4ff8d0d223ebaa8caf  ./.claude/skills/pkg-logger.md
 b4c77a4da8707d1e8792b2cf8a8c3ea6d614b63777c97ea35003b7ec97817da5  ./.claude/skills/pkg-timeutils.md
 c028a1efc64e77a2a91563d206694f297263f59a0324ea90ada309a0fbdfd5ad  ./.claude/skills/properties.md
 502fb56d0a1509d4373347be3c6f1097f34a38251816c6531ec531d88498cae1  ./.claude/skills/replacing-a-client.md
@@ -155,7 +155,7 @@ f037ef744577f3455899f8a7b11320a321caacb2ed73b5160b9a78404511391c  ./internal/int
 5b838ea35a587e3e8fcc5ba3a926911ad17c845a37c9c9dec62b724a2b51cbe0  ./pkg/errs/custom_error.go
 646fff7768763ac0543b1bb57291acfecafb5411041b609da82dd71e936de32c  ./pkg/errs/error.go
 ec965cac5d3947f4b9dd0180dcda88f2631bf0c4cfc3081ecec5059e346377a5  ./pkg/errs/factories.go
-198b85caeec7fc78220abc84a71813f06a74daa8c514ae8e7a9d30605fb68985  ./pkg/http/client.go
+83c431e82ca035433673a5e35f8a656cd14a82c4c6c4a4cfaf139a7a9e1c63bc  ./pkg/http/client.go
 b410e667b9b818f4468cfb8644ac551e6a4329e6dc0666998de1151555177ad5  ./pkg/lifecycle/lifecycle.go
 1e5e768ff95e35478c037f08e31531d24ce3d91f7070dce8ae53a4814788bb7e  ./pkg/logger/context.go
 bfd626551ba1807f9e880c82c33f1b10c56c92305fc5f168e5178171e6b9f147  ./pkg/logger/logger.go

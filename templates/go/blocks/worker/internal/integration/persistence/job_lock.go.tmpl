@@ -10,11 +10,6 @@ import (
 	"[[.Module]]/pkg/redis"
 )
 
-const (
-	jobLockPrefix = "jobs:lock:"
-	jobLockValue  = "locked"
-)
-
 type jobLockPersistence struct {
 	redis redis.RedisHelper
 }
@@ -26,7 +21,7 @@ func NewJobLockPersistence(redis redis.RedisHelper) adapter.JobLock {
 func (j *jobLockPersistence) Acquire(ctx context.Context, job string, ttl time.Duration) (bool, error) {
 	logger.Debug(ctx, "Started", map[string]any{"job": job})
 
-	acquired, err := j.redis.PutIfAbsent(ctx, jobLockPrefix+job, jobLockValue, ttl)
+	acquired, err := j.redis.PutIfAbsent(ctx, "jobs:lock:"+job, "locked", ttl)
 	if err != nil {
 		return false, err
 	}

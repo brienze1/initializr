@@ -16,10 +16,6 @@ import (
 	"[[.Module]]/pkg/redis"
 [[- end]]
 )
-[[- if has "redis"]]
-
-const itemCachePrefix = "item:"
-[[- end]]
 
 type itemPersistence struct {
 	store memorystore.Store
@@ -51,7 +47,7 @@ func (i *itemPersistence) FindById(ctx context.Context, id string) (entity.Item,
 [[- if has "redis"]]
 
 	var cached itemRecord
-	if err := i.cache.Get(ctx, itemCachePrefix+id, &cached); err == nil {
+	if err := i.cache.Get(ctx, "item:"+id, &cached); err == nil {
 		logger.Debug(ctx, "Finished (cache hit)", map[string]any{"id": id})
 		return cached.toEntity(), nil
 	}
@@ -66,7 +62,7 @@ func (i *itemPersistence) FindById(ctx context.Context, id string) (entity.Item,
 		return entity.Item{}, errs.InternalServerError(err, "ITM-09500", "failed to decode item")
 	}
 [[- if has "redis"]]
-	if err := i.cache.Put(ctx, itemCachePrefix+id, record); err != nil {
+	if err := i.cache.Put(ctx, "item:"+id, record); err != nil {
 		logger.Error(ctx, err, "failed to cache item", map[string]any{"id": id})
 	}
 [[- end]]
@@ -134,7 +130,7 @@ func (i *itemPersistence) save(record itemRecord) error {
 [[- if has "redis"]]
 
 func (i *itemPersistence) evict(ctx context.Context, id string) {
-	if err := i.cache.Delete(ctx, itemCachePrefix+id); err != nil {
+	if err := i.cache.Delete(ctx, "item:"+id); err != nil {
 		logger.Error(ctx, err, "failed to evict cached item", map[string]any{"id": id})
 	}
 }
