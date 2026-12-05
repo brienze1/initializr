@@ -1,0 +1,49 @@
+package router
+
+import (
+	"github.com/gin-gonic/gin"
+
+	"[[.Module]]/internal/infra/server/middleware"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/dto"
+)
+
+type ginRoutes struct {
+	router *gin.RouterGroup
+	native func(requirement dto.RouteRequirement) []gin.HandlerFunc
+}
+
+func (g *ginRoutes) Group(prefix string, middlewares ...adapter.Middleware) adapter.Router {
+	return &ginRoutes{router: g.router.Group(prefix, g.handlers(middlewares)...), native: g.native}
+}
+
+func (g *ginRoutes) Get(path string, middlewares ...adapter.Middleware) {
+	g.router.GET(path, g.handlers(middlewares)...)
+}
+
+func (g *ginRoutes) Post(path string, middlewares ...adapter.Middleware) {
+	g.router.POST(path, g.handlers(middlewares)...)
+}
+
+func (g *ginRoutes) Put(path string, middlewares ...adapter.Middleware) {
+	g.router.PUT(path, g.handlers(middlewares)...)
+}
+
+func (g *ginRoutes) Patch(path string, middlewares ...adapter.Middleware) {
+	g.router.PATCH(path, g.handlers(middlewares)...)
+}
+
+func (g *ginRoutes) Delete(path string, middlewares ...adapter.Middleware) {
+	g.router.DELETE(path, g.handlers(middlewares)...)
+}
+
+func (g *ginRoutes) handlers(middlewares []adapter.Middleware) []gin.HandlerFunc {
+	handlers := make([]gin.HandlerFunc, 0, len(middlewares))
+	for _, routeMiddleware := range middlewares {
+		if authorization, isAuthorization := routeMiddleware.(adapter.AuthorizationMiddleware); isAuthorization && g.native != nil {
+			handlers = append(handlers, g.native(authorization.Requirement())...)
+		}
+		handlers = append(handlers, middleware.GinMiddleware(routeMiddleware))
+	}
+	return handlers
+}

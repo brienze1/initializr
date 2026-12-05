@@ -7,14 +7,20 @@ import (
 
 type openAuthentication struct{}
 
-type openAuthenticationHandler struct{}
+type openAuthenticationHandler struct {
+	requirement dto.RouteRequirement
+}
 
 func OpenAuthentication() adapter.AuthorizationValidator {
 	return &openAuthentication{}
 }
 
-func (o *openAuthentication) Validate(_ dto.RouteRequirement) adapter.Middleware {
-	return &openAuthenticationHandler{}
+func (o *openAuthentication) Validate(scope string, tags ...string) adapter.Middleware {
+	return &openAuthenticationHandler{requirement: dto.RouteRequirement{Scope: scope, Tags: tags}}
+}
+
+func (o *openAuthenticationHandler) Requirement() dto.RouteRequirement {
+	return o.requirement
 }
 
 func (o *openAuthenticationHandler) Handle(ctx adapter.MiddlewareContext) error {

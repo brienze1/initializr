@@ -9,8 +9,6 @@ import (
 
 	"[[.Module]]/internal/infra/server/middleware"
 	"[[.Module]]/internal/integration/adapter"
-	"[[.Module]]/internal/integration/entrypoint/enums"
-	"[[.Module]]/internal/integration/entrypoint/enums/routegroup"
 	integrationMiddleware "[[.Module]]/internal/integration/entrypoint/middleware"
 	"[[.Module]]/internal/integration/entrypoint/route"
 [[- if has "worker"]]
@@ -19,8 +17,7 @@ import (
 )
 
 type router struct {
-	routes                 []route.Route
-	authorizationValidator adapter.AuthorizationValidator
+	routes                 []route.Routes
 	internalAuthentication gin.HandlerFunc
 	middlewares            []gin.HandlerFunc
 	native                 NativeHttp
@@ -30,8 +27,7 @@ type router struct {
 }
 
 func GinRouter(
-	routes []route.Route,
-	authorizationValidator adapter.AuthorizationValidator,
+	routes []route.Routes,
 	internalAuthentication adapter.Middleware,
 	middlewares []adapter.Middleware,
 	native NativeHttp,
@@ -45,7 +41,6 @@ func GinRouter(
 	}
 	return &router{
 		routes:                 routes,
-		authorizationValidator: authorizationValidator,
 		internalAuthentication: middleware.GinMiddleware(internalAuthentication),
 		middlewares:            ginMiddlewares,
 		native:                 native,
@@ -67,10 +62,12 @@ func (r *router) Route() http.Handler {
 	app.Use(middleware.UnhandledErrors())
 	app.Use(middleware.GinMiddleware(integrationMiddleware.NewCorsMiddleware()))
 
-	public := app.Group("")
-	r.register(public, routegroup.Public)
+	groups := route.Groups{Public: r.bind(app.Group(""))}
 [[- if has "worker"]]
 	if !r.servesApi {
+		groups.Authenticated = discardedRoutes{}
+		groups.Internal = discardedRoutes{}
+		r.register(groups)
 		app.NoRoute(func(c *gin.Context) {
 			c.JSON(http.StatusNotFound, errs.NotFoundError("route not served in worker mode", "RTE-01404").ToDto(""))
 		})
@@ -79,32 +76,21 @@ func (r *router) Route() http.Handler {
 [[- end]]
 
 	authenticated := app.Group("/v1", slices.Concat(r.middlewares, r.native.Authenticated)...)
-	r.register(authenticated, routegroup.Authenticated)
+	groups.Authenticated = r.bind(authenticated)
 
 	internal := app.Group("/internal/v1", slices.Concat(r.middlewares, r.native.Internal, []gin.HandlerFunc{r.internalAuthentication})...)
-	r.register(internal, routegroup.Internal)
+	groups.Internal = r.bind(internal)
 
+	r.register(groups)
 	return app
 }
 
-func (r *router) register(group *gin.RouterGroup, routeGroup enums.RouteGroup) {
+func (r *router) register(groups route.Groups) {
 	for _, declared := range r.routes {
-		if declared.Group == routeGroup {
-			group.Handle(declared.Method, declared.Path, r.handlers(declared)...)
-		}
+		declared.Register(groups)
 	}
 }
 
-func (r *router) handlers(declared route.Route) []gin.HandlerFunc {
-	var handlers []gin.HandlerFunc
-	if declared.Requirement != nil {
-		if r.native.Route != nil {
-			handlers = append(handlers, r.native.Route(*declared.Requirement)...)
-		}
-		handlers = append(handlers, middleware.GinMiddleware(r.authorizationValidator.Validate(*declared.Requirement)))
-	}
-	for _, validation := range declared.Validations {
-		handlers = append(handlers, middleware.GinMiddleware(validation))
-	}
-	return append(handlers, middleware.GinMiddleware(declared.Handle))
+func (r *router) bind(group *gin.RouterGroup) adapter.Router {
+	return &ginRoutes{router: group, native: r.native.Route}
 }

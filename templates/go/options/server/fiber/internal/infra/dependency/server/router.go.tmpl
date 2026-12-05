@@ -1,7 +1,6 @@
 package server
 
 import (
-	"slices"
 	"sync"
 
 	"github.com/gofiber/fiber/v2"
@@ -26,11 +25,15 @@ func GetApp() *fiber.App {
 	if appInstance == nil {
 		appOnce.Do(func() {
 			appInstance = router.FiberRouter(
-				slices.Concat(
+				[]route.Routes{
 					route.Health(entrypoint.GetHealthController()),
-					route.Item(entrypoint.GetItemController(), entrypoint.GetPayloadValidator(), entrypoint.GetPathValidator()),
-				),
-				entrypoint.GetAuthorizationValidator(),
+					route.Item(
+						entrypoint.GetItemController(),
+						entrypoint.GetAuthorizationValidator(),
+						entrypoint.GetPayloadValidator(),
+						entrypoint.GetPathValidator(),
+					),
+				},
 				entrypoint.GetInternalAuthentication(),
 				[]adapter.Middleware{
 					middleware.NewTraceMiddleware(),

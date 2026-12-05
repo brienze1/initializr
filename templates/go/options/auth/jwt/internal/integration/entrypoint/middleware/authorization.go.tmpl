@@ -25,16 +25,20 @@ type authorizationValidator struct {
 }
 
 type authorizationValidatorHandler struct {
-	listJwk usecase.ListJwk
-	scope   string
+	listJwk     usecase.ListJwk
+	requirement dto.RouteRequirement
 }
 
 func Authorization(listJwk usecase.ListJwk) adapter.AuthorizationValidator {
 	return &authorizationValidator{listJwk: listJwk}
 }
 
-func (a *authorizationValidator) Validate(requirement dto.RouteRequirement) adapter.Middleware {
-	return &authorizationValidatorHandler{listJwk: a.listJwk, scope: requirement.Scope}
+func (a *authorizationValidator) Validate(scope string, tags ...string) adapter.Middleware {
+	return &authorizationValidatorHandler{listJwk: a.listJwk, requirement: dto.RouteRequirement{Scope: scope, Tags: tags}}
+}
+
+func (a *authorizationValidatorHandler) Requirement() dto.RouteRequirement {
+	return a.requirement
 }
 
 func (a *authorizationValidatorHandler) Handle(ctx adapter.MiddlewareContext) error {
@@ -50,8 +54,8 @@ func (a *authorizationValidatorHandler) Handle(ctx adapter.MiddlewareContext) er
 	if err != nil {
 		return errs.UnauthorizedError("invalid token", "AUT-02401")
 	}
-	if !hasScope(token, a.scope) {
-		return errs.ForbiddenError("missing scope "+a.scope, "AUT-03403")
+	if !hasScope(token, a.requirement.Scope) {
+		return errs.ForbiddenError("missing scope "+a.requirement.Scope, "AUT-03403")
 	}
 	return ctx.Next()
 }

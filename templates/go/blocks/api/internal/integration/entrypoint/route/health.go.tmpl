@@ -1,26 +1,28 @@
 package route
 
 import (
+[[- if not (or .Databases (has "worker"))]]
 	"net/http"
-
+[[end]]
 	"[[.Module]]/internal/integration/adapter"
-	"[[.Module]]/internal/integration/entrypoint/enums/routegroup"
 )
 
-func Health(controller adapter.HealthController) []Route {
-	return []Route{
-		{
-			Method: http.MethodGet,
-			Group:  routegroup.Public,
-			Path:   "/health",
-			Handle: Handler(func(ctx adapter.MiddlewareContext) error {
+type health struct {
+	controller adapter.HealthController
+}
+
+func Health(controller adapter.HealthController) Routes {
+	return &health{controller: controller}
+}
+
+func (h *health) Register(groups Groups) {
+	groups.Public.Get("/health",
+		Handler(func(ctx adapter.MiddlewareContext) error {
 [[- if or .Databases (has "worker")]]
-				response := controller.Check(ctx.Context())
-				return ctx.Status(response.StatusCode()).JSON(response)
+			response := h.controller.Check(ctx.Context())
+			return ctx.Status(response.StatusCode()).JSON(response)
 [[- else]]
-				return ctx.Status(http.StatusOK).JSON(controller.Check(ctx.Context()))
+			return ctx.Status(http.StatusOK).JSON(h.controller.Check(ctx.Context()))
 [[- end]]
-			}),
-		},
-	}
+		}))
 }

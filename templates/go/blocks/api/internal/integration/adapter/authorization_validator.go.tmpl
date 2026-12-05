@@ -3,5 +3,10 @@ package adapter
 import "[[.Module]]/internal/integration/entrypoint/dto"
 
 type AuthorizationValidator interface {
-	Validate(requirement dto.RouteRequirement) Middleware
+	Validate(scope string, tags ...string) Middleware
+}
+
+type AuthorizationMiddleware interface {
+	Middleware
+	Requirement() dto.RouteRequirement
 }

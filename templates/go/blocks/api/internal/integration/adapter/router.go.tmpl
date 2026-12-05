@@ -1,0 +1,10 @@
+package adapter
+
+type Router interface {
+	Group(prefix string, middlewares ...Middleware) Router
+	Get(path string, middlewares ...Middleware)
+	Post(path string, middlewares ...Middleware)
+	Put(path string, middlewares ...Middleware)
+	Patch(path string, middlewares ...Middleware)
+	Delete(path string, middlewares ...Middleware)
+}

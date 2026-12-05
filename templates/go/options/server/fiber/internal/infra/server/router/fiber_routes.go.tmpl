@@ -1,0 +1,49 @@
+package router
+
+import (
+	"github.com/gofiber/fiber/v2"
+
+	"[[.Module]]/internal/infra/server/middleware"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/dto"
+)
+
+type fiberRoutes struct {
+	router fiber.Router
+	native func(requirement dto.RouteRequirement) []fiber.Handler
+}
+
+func (f *fiberRoutes) Group(prefix string, middlewares ...adapter.Middleware) adapter.Router {
+	return &fiberRoutes{router: f.router.Group(prefix, f.handlers(middlewares)...), native: f.native}
+}
+
+func (f *fiberRoutes) Get(path string, middlewares ...adapter.Middleware) {
+	f.router.Get(path, f.handlers(middlewares)...)
+}
+
+func (f *fiberRoutes) Post(path string, middlewares ...adapter.Middleware) {
+	f.router.Post(path, f.handlers(middlewares)...)
+}
+
+func (f *fiberRoutes) Put(path string, middlewares ...adapter.Middleware) {
+	f.router.Put(path, f.handlers(middlewares)...)
+}
+
+func (f *fiberRoutes) Patch(path string, middlewares ...adapter.Middleware) {
+	f.router.Patch(path, f.handlers(middlewares)...)
+}
+
+func (f *fiberRoutes) Delete(path string, middlewares ...adapter.Middleware) {
+	f.router.Delete(path, f.handlers(middlewares)...)
+}
+
+func (f *fiberRoutes) handlers(middlewares []adapter.Middleware) []fiber.Handler {
+	handlers := make([]fiber.Handler, 0, len(middlewares))
+	for _, routeMiddleware := range middlewares {
+		if authorization, isAuthorization := routeMiddleware.(adapter.AuthorizationMiddleware); isAuthorization && f.native != nil {
+			handlers = append(handlers, f.native(authorization.Requirement())...)
+		}
+		handlers = append(handlers, middleware.FiberMiddleware(routeMiddleware))
+	}
+	return handlers
+}
