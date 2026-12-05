@@ -2,7 +2,6 @@ package middleware
 
 import (
 	"context"
-	"slices"
 	"strings"
 	"time"
 
@@ -13,35 +12,23 @@ import (
 	"[[.Module]]/internal/application/usecase"
 	"[[.Module]]/internal/infra/properties"
 	"[[.Module]]/internal/integration/adapter"
-	"[[.Module]]/internal/integration/entrypoint/dto"
 	"[[.Module]]/pkg/errs"
 	"[[.Module]]/pkg/timeutils"
 )
 
 const acceptableClockSkew = 30 * time.Second
 
-type authorizationValidator struct {
+type tokenKey struct{}
+
+type authentication struct {
 	listJwk usecase.ListJwk
 }
 
-type authorizationValidatorHandler struct {
-	listJwk     usecase.ListJwk
-	requirement dto.RouteRequirement
+func Authentication(listJwk usecase.ListJwk) adapter.Middleware {
+	return &authentication{listJwk: listJwk}
 }
 
-func Authorization(listJwk usecase.ListJwk) adapter.AuthorizationValidator {
-	return &authorizationValidator{listJwk: listJwk}
-}
-
-func (a *authorizationValidator) Validate(scope string, tags ...string) adapter.Middleware {
-	return &authorizationValidatorHandler{listJwk: a.listJwk, requirement: dto.RouteRequirement{Scope: scope, Tags: tags}}
-}
-
-func (a *authorizationValidatorHandler) Requirement() dto.RouteRequirement {
-	return a.requirement
-}
-
-func (a *authorizationValidatorHandler) Handle(ctx adapter.MiddlewareContext) error {
+func (a *authentication) Handle(ctx adapter.MiddlewareContext) error {
 	rawToken, found := strings.CutPrefix(ctx.Get("Authorization"), "Bearer ")
 	if !found || rawToken == "" {
 		return errs.UnauthorizedError("missing bearer token", "AUT-01401")
@@ -54,13 +41,11 @@ func (a *authorizationValidatorHandler) Handle(ctx adapter.MiddlewareContext) er
 	if err != nil {
 		return errs.UnauthorizedError("invalid token", "AUT-02401")
 	}
-	if !hasScope(token, a.requirement.Scope) {
-		return errs.ForbiddenError("missing scope "+a.requirement.Scope, "AUT-03403")
-	}
+	ctx.SetContext(context.WithValue(ctx.Context(), tokenKey{}, token))
 	return ctx.Next()
 }
 
-func (a *authorizationValidatorHandler) keySetFor(ctx context.Context, rawToken string) (jwk.Set, error) {
+func (a *authentication) keySetFor(ctx context.Context, rawToken string) (jwk.Set, error) {
 	keySet, err := a.loadKeySet(ctx, false)
 	if err != nil {
 		return nil, err
@@ -72,7 +57,7 @@ func (a *authorizationValidatorHandler) keySetFor(ctx context.Context, rawToken 
 	return a.loadKeySet(ctx, true)
 }
 
-func (a *authorizationValidatorHandler) loadKeySet(ctx context.Context, refresh bool) (jwk.Set, error) {
+func (a *authentication) loadKeySet(ctx context.Context, refresh bool) (jwk.Set, error) {
 	raw, err := a.listJwk.ListJwk(ctx, refresh)
 	if err != nil {
 		return nil, err
@@ -106,13 +91,4 @@ func parseOptions(keySet jwk.Set) []jwt.ParseOption {
 		options = append(options, jwt.WithAudience(audience))
 	}
 	return options
-}
-
-func hasScope(token jwt.Token, scope string) bool {
-	claim, found := token.Get("scope")
-	if !found {
-		return false
-	}
-	scopes, isString := claim.(string)
-	return isString && slices.Contains(strings.Fields(scopes), scope)
 }

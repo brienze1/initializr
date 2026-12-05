@@ -1,8 +1,6 @@
 package router
 
 import (
-	"slices"
-
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/recover"
 
@@ -16,35 +14,25 @@ import (
 )
 
 type router struct {
-	routes                 []route.Routes
-	internalAuthentication fiber.Handler
-	middlewares            []fiber.Handler
-	native                 NativeHttp
+	routes    route.Routes
+	native    NativeHttp
 [[- if has "worker"]]
-	servesApi              bool
+	servesApi bool
 [[- end]]
 }
 
 func FiberRouter(
-	routes []route.Routes,
-	internalAuthentication adapter.Middleware,
-	middlewares []adapter.Middleware,
+	routes route.Routes,
 	native NativeHttp,
 [[- if has "worker"]]
 	servesApi bool,
 [[- end]]
 ) *router {
-	fiberMiddlewares := make([]fiber.Handler, 0, len(middlewares))
-	for _, groupMiddleware := range middlewares {
-		fiberMiddlewares = append(fiberMiddlewares, middleware.FiberMiddleware(groupMiddleware))
-	}
 	return &router{
-		routes:                 routes,
-		internalAuthentication: middleware.FiberMiddleware(internalAuthentication),
-		middlewares:            fiberMiddlewares,
-		native:                 native,
+		routes:    routes,
+		native:    native,
 [[- if has "worker"]]
-		servesApi:              servesApi,
+		servesApi: servesApi,
 [[- end]]
 	}
 }
@@ -59,13 +47,10 @@ func (r *router) Route() *fiber.App {
 		app.Use(handler)
 	}
 	app.Use(middleware.FiberMiddleware(integrationMiddleware.NewCorsMiddleware()))
-
-	groups := route.Groups{Public: r.bind(app.Group(""))}
 [[- if has "worker"]]
+
 	if !r.servesApi {
-		groups.Authenticated = discardedRoutes{}
-		groups.Internal = discardedRoutes{}
-		r.register(groups)
+		r.routes.Register(publicOnlyRoutes{Router: r.bind(app)})
 		app.Use(func(c *fiber.Ctx) error {
 			return c.Status(fiber.StatusNotFound).JSON(errs.NotFoundError("route not served in worker mode", "RTE-01404").ToDto(""))
 		})
@@ -73,28 +58,10 @@ func (r *router) Route() *fiber.App {
 	}
 [[- end]]
 
-	authenticated := app.Group("/v1")
-	for _, handler := range slices.Concat(r.middlewares, r.native.Authenticated) {
-		authenticated.Use(handler)
-	}
-	groups.Authenticated = r.bind(authenticated)
-
-	internal := app.Group("/internal/v1")
-	for _, handler := range slices.Concat(r.middlewares, r.native.Internal, []fiber.Handler{r.internalAuthentication}) {
-		internal.Use(handler)
-	}
-	groups.Internal = r.bind(internal)
-
-	r.register(groups)
+	r.routes.Register(r.bind(app))
 	return app
 }
 
-func (r *router) register(groups route.Groups) {
-	for _, declared := range r.routes {
-		declared.Register(groups)
-	}
-}
-
-func (r *router) bind(group fiber.Router) adapter.Router {
-	return &fiberRoutes{router: group, native: r.native.Route}
+func (r *router) bind(app fiber.Router) adapter.Router {
+	return &fiberRoutes{router: app, native: r.native.Route}
 }

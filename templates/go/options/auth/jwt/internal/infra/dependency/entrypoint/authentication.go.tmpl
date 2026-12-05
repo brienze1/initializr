@@ -1,0 +1,21 @@
+package entrypoint
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/infra/dependency/integration"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/middleware"
+)
+
+var authenticationOnce sync.Once
+var authenticationInstance adapter.Middleware
+
+func GetAuthentication() adapter.Middleware {
+	if authenticationInstance == nil {
+		authenticationOnce.Do(func() {
+			authenticationInstance = middleware.Authentication(integration.GetJwkWebservice())
+		})
+	}
+	return authenticationInstance
+}

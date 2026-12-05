@@ -1,0 +1,21 @@
+package entrypoint
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/middleware"
+)
+
+var authenticationOnce sync.Once
+var authenticationInstance adapter.Middleware
+
+// GetAuthentication is the authenticated group's slot: attach your authentication middleware here.
+func GetAuthentication() adapter.Middleware {
+	if authenticationInstance == nil {
+		authenticationOnce.Do(func() {
+			authenticationInstance = middleware.OpenAuthentication()
+		})
+	}
+	return authenticationInstance
+}

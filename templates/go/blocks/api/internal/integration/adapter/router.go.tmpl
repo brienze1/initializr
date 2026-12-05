@@ -1,10 +1,21 @@
 package adapter
 
+type Handler func(ctx MiddlewareContext) error
+
+func (h Handler) Handle(ctx MiddlewareContext) error {
+	return h(ctx)
+}
+
 type Router interface {
 	Group(prefix string, middlewares ...Middleware) Router
-	Get(path string, middlewares ...Middleware)
-	Post(path string, middlewares ...Middleware)
-	Put(path string, middlewares ...Middleware)
-	Patch(path string, middlewares ...Middleware)
-	Delete(path string, middlewares ...Middleware)
+	Get(path string) Route
+	Post(path string) Route
+	Put(path string) Route
+	Patch(path string) Route
+	Delete(path string) Route
+}
+
+type Route interface {
+	WithMiddlewares(middlewares ...Middleware) Route
+	Handle(handler Handler)
 }

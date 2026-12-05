@@ -12,7 +12,6 @@ import (
 [[- if has "worker"]]
 	"[[.Module]]/internal/infra/server/worker"
 [[- end]]
-	"[[.Module]]/internal/integration/adapter"
 	"[[.Module]]/internal/integration/entrypoint/middleware"
 	"[[.Module]]/internal/integration/entrypoint/route"
 )
@@ -24,20 +23,22 @@ func GetApp() http.Handler {
 	if appInstance == nil {
 		appOnce.Do(func() {
 			appInstance = router.GinRouter(
-				[]route.Routes{
+				route.Router(
 					route.Health(entrypoint.GetHealthController()),
 					route.Item(
 						entrypoint.GetItemController(),
-						entrypoint.GetAuthorizationValidator(),
+						entrypoint.GetScopeValidator(),
 						entrypoint.GetPayloadValidator(),
 						entrypoint.GetPathValidator(),
 					),
-				},
-				entrypoint.GetInternalAuthentication(),
-				[]adapter.Middleware{
+					route.ItemInternal(entrypoint.GetItemController(), entrypoint.GetPathValidator()),
 					middleware.NewTraceMiddleware(),
 					middleware.NewErrorHandlerMiddleware(entrypoint.GetErrorHandler()),
-				},
+					router.Native(GetNativeHttp().Authenticated...),
+					entrypoint.GetAuthentication(),
+					router.Native(GetNativeHttp().Internal...),
+					entrypoint.GetInternalAuthentication(),
+				),
 				GetNativeHttp(),
 [[- if has "worker"]]
 				properties.Properties().Application.RunMode != worker.ModeWorker,

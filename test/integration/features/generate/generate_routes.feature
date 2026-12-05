@@ -133,7 +133,7 @@ Feature: Generated APIs declare readable routes once, outside framework code
       | item.go          | step-up               |
       | item.go          | http.StatusCreated    |
       | item.go          | http.StatusNoContent  |
-      | item_internal.go | http.StatusOK         |
+      | item_internal.go | ITM-06400             |
 
   @generate_routes_auth
   Scenario Outline: With --auth <auth> authentication is a group middleware and the scope a route middleware

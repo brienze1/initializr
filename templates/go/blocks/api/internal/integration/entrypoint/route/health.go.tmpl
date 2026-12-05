@@ -15,14 +15,15 @@ func Health(controller adapter.HealthController) Routes {
 	return &health{controller: controller}
 }
 
-func (h *health) Register(groups Groups) {
-	groups.Public.Get("/health",
-		Handler(func(ctx adapter.MiddlewareContext) error {
+func (h *health) Register(app adapter.Router) {
+	app.Get("/health").Handle(h.check)
+}
+
+func (h *health) check(ctx adapter.MiddlewareContext) error {
 [[- if or .Databases (has "worker")]]
-			response := h.controller.Check(ctx.Context())
-			return ctx.Status(response.StatusCode()).JSON(response)
+	response := h.controller.Check(ctx.Context())
+	return ctx.Status(response.StatusCode()).JSON(response)
 [[- else]]
-			return ctx.Status(http.StatusOK).JSON(h.controller.Check(ctx.Context()))
+	return ctx.Status(http.StatusOK).JSON(h.controller.Check(ctx.Context()))
 [[- end]]
-		}))
 }
