@@ -106,7 +106,7 @@ specs/INIT-023-readable-routes/
     skills mention `Register(groups Groups)` and not `Requirement:` / `routegroup`).
   - New `@generate_routes_binding`: the bindings implement `adapter.Router` and look up
     `adapter.AuthorizationMiddleware`.
-- `generate_auth.feature` `@auth_groups`: `routegroup.Internal` becomes `groups.Internal`.
+- `generate_auth.feature` `@auth_route_groups`: `routegroup.Internal` becomes `groups.Internal`.
 - `generate_native_http.feature`: unchanged (`Route func(requirement dto.RouteRequirement)` stays). The native
   example's behaviour runs in the gate.
 - Behaviour: the generated repos' own suites through `@gate` (`make bdd`) and `@gate_full` (`make gate-full`).

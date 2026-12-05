@@ -122,15 +122,15 @@ Middleware that ships in the server framework's own type goes in the native HTTP
 |---|---|
 | File | `internal/infra/dependency/server/http_native.go` |
 | Function | `GetNativeHttp() router.NativeHttp` |
-| Returns | `router.NativeHttp` (`internal/infra/server/router/native_http.go`) — `Engine` (engine setup, run once), `Global` (every route, including health), `Authenticated` (`/v1`), `Internal` (`/internal/v1`) and `Route` (handlers per route, built from the route's `dto.RouteRequirement`), all in the framework's own handler types |
+| Returns | `router.NativeHttp` (`internal/infra/server/router/native_http.go`) — `Engine` (engine setup, run once), `Global` (every route, including health), `Authenticated` (`/v1`), `Internal` (`/internal/v1`) and `Route` (handlers per route, built from the `dto.RouteRequirement` of the route's authorization middleware), all in the framework's own handler types |
 | Test hook | `SetNativeHttp` (the BDD suite layers its native example on top of the default) |
 [[- if has "otel"]]
 | Default | `Engine` installs the default telemetry middleware — replace it here instead of adding a second one |
 [[- end]]
 
 Handlers within a list run in slice order; the router applies recovery, `Engine`, `Global`, the built-in global
-middleware, then per group the neutral list followed by the native list, then per route `Route(requirement)` before
-the authorization validator (full order in `.claude/skills/rest-router.md`).
+middleware, then per group the neutral list followed by the native list, then per route `Route(requirement)` right before
+the route's authorization middleware (full order in `.claude/skills/rest-router.md`).
 
 - To reject a request, write the response (and stop the chain); a response already written is never overwritten.
 - `Route` handlers run **before** the authorization validator: they cannot trust an identity unless an
@@ -143,7 +143,9 @@ the authorization validator (full order in `.claude/skills/rest-router.md`).
 
 - Generate with `--auth none` and put your native authentication in `Authenticated` and `Internal` (or `Route` for
   per-route rules). With `--auth none` the `/v1` group stays open until you attach one.
-- Or keep the authorization validator slot and return a pass-through from `GetAuthorizationValidator` while your
+- Or keep the authorization validator slot: return an `adapter.AuthorizationValidator` from `GetAuthorizationValidator`
+  whose `Validate(scope, tags...)` gives a pass-through middleware that still implements
+  `adapter.AuthorizationMiddleware` (`Requirement()`), so `Route` keeps receiving each route's scope and tags while your
   native handlers authenticate.
 [[- if eq (option "auth") "jwt"]]
 

@@ -51,28 +51,30 @@ The controller implements an integration adapter (e.g., `adapter.Handler`) and t
 #### HTTP routes are declared next to the controllers, framework-free
 
 An HTTP controller's routes are declared once in `internal/integration/entrypoint/route/`, one file per controller
-(`route/item.go` → `func Item(controller adapter.ItemController, payload adapter.PayloadValidator, path adapter.PathValidator) []Route`).
-Each `route.Route` carries the method, group (`routegroup.Public`, `Authenticated`, `Internal`), path, optional
-`dto.RouteRequirement`, the validations built from the injected validators, and a neutral `route.Handler` that reads
-validated values from `adapter.MiddlewareContext`, calls the typed controller method with `ctx.Context()` and answers
-with `ctx.Status(...).JSON(...)`. The controller files themselves never change for routing; the infrastructure router
-only binds the route list (see `rest-router.md`, Rule 4).
+(`route/item.go` → `func Item(controller, authorization, payload, path) Routes`). The declaration holds its
+dependencies and implements `Register(groups Groups)`. It registers each route on a neutral `adapter.Router` group:
+the verb, the path, then the route's middlewares in the order they run (the authorization from
+`authorization.Validate(scope, tags...)`, then the path and payload validations with their error codes), and last a
+neutral `route.Handler`. The handler reads validated values from `adapter.MiddlewareContext`, calls the typed
+controller method with `ctx.Context()` and answers with `ctx.Status(...).JSON(...)`. The controller files themselves
+never change for routing. The infrastructure router only builds the groups and hands them to `Register` (see
+`rest-router.md`, Rule 4).
 
 ```go
-{
-    Method:      http.MethodGet,
-    Group:       routegroup.Authenticated,
-    Path:        "/items/:id",
-    Requirement: &dto.RouteRequirement{Scope: scopeItemsRead},
-    Validations: []adapter.Middleware{path.Validate("ITM-02400", vartype.UUID, "id")},
-    Handle: Handler(func(ctx adapter.MiddlewareContext) error {
-        response, err := controller.Get(ctx.Context(), ctx.Locals("id").(string))
+func (i *item) Register(groups Groups) {
+    items := groups.Authenticated.Group("/items")
+    items.Get("/:id", i.authorization.Validate(scopeItemsRead), i.path.Validate("ITM-02400", vartype.UUID, "id"), i.getItem())
+}
+
+func (i *item) getItem() Handler {
+    return func(ctx adapter.MiddlewareContext) error {
+        response, err := i.controller.Get(ctx.Context(), ctx.Locals("id").(string))
         if err != nil {
             return err
         }
         return ctx.Status(http.StatusOK).JSON(response)
-    }),
-},
+    }
+}
 ```
 
 > **Note:** Comments in code examples throughout this skill are for teaching purposes only. In actual code, follow the comments skill — no inline comments inside function bodies (see `comments.md`).

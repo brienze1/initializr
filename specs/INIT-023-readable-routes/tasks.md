@@ -14,8 +14,8 @@ All template paths are under `templates/go/`. Blocks follow `CLAUDE.md` (path in
 ## Phase 2: Foundational (Tests block, red first)
 
 - [ ] T002 Rewrite `test/integration/features/generate/generate_routes.feature` per plan.md "BDD coverage": `@generate_routes_declared`, `@generate_routes_contract`, `@generate_routes_removed`, `@generate_routes_identical`, `@generate_routes_skills`, plus the new `@generate_routes_binding`
-- [ ] T003 [P] Change `@auth_groups` in `test/integration/features/generate/generate_auth.feature` from `routegroup.Internal` to `groups.Internal`
-- [ ] T004 Run `make bdd TAG=@generate_routes` and `make bdd TAG=@auth_groups`, and record that the new assertions fail (red)
+- [ ] T003 [P] Change `@auth_route_groups` in `test/integration/features/generate/generate_auth.feature` from `routegroup.Internal` to `groups.Internal`
+- [ ] T004 Run `make bdd TAG=@generate_routes` and `make bdd TAG=@auth_route_groups`, and record that the new assertions fail (red)
 
 ## Phase 3: User Story 1 — Read a route top to bottom (P1) 🎯 MVP
 

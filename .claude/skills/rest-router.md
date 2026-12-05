@@ -27,6 +27,8 @@ internal/
         ├── middleware/                 ← Framework middleware adapter (swap point)
         │   └── fiber_middleware.go     ← FiberMiddleware, UnhandledErrors
         └── router/                     ← Binds the declared routes (Rule 4)
+            ├── discarded_routes.go     ← discardedRoutes: adapter.Router that registers nothing (worker entrypoint only)
+            ├── fiber_routes.go         ← fiberRoutes: adapter.Router bound to a fiber.Router
             ├── native_http.go          ← NativeHttp: framework-native handler lists (Rule 8)
             └── router.go               ← Main router setup & app creation
 ```
@@ -40,13 +42,17 @@ internal/infra/dependency/server/
 └── router.go                           ← GetApp(): builds the router
 ```
 
-Routes are declared outside the framework, in the integration layer (Rule 4):
+Routes are declared outside the framework, in the integration layer (Rule 4), against the neutral `adapter.Router`
+port:
 
 ```
-internal/integration/entrypoint/route/
-├── route.go                            ← Route, Handler
-├── item.go                             ← Item(controller, payload, path) []Route
-└── health.go                           ← Health(controller) []Route
+internal/integration/
+├── adapter/
+│   └── router.go                       ← Router: Group, Get, Post, Put, Patch, Delete
+└── entrypoint/route/
+    ├── route.go                        ← Handler, Groups, Routes
+    ├── item.go                         ← Item(controller, authorization, payload, path) Routes
+    └── health.go                       ← Health(controller) Routes
 ```
 
 ---
@@ -187,30 +193,51 @@ All integration-layer middlewares (validators, authorization, CORS, trace, error
 
 ### Rule 4: Routes Are Declared in the Integration Layer — the Router Only Binds Them
 
-Every route's contract — method, group, path, requirement, validations and the handler that calls the controller — is
-declared **once**, framework-free, in `internal/integration/entrypoint/route/`, one file per controller. The router in
-`internal/infra/server/router/` never declares a route: it receives the route list and binds each route into its
-Fiber group. Switching the HTTP framework touches only the router, the context wrapper and the middleware adapter.
+Every route's contract — group, verb, path, middlewares and the handler that calls the controller — is declared
+**once**, framework-free, in `internal/integration/entrypoint/route/`, one declaration per controller. The router in
+`internal/infra/server/router/` never declares a route: it builds the groups, binds each one to the neutral
+`adapter.Router` port and hands them to every declaration. Switching the HTTP framework touches only the router, the
+binding, the context wrapper and the middleware adapter.
 
 ```
-internal/integration/entrypoint/
-├── enums/route_group.go               ← type RouteGroup string
-├── enums/routegroup/value.go          ← Public, Authenticated, Internal
-└── route/
-    ├── route.go                       ← Route, Handler
-    ├── item.go                        ← func Item(controller, payload, path) []Route
-    ├── order.go                       ← func Order(controller, ...) []Route
-    └── health.go                      ← func Health(controller) []Route
+internal/integration/
+├── adapter/router.go                  ← Router: Group, Get, Post, Put, Patch, Delete
+└── entrypoint/route/
+    ├── route.go                       ← Handler, Groups, Routes
+    ├── item.go                        ← func Item(controller, authorization, payload, path) Routes
+    ├── order.go                       ← func Order(controller, ...) Routes
+    └── health.go                      ← func Health(controller) Routes
 
 internal/infra/server/router/
 ├── router.go                          ← FiberRouter(routes, ...): engine, groups, binding
+├── fiber_routes.go                    ← fiberRoutes: adapter.Router over a fiber.Router
+├── discarded_routes.go                ← discardedRoutes: registers nothing (worker entrypoint only)
 └── native_http.go                     ← NativeHttp struct (native handler lists)
 ```
 
-**The neutral route type** — `Handler` turns a closure into an `adapter.Middleware`:
+**The neutral router port** — every verb takes the path and the route's middlewares in run order; the handler is the
+last middleware:
+```go
+// File: internal/integration/adapter/router.go
+package adapter
+
+type Router interface {
+    Group(prefix string, middlewares ...Middleware) Router
+    Get(path string, middlewares ...Middleware)
+    Post(path string, middlewares ...Middleware)
+    Put(path string, middlewares ...Middleware)
+    Patch(path string, middlewares ...Middleware)
+    Delete(path string, middlewares ...Middleware)
+}
+```
+
+**The neutral route types** — `Handler` turns a closure into an `adapter.Middleware`, `Groups` carries the three bound
+groups (Rule 9) and `Routes` is what every declaration returns:
 ```go
 // File: internal/integration/entrypoint/route/route.go
 package route
+
+import "myproject/internal/integration/adapter"
 
 type Handler func(ctx adapter.MiddlewareContext) error
 
@@ -218,82 +245,139 @@ func (h Handler) Handle(ctx adapter.MiddlewareContext) error {
     return h(ctx)
 }
 
-type Route struct {
-    Method      string
-    Group       enums.RouteGroup
-    Path        string
-    Requirement *dto.RouteRequirement
-    Validations []adapter.Middleware
-    Handle      adapter.Middleware
+type Groups struct {
+    Public        adapter.Router
+    Authenticated adapter.Router
+    Internal      adapter.Router
+}
+
+type Routes interface {
+    Register(groups Groups)
 }
 ```
 
-- `Method` is a `net/http` constant (`http.MethodPost`); `Path` is the full path inside the group, `:param` syntax
-  (`/items`, `/items/:id`); `Group` is `routegroup.Public` (`""`), `routegroup.Authenticated` (`/v1`) or
-  `routegroup.Internal` (`/internal/v1`).
-- `Requirement` is `nil` for routes without authorization (health, internal routes): they get neither the native
-  `Route(requirement)` handlers nor the authorization validator.
+A declaration is a struct holding the controller and the validators it uses, a constructor returning `Routes`, and a
+`Register(groups Groups)` method that reads top to bottom: group → verb → path → middlewares in run order → handler
+last (Example 2):
+```go
+func (i *item) Register(groups Groups) {
+    items := groups.Authenticated.Group("/items")
+
+    items.Put("/:id",
+        i.authorization.Validate(scopeItemsWrite),
+        i.path.Validate("ITM-03400", vartype.UUID, "id"),
+        i.payload.Validate("ITM-04400", dto.UpdateItem{}),
+        Handler(func(ctx adapter.MiddlewareContext) error { ... }))
+}
+```
+
+- Pick the group from `groups` (`groups.Public`, `groups.Authenticated`, `groups.Internal`) and open a sub-group per
+  resource with `Group("/items")`. Paths use `:param` syntax (`/:id`).
+- **A sub-group's root path is `""`, never `"/"`** — `items.Post("", ...)` serves `/v1/items`; `"/"` registers a
+  different, trailing-slash path that some servers redirect instead of serving.
+- **Authorization is a middleware like any other**: `i.authorization.Validate(scope)` or
+  `i.authorization.Validate(scope, "step-up")`, always **first** among the route's middlewares. Public and internal
+  routes take no authorization — they get neither the native `Route(requirement)` handlers nor a scope check.
+- **The same handler for two routes is a method helper declared once** (`func (i *item) getItem() Handler`) and
+  registered twice (`items.Get("/:id", ..., i.getItem())` and `internal.Get("/:id", ..., i.getItem())`).
 - Handlers use only `adapter.MiddlewareContext`: read validated values with `ctx.Locals(...)`, pass `ctx.Context()` to
   the controller (it carries what `SetContext` stored, e.g. the correlation id), return controller errors unchanged
   (the error handler middleware maps them) and answer with `ctx.Status(status).JSON(body)` or `ctx.SendStatus(status)`.
 - The path validator stores the parameter as a plain `string`: `ctx.Locals("id").(string)`.
-- A route function receives the controller and the validators it uses as parameters — never a framework type.
+- A route constructor receives the controller and the validators it uses as parameters — never a framework type.
 - Scope constants and error codes live next to the routes that use them.
 
-**Binding** — the router keeps the engine, the groups (Rule 9) and the native order (Rule 8), and registers every route
-of a group with its handler chain:
+**Binding** — `fiberRoutes` implements `adapter.Router` over a `fiber.Router`. While converting a route's middlewares it
+inserts the native `Route(requirement)` handlers (Rule 8) immediately before every middleware that implements
+`adapter.AuthorizationMiddleware` — a plain interface type assertion, no reflection:
 ```go
-func (r *router) register(group fiber.Router, routeGroup enums.RouteGroup) {
-    for _, declared := range r.routes {
-        if declared.Group == routeGroup {
-            group.Add(declared.Method, declared.Path, r.handlers(declared)...)
-        }
-    }
+// File: internal/infra/server/router/fiber_routes.go
+package router
+
+import (
+    "github.com/gofiber/fiber/v2"
+
+    "myproject/internal/infra/server/middleware"
+    "myproject/internal/integration/adapter"
+    "myproject/internal/integration/entrypoint/dto"
+)
+
+type fiberRoutes struct {
+    router fiber.Router
+    native func(requirement dto.RouteRequirement) []fiber.Handler
 }
 
-func (r *router) handlers(declared route.Route) []fiber.Handler {
-    var handlers []fiber.Handler
-    if declared.Requirement != nil {
-        if r.native.Route != nil {
-            handlers = append(handlers, r.native.Route(*declared.Requirement)...)
+func (f *fiberRoutes) Group(prefix string, middlewares ...adapter.Middleware) adapter.Router {
+    return &fiberRoutes{router: f.router.Group(prefix, f.handlers(middlewares)...), native: f.native}
+}
+
+func (f *fiberRoutes) Get(path string, middlewares ...adapter.Middleware) {
+    f.router.Get(path, f.handlers(middlewares)...)
+}
+
+func (f *fiberRoutes) Post(path string, middlewares ...adapter.Middleware) {
+    f.router.Post(path, f.handlers(middlewares)...)
+}
+
+func (f *fiberRoutes) Put(path string, middlewares ...adapter.Middleware) {
+    f.router.Put(path, f.handlers(middlewares)...)
+}
+
+func (f *fiberRoutes) Patch(path string, middlewares ...adapter.Middleware) {
+    f.router.Patch(path, f.handlers(middlewares)...)
+}
+
+func (f *fiberRoutes) Delete(path string, middlewares ...adapter.Middleware) {
+    f.router.Delete(path, f.handlers(middlewares)...)
+}
+
+func (f *fiberRoutes) handlers(middlewares []adapter.Middleware) []fiber.Handler {
+    handlers := make([]fiber.Handler, 0, len(middlewares))
+    for _, routeMiddleware := range middlewares {
+        if authorization, isAuthorization := routeMiddleware.(adapter.AuthorizationMiddleware); isAuthorization && f.native != nil {
+            handlers = append(handlers, f.native(authorization.Requirement())...)
         }
-        handlers = append(handlers, middleware.FiberMiddleware(r.authorizationValidator.Validate(*declared.Requirement)))
+        handlers = append(handlers, middleware.FiberMiddleware(routeMiddleware))
     }
-    for _, validation := range declared.Validations {
-        handlers = append(handlers, middleware.FiberMiddleware(validation))
-    }
-    return append(handlers, middleware.FiberMiddleware(declared.Handle))
+    return handlers
 }
 ```
 
-Adding a controller's routes means adding `route/<name>.go` and passing its list in `GetApp()` (Example 4) — the
+The router binds each group with `r.bind(...)` and calls `Register(groups)` on every declaration (Example 1):
+```go
+func (r *router) register(groups route.Groups) {
+    for _, declared := range r.routes {
+        declared.Register(groups)
+    }
+}
+
+func (r *router) bind(group fiber.Router) adapter.Router {
+    return &fiberRoutes{router: group, native: r.native.Route}
+}
+```
+
+Adding a controller's routes means adding `route/<name>.go` and passing its declaration in `GetApp()` (Example 4) — the
 router does not change.
 
 ---
 
 ### Rule 5: Validation in Routes via Middleware Chain
 
-Routes validate input with the route's `Validations` list, built from the validators injected into the route function.
-Validators parse and validate input and store the result in `ctx.Locals()` for the handler to use.
+Routes validate input with middlewares passed to the verb, built from the validators injected into the route
+constructor. Validators parse and validate input and store the result in `ctx.Locals()` for the handler to use.
 
-**Route chain**: native `Route(requirement)` → authorization → `Validations` in order (path/query, then payload) →
-`Handle`
+**Route chain**: native `Route(requirement)` → authorization → path/query validation → payload validation → handler
 ```go
-{
-    Method:      http.MethodPut,
-    Group:       routegroup.Authenticated,
-    Path:        "/items/:id",
-    Requirement: &dto.RouteRequirement{Scope: scopeItemsWrite},
-    Validations: []adapter.Middleware{
-        path.Validate("ITM-03400", vartype.UUID, "id"),
-        payload.Validate("ITM-04400", dto.UpdateItem{}),
-    },
-    Handle: Handler(func(ctx adapter.MiddlewareContext) error { ... }),
-},
+items.Put("/:id",
+    i.authorization.Validate(scopeItemsWrite),
+    i.path.Validate("ITM-03400", vartype.UUID, "id"),
+    i.payload.Validate("ITM-04400", dto.UpdateItem{}),
+    Handler(func(ctx adapter.MiddlewareContext) error { ... }))
 ```
 
-A route that validates query parameters receives an `adapter.QueryValidator` (Rule 7) as a parameter of its route
-function and adds `query.Validate("ITM-07400", vartype.Int, "page", 1)` to `Validations`; `GetApp()` passes
+The middlewares run in the order they are passed, so the order written is the order executed. A route that validates
+query parameters receives an `adapter.QueryValidator` (Rule 7) as a parameter of its route constructor and passes
+`i.query.Validate("ITM-07400", vartype.Int, "page", 1)` before the handler; `GetApp()` passes
 `entrypoint.GetQueryValidator()`.
 
 ---
@@ -323,7 +407,43 @@ The infra layer converts them: `middleware.FiberMiddleware(integrationMiddleware
 The validators (authorization, payload, path, query, form, file type) are implemented in
 `internal/integration/entrypoint/middleware/`, so their adapter interfaces live in `internal/integration/adapter/` —
 the implementing layer owns the adapter (`adapters.md` Rule 2), and integration code never imports infrastructure
-(`architecture.md` dependency rule). The router in `infra/server/router/` depends on these integration adapters.
+(`architecture.md` dependency rule). The router in `infra/server/router/` depends on these integration adapters. The
+same holds for the `Router` port (Rule 4): routes are declared in the integration layer, so it owns the port and the
+infra binding implements it.
+
+```go
+// File: internal/integration/adapter/router.go
+package adapter
+
+type Router interface {
+    Group(prefix string, middlewares ...Middleware) Router
+    Get(path string, middlewares ...Middleware)
+    Post(path string, middlewares ...Middleware)
+    Put(path string, middlewares ...Middleware)
+    Patch(path string, middlewares ...Middleware)
+    Delete(path string, middlewares ...Middleware)
+}
+```
+
+```go
+// File: internal/integration/adapter/authorization_validator.go
+package adapter
+
+import "myproject/internal/integration/entrypoint/dto"
+
+type AuthorizationValidator interface {
+    Validate(scope string, tags ...string) Middleware
+}
+
+type AuthorizationMiddleware interface {
+    Middleware
+    Requirement() dto.RouteRequirement
+}
+```
+
+Every middleware an `AuthorizationValidator` returns also implements `AuthorizationMiddleware`: `Requirement()` hands
+back the `dto.RouteRequirement{Scope, Tags}` built from the `Validate` arguments, which is how the binding finds the
+requirement for the native `Route(requirement)` handlers (Rule 8).
 
 ```go
 // File: internal/integration/adapter/payload_validator.go
@@ -367,10 +487,10 @@ import (
 // NativeHttp holds framework-native handlers. Within each list, handlers run in slice order.
 type NativeHttp struct {
     Engine        func(app *fiber.App)                                   // applied once, right after recovery
+    Route         func(requirement dto.RouteRequirement) []fiber.Handler // each route that declares a requirement, before authorization
     Global        []fiber.Handler                                        // every route, including /health
     Authenticated []fiber.Handler                                        // the /v1 group, after the neutral group middleware
     Internal      []fiber.Handler                                        // the /internal/v1 group, before the internal API-key check
-    Route         func(requirement dto.RouteRequirement) []fiber.Handler // each route that declares a requirement, before authorization
 }
 ```
 
@@ -384,8 +504,11 @@ A nil `Engine` or `Route` applies nothing; nil lists apply nothing. The router a
    `fiber.Config`), then CORS (`middleware.FiberMiddleware(integrationMiddleware.NewCorsMiddleware())`).
 5. **Per group** — the neutral group middleware (trace, error handler), then `Authenticated` on `/v1`, or `Internal` on
    `/internal/v1` followed by the internal API-key check. `/health` is in neither group.
-6. **Per route with a declared requirement** — `Route(requirement)`, then the authorization validator, path/query
-   validation, payload validation, then the handler (`r.handlers`, Rule 4).
+6. **Per route** — the route's middlewares in the order they were passed: for a route with an authorization,
+   `Route(requirement)` then the authorization middleware, then path/query validation, payload validation, then the
+   handler. The binding (`fiberRoutes.handlers`, Rule 4) inserts the `Route(requirement)` handlers immediately before
+   every middleware that implements `adapter.AuthorizationMiddleware`, reading the requirement from its
+   `Requirement()`; routes without an authorization get no `Route` handlers.
 
 Within each list, handlers run in slice order.
 
@@ -434,14 +557,15 @@ never import Fiber.
 
 ### Rule 9: Three Route Groups With Attachment Points
 
-Every router exposes exactly three groups, created in `Route()`, so a team can plug in its own authentication — and
-its own native Fiber handlers — without touching the router, controllers, DTOs or routes:
+Every router exposes exactly three groups, created in `Route()` and handed to the declarations as the fields of
+`route.Groups` (`Public`, `Authenticated`, `Internal`, each an `adapter.Router`), so a team can plug in its own
+authentication — and its own native Fiber handlers — without touching the router, controllers, DTOs or routes:
 
-| Group | Prefix | Authentication | Attachment point |
-|---|---|---|---|
-| `public` | none | none | — (health checks, nothing that reads or writes data) |
-| `authenticated` | `/v1` | per route, from `entrypoint.GetAuthorizationValidator()` | the getter: return your `adapter.AuthorizationValidator` |
-| `internal` | `/internal/v1` | API-key header (`INTERNAL_API_KEY_HEADER` / `INTERNAL_API_KEY`), from `entrypoint.GetInternalAuthentication()` | the getter: return your `adapter.Middleware` |
+| Group | `route.Groups` field | Prefix | Authentication | Attachment point |
+|---|---|---|---|---|
+| `public` | `Public` | none | none | — (health checks, nothing that reads or writes data) |
+| `authenticated` | `Authenticated` | `/v1` | per route, the `i.authorization.Validate(scope)` middleware from `entrypoint.GetAuthorizationValidator()` | the getter: return your `adapter.AuthorizationValidator` |
+| `internal` | `Internal` | `/internal/v1` | API-key header (`INTERNAL_API_KEY_HEADER` / `INTERNAL_API_KEY`), from `entrypoint.GetInternalAuthentication()` | the getter: return your `adapter.Middleware` |
 
 Native Fiber handlers attach through the `router.NativeHttp` returned by `GetNativeHttp()` in
 `internal/infra/dependency/server/http_native.go` — the only file a team edits for them (order in Rule 8):
@@ -452,7 +576,7 @@ Native Fiber handlers attach through the `router.NativeHttp` returned by `GetNat
 | `Global` | every route, including `/health` |
 | `Authenticated` | the `/v1` group, after the neutral group middleware |
 | `Internal` | the `/internal/v1` group, after the neutral group middleware, before the API-key check |
-| `Route(requirement)` | each route that declares a requirement, before the authorization validator |
+| `Route(requirement)` | each route with an authorization middleware, immediately before it |
 
 ```go
 func (r *router) Route() *fiber.App {
@@ -466,43 +590,79 @@ func (r *router) Route() *fiber.App {
     }
     app.Use(middleware.FiberMiddleware(integrationMiddleware.NewCorsMiddleware()))
 
-    public := app.Group("")
-    r.register(public, routegroup.Public)
+    groups := route.Groups{Public: r.bind(app.Group(""))}
 
     authenticated := app.Group("/v1")
     for _, handler := range slices.Concat(r.middlewares, r.native.Authenticated) {
         authenticated.Use(handler)
     }
-    r.register(authenticated, routegroup.Authenticated)
+    groups.Authenticated = r.bind(authenticated)
 
     internal := app.Group("/internal/v1")
     for _, handler := range slices.Concat(r.middlewares, r.native.Internal, []fiber.Handler{r.internalAuthentication}) {
         internal.Use(handler)
     }
-    r.register(internal, routegroup.Internal)
+    groups.Internal = r.bind(internal)
 
+    r.register(groups)
     return app
 }
 ```
 
-- **Route requirements.** Every authenticated route declares a `dto.RouteRequirement{Scope, Tags}` in its route
-  declaration (`Requirement: &dto.RouteRequirement{Scope: scopeItemsWrite, Tags: []string{"step-up"}}`); the router
-  hands it to the native `Route(requirement)` and to the authorization validator. The default JWT validator enforces
-  `Scope` and ignores `Tags`; a stricter middleware — or a native `Route` handler — reads `Tags` to enforce extra rules
-  on specific routes. Internal and health routes declare no requirement (`nil`). Never branch on tags in a controller.
+- **Route requirements are middleware arguments.** Every authenticated route passes its scope (and optional tags) to
+  the authorization middleware: `i.authorization.Validate(scopeItemsWrite)` or
+  `i.authorization.Validate(scopeItemsWrite, "step-up")`. The middleware exposes them as a
+  `dto.RouteRequirement{Scope, Tags}` through `Requirement()`, which the binding hands to the native
+  `Route(requirement)`. The default JWT validator enforces `Scope` and ignores `Tags`; a stricter middleware — or a
+  native `Route` handler — reads `Tags` to enforce extra rules on specific routes. Internal and health routes take no
+  authorization middleware. Never branch on tags in a controller.
 - **Replacing authentication is a getter change.** The middleware is built in exactly one dependency getter and the
-  router only sees the adapter interface. With `--auth none` the getter returns a pass-through and is documented as
-  the slot to fill (or attach a native authentication handler to `Authenticated`/`Route` in `GetNativeHttp()`); no
-  route, controller or test changes when you fill it.
+  routes only see the adapter interface. With `--auth none` the getter returns a pass-through
+  (`middleware.OpenAuthentication()`, whose middleware still reports its `Requirement()` and then calls `ctx.Next()`)
+  and is documented as the slot to fill (or attach a native authentication handler to `Authenticated`/`Route` in
+  `GetNativeHttp()`); no route, controller or test changes when you fill it.
 - **Adding platform middleware is a `GetNativeHttp()` change**, never a router edit: put the handler in the list that
   matches where it must run.
 - **The internal key is compared in constant time** and an empty configured key rejects every call (secure default).
 - Group middlewares (trace, error handler) apply to `authenticated` and `internal` alike; the `Internal` native list
   and then the internal guard run after them so their errors get the standard error DTO.
+- **Worker-only mode** (generated with a worker entrypoint, running in worker mode): `FiberRouter` receives a
+  `servesApi` flag; when it is false, `Route()` sets `groups.Authenticated` and `groups.Internal` to `discardedRoutes{}`
+  — an `adapter.Router` that registers nothing — calls `r.register(groups)` so only the public routes are bound, and
+  then installs the `RTE-01404` catch-all with `app.Use` after them. The declarations do not change between modes.
+
+```go
+// File: internal/infra/server/router/discarded_routes.go
+package router
+
+import "myproject/internal/integration/adapter"
+
+type discardedRoutes struct{}
+
+func (d discardedRoutes) Group(string, ...adapter.Middleware) adapter.Router { return d }
+func (discardedRoutes) Get(string, ...adapter.Middleware)                    {}
+func (discardedRoutes) Post(string, ...adapter.Middleware)                   {}
+func (discardedRoutes) Put(string, ...adapter.Middleware)                    {}
+func (discardedRoutes) Patch(string, ...adapter.Middleware)                  {}
+func (discardedRoutes) Delete(string, ...adapter.Middleware)                 {}
+```
+
+```go
+    groups := route.Groups{Public: r.bind(app.Group(""))}
+    if !r.servesApi {
+        groups.Authenticated = discardedRoutes{}
+        groups.Internal = discardedRoutes{}
+        r.register(groups)
+        app.Use(func(c *fiber.Ctx) error {
+            return c.Status(fiber.StatusNotFound).JSON(errs.NotFoundError("route not served in worker mode", "RTE-01404").ToDto(""))
+        })
+        return app
+    }
+```
 
 ## Pre-Built Validator Implementations
 
-These validators are ready to copy into any new project. They live in `internal/integration/entrypoint/middleware/` and implement `adapter.Middleware`. A generated repo ships the payload and path validators; the query, form and file type validators are added when a route first needs them, together with their adapter interface, a validator parameter on the route function (Rule 5) and the `MiddlewareContext` methods they read (Rule 2).
+These validators are ready to copy into any new project. They live in `internal/integration/entrypoint/middleware/` and implement `adapter.Middleware`. A generated repo ships the payload and path validators; the query, form and file type validators are added when a route first needs them, together with their adapter interface, a validator parameter on the route constructor (Rule 5) and the `MiddlewareContext` methods they read (Rule 2).
 
 ### VarType Enum (used by query, path, and form validators)
 
@@ -539,8 +699,15 @@ const (
 // File: internal/integration/adapter/authorization_validator.go
 package adapter
 
+import "myproject/internal/integration/entrypoint/dto"
+
 type AuthorizationValidator interface {
-    Validate(requirement dto.RouteRequirement) Middleware
+    Validate(scope string, tags ...string) Middleware
+}
+
+type AuthorizationMiddleware interface {
+    Middleware
+    Requirement() dto.RouteRequirement
 }
 ```
 
@@ -1021,6 +1188,11 @@ func (f *formValidatorHandler) Handle(ctx adapter.MiddlewareContext) error {
 
 ### Authorization Validator (JWT + scope checking)
 
+`Validate(scope, tags...)` returns a middleware that implements both `adapter.Middleware` and
+`adapter.AuthorizationMiddleware`: it keeps the `dto.RouteRequirement{Scope, Tags}` built from its arguments and
+returns it from `Requirement()`, so the binding can run the native `Route(requirement)` handlers right before it
+(Rule 8). Any replacement validator — including the `--auth none` pass-through — keeps that contract.
+
 ```go
 // File: internal/integration/entrypoint/middleware/authorization.go
 package middleware
@@ -1030,6 +1202,7 @@ import (
 
     "myproject/internal/application/usecase"
     "myproject/internal/integration/adapter"
+    "myproject/internal/integration/entrypoint/dto"
     "myproject/pkg/errs"
     "<the JWT library>/jwk" // the JWT library's key-set package
     "<the JWT library>/jwt" // the JWT library's token package
@@ -1041,7 +1214,7 @@ type authorizationValidator struct {
 
 type authorizationValidatorHandler struct {
     listJwkUseCase usecase.ListJwk
-    scope          string
+    requirement    dto.RouteRequirement
 }
 
 func Authorization(listJwkUseCase usecase.ListJwk) adapter.AuthorizationValidator {
@@ -1050,11 +1223,15 @@ func Authorization(listJwkUseCase usecase.ListJwk) adapter.AuthorizationValidato
     }
 }
 
-func (a *authorizationValidator) Validate(requirement dto.RouteRequirement) adapter.Middleware {
+func (a *authorizationValidator) Validate(scope string, tags ...string) adapter.Middleware {
     return &authorizationValidatorHandler{
         listJwkUseCase: a.listJwkUseCase,
-        scope:          requirement.Scope,
+        requirement:    dto.RouteRequirement{Scope: scope, Tags: tags},
     }
+}
+
+func (a *authorizationValidatorHandler) Requirement() dto.RouteRequirement {
+    return a.requirement
 }
 
 func (a *authorizationValidatorHandler) Handle(ctx adapter.MiddlewareContext) error {
@@ -1120,7 +1297,7 @@ func (a *authorizationValidatorHandler) isAuthorized(token jwt.Token) bool {
     if scopeObject, ok := token.Get("scope"); ok {
         if scopes, ok := scopeObject.([]any); ok {
             for _, scopeName := range scopes {
-                if a.scope == scopeName.(string) {
+                if a.requirement.Scope == scopeName.(string) {
                     return true
                 }
             }
@@ -1130,7 +1307,7 @@ func (a *authorizationValidatorHandler) isAuthorized(token jwt.Token) bool {
         if scopeStr, ok := scopeObject.(string); ok {
             scopes := strings.Split(scopeStr, " ")
             for _, scope := range scopes {
-                if a.scope == scope {
+                if a.requirement.Scope == scope {
                     return true
                 }
             }
@@ -1161,36 +1338,31 @@ import (
 
     "myproject/internal/infra/server/middleware"
     "myproject/internal/integration/adapter"
-    "myproject/internal/integration/entrypoint/enums"
-    "myproject/internal/integration/entrypoint/enums/routegroup"
     integrationMiddleware "myproject/internal/integration/entrypoint/middleware"
     "myproject/internal/integration/entrypoint/route"
 )
 
 type router struct {
-    routes                 []route.Route
-    authorizationValidator adapter.AuthorizationValidator
+    routes                 []route.Routes
     internalAuthentication fiber.Handler
     middlewares            []fiber.Handler
     native                 NativeHttp
 }
 
 func FiberRouter(
-    routes []route.Route,
-    authorizationValidator adapter.AuthorizationValidator,
+    routes []route.Routes,
     internalAuthentication adapter.Middleware,
     middlewares []adapter.Middleware,
     native NativeHttp,
 ) *router {
-    converted := make([]fiber.Handler, 0, len(middlewares))
+    fiberMiddlewares := make([]fiber.Handler, 0, len(middlewares))
     for _, groupMiddleware := range middlewares {
-        converted = append(converted, middleware.FiberMiddleware(groupMiddleware))
+        fiberMiddlewares = append(fiberMiddlewares, middleware.FiberMiddleware(groupMiddleware))
     }
     return &router{
         routes:                 routes,
-        authorizationValidator: authorizationValidator,
         internalAuthentication: middleware.FiberMiddleware(internalAuthentication),
-        middlewares:            converted,
+        middlewares:            fiberMiddlewares,
         native:                 native,
     }
 }
@@ -1206,26 +1378,38 @@ func (r *router) Route() *fiber.App {
     }
     app.Use(middleware.FiberMiddleware(integrationMiddleware.NewCorsMiddleware()))
 
-    public := app.Group("")
-    r.register(public, routegroup.Public)
+    groups := route.Groups{Public: r.bind(app.Group(""))}
 
     authenticated := app.Group("/v1")
     for _, handler := range slices.Concat(r.middlewares, r.native.Authenticated) {
         authenticated.Use(handler)
     }
-    r.register(authenticated, routegroup.Authenticated)
+    groups.Authenticated = r.bind(authenticated)
 
     internal := app.Group("/internal/v1")
     for _, handler := range slices.Concat(r.middlewares, r.native.Internal, []fiber.Handler{r.internalAuthentication}) {
         internal.Use(handler)
     }
-    r.register(internal, routegroup.Internal)
+    groups.Internal = r.bind(internal)
 
+    r.register(groups)
     return app
+}
+
+func (r *router) register(groups route.Groups) {
+    for _, declared := range r.routes {
+        declared.Register(groups)
+    }
+}
+
+func (r *router) bind(group fiber.Router) adapter.Router {
+    return &fiberRoutes{router: group, native: r.native.Route}
 }
 ```
 
-`register` and `handlers` complete the file (Rule 4).
+The router no longer receives the authorization validator: authorization is a middleware the route declarations
+build themselves. `fiberRoutes` (Rule 4) completes the binding. With a worker entrypoint, `FiberRouter` also takes a
+`servesApi bool` and `Route()` swaps in `discardedRoutes{}` when it is false (Rule 9).
 
 ---
 
@@ -1240,7 +1424,6 @@ import (
 
     "myproject/internal/integration/adapter"
     "myproject/internal/integration/entrypoint/dto"
-    "myproject/internal/integration/entrypoint/enums/routegroup"
     "myproject/internal/integration/entrypoint/enums/vartype"
 )
 
@@ -1249,66 +1432,89 @@ const (
     scopeItemsWrite = "items:write"
 )
 
-func Item(controller adapter.ItemController, payload adapter.PayloadValidator, path adapter.PathValidator) []Route {
-    return []Route{
-        {
-            Method:      http.MethodPost,
-            Group:       routegroup.Authenticated,
-            Path:        "/items",
-            Requirement: &dto.RouteRequirement{Scope: scopeItemsWrite},
-            Validations: []adapter.Middleware{payload.Validate("ITM-01400", dto.CreateItem{})},
-            Handle: Handler(func(ctx adapter.MiddlewareContext) error {
-                request := ctx.Locals("CreateItem").(*dto.CreateItem)
-                response, err := controller.Create(ctx.Context(), *request)
-                if err != nil {
-                    return err
-                }
-                return ctx.Status(http.StatusCreated).JSON(response)
-            }),
-        },
-        {
-            Method:      http.MethodPut,
-            Group:       routegroup.Authenticated,
-            Path:        "/items/:id",
-            Requirement: &dto.RouteRequirement{Scope: scopeItemsWrite},
-            Validations: []adapter.Middleware{
-                path.Validate("ITM-03400", vartype.UUID, "id"),
-                payload.Validate("ITM-04400", dto.UpdateItem{}),
-            },
-            Handle: Handler(func(ctx adapter.MiddlewareContext) error {
-                request := ctx.Locals("UpdateItem").(*dto.UpdateItem)
-                response, err := controller.Update(ctx.Context(), ctx.Locals("id").(string), *request)
-                if err != nil {
-                    return err
-                }
-                return ctx.Status(http.StatusOK).JSON(response)
-            }),
-        },
-        {
-            Method:      http.MethodDelete,
-            Group:       routegroup.Authenticated,
-            Path:        "/items/:id",
-            Requirement: &dto.RouteRequirement{Scope: scopeItemsWrite, Tags: []string{"step-up"}},
-            Validations: []adapter.Middleware{path.Validate("ITM-05400", vartype.UUID, "id")},
-            Handle: Handler(func(ctx adapter.MiddlewareContext) error {
-                if err := controller.Delete(ctx.Context(), ctx.Locals("id").(string)); err != nil {
-                    return err
-                }
-                return ctx.SendStatus(http.StatusNoContent)
-            }),
-        },
-        {
-            Method:      http.MethodGet,
-            Group:       routegroup.Internal,
-            Path:        "/items/:id",
-            Validations: []adapter.Middleware{path.Validate("ITM-06400", vartype.UUID, "id")},
-            Handle:      getItem(controller),
-        },
+type item struct {
+    controller    adapter.ItemController
+    authorization adapter.AuthorizationValidator
+    payload       adapter.PayloadValidator
+    path          adapter.PathValidator
+}
+
+func Item(
+    controller adapter.ItemController,
+    authorization adapter.AuthorizationValidator,
+    payload adapter.PayloadValidator,
+    path adapter.PathValidator,
+) Routes {
+    return &item{controller: controller, authorization: authorization, payload: payload, path: path}
+}
+
+func (i *item) Register(groups Groups) {
+    items := groups.Authenticated.Group("/items")
+
+    items.Post("",
+        i.authorization.Validate(scopeItemsWrite),
+        i.payload.Validate("ITM-01400", dto.CreateItem{}),
+        Handler(func(ctx adapter.MiddlewareContext) error {
+            request := ctx.Locals("CreateItem").(*dto.CreateItem)
+            response, err := i.controller.Create(ctx.Context(), *request)
+            if err != nil {
+                return err
+            }
+            return ctx.Status(http.StatusCreated).JSON(response)
+        }))
+
+    items.Get("", i.authorization.Validate(scopeItemsRead),
+        Handler(func(ctx adapter.MiddlewareContext) error {
+            response, err := i.controller.List(ctx.Context())
+            if err != nil {
+                return err
+            }
+            return ctx.Status(http.StatusOK).JSON(response)
+        }))
+
+    items.Get("/:id", i.authorization.Validate(scopeItemsRead), i.path.Validate("ITM-02400", vartype.UUID, "id"), i.getItem())
+
+    items.Put("/:id",
+        i.authorization.Validate(scopeItemsWrite),
+        i.path.Validate("ITM-03400", vartype.UUID, "id"),
+        i.payload.Validate("ITM-04400", dto.UpdateItem{}),
+        Handler(func(ctx adapter.MiddlewareContext) error {
+            request := ctx.Locals("UpdateItem").(*dto.UpdateItem)
+            response, err := i.controller.Update(ctx.Context(), ctx.Locals("id").(string), *request)
+            if err != nil {
+                return err
+            }
+            return ctx.Status(http.StatusOK).JSON(response)
+        }))
+
+    items.Delete("/:id",
+        i.authorization.Validate(scopeItemsWrite, "step-up"),
+        i.path.Validate("ITM-05400", vartype.UUID, "id"),
+        Handler(func(ctx adapter.MiddlewareContext) error {
+            if err := i.controller.Delete(ctx.Context(), ctx.Locals("id").(string)); err != nil {
+                return err
+            }
+            return ctx.SendStatus(http.StatusNoContent)
+        }))
+
+    internal := groups.Internal.Group("/items")
+    internal.Get("/:id", i.path.Validate("ITM-06400", vartype.UUID, "id"), i.getItem())
+}
+
+func (i *item) getItem() Handler {
+    return func(ctx adapter.MiddlewareContext) error {
+        response, err := i.controller.Get(ctx.Context(), ctx.Locals("id").(string))
+        if err != nil {
+            return err
+        }
+        return ctx.Status(http.StatusOK).JSON(response)
     }
 }
 ```
 
-`getItem(controller)` is a small helper returning the `Handler` shared by the authenticated and the internal `GET`.
+`i.getItem()` is the `Handler` shared by the authenticated and the internal `GET /:id` — declared once, registered
+twice. The sub-groups' root paths are `""`, the authorization middleware is always the first middleware of an
+authenticated route, and the internal route takes none.
 
 ---
 
@@ -1316,17 +1522,27 @@ func Item(controller adapter.ItemController, payload adapter.PayloadValidator, p
 
 ```go
 // File: internal/integration/entrypoint/route/health.go
-func Health(controller adapter.HealthController) []Route {
-    return []Route{
-        {
-            Method: http.MethodGet,
-            Group:  routegroup.Public,
-            Path:   "/health",
-            Handle: Handler(func(ctx adapter.MiddlewareContext) error {
-                return ctx.Status(http.StatusOK).JSON(controller.Check(ctx.Context()))
-            }),
-        },
-    }
+package route
+
+import (
+    "net/http"
+
+    "myproject/internal/integration/adapter"
+)
+
+type health struct {
+    controller adapter.HealthController
+}
+
+func Health(controller adapter.HealthController) Routes {
+    return &health{controller: controller}
+}
+
+func (h *health) Register(groups Groups) {
+    groups.Public.Get("/health",
+        Handler(func(ctx adapter.MiddlewareContext) error {
+            return ctx.Status(http.StatusOK).JSON(h.controller.Check(ctx.Context()))
+        }))
 }
 ```
 
@@ -1337,16 +1553,16 @@ It calls `adapter.HealthController.Check(ctx)` like any other controller; `Check
 
 ### Example 4 — Dependency wiring & server start
 
-The router is built once by the infra dependency factory: `GetApp()` concatenates the route lists of every
-controller (`route.Health(...)`, `route.Item(...)`) from the entrypoint getters; the group middlewares are listed as `[]adapter.Middleware`
-in pipeline order (trace, then error handler), and the native lists come from `GetNativeHttp()`.
+The router is built once by the infra dependency factory: `GetApp()` lists the route declaration of every controller
+(`route.Health(...)`, `route.Item(...)`) as `[]route.Routes`, each built from the entrypoint getters — the item
+declaration receives the authorization validator with the other validators; the group middlewares are listed as
+`[]adapter.Middleware` in pipeline order (trace, then error handler), and the native lists come from `GetNativeHttp()`.
 
 ```go
 // File: internal/infra/dependency/server/router.go
 package server
 
 import (
-    "slices"
     "sync"
 
     "github.com/gofiber/fiber/v2"
@@ -1365,11 +1581,15 @@ func GetApp() *fiber.App {
     if appInstance == nil {
         appOnce.Do(func() {
             appInstance = router.FiberRouter(
-                slices.Concat(
+                []route.Routes{
                     route.Health(entrypoint.GetHealthController()),
-                    route.Item(entrypoint.GetItemController(), entrypoint.GetPayloadValidator(), entrypoint.GetPathValidator()),
-                ),
-                entrypoint.GetAuthorizationValidator(),
+                    route.Item(
+                        entrypoint.GetItemController(),
+                        entrypoint.GetAuthorizationValidator(),
+                        entrypoint.GetPayloadValidator(),
+                        entrypoint.GetPathValidator(),
+                    ),
+                },
                 entrypoint.GetInternalAuthentication(),
                 []adapter.Middleware{
                     middleware.NewTraceMiddleware(),
@@ -1382,6 +1602,9 @@ func GetApp() *fiber.App {
     return appInstance
 }
 ```
+
+With a worker entrypoint the call gains a last argument,
+`properties.Properties().Application.RunMode != worker.ModeWorker` (the `servesApi` flag).
 
 The native lists are built in their own getter — the only file a team edits to attach native Fiber handlers. With
 telemetry enabled the default `Engine` installs the telemetry middleware; without it, `Engine` is
@@ -1456,7 +1679,8 @@ func Start() error {
 ┌──────────────────────────────────────────────────────────┐
 │ Infrastructure Layer (infra/server/)                      │
 │                                                           │
-│  router/          → binds declared routes to groups       │
+│  router/          → builds groups, binds them as          │
+│                     adapter.Router (fiberRoutes)          │
 │  context/fiber.go → Wraps fiber.Ctx → MiddlewareContext   │
 │  middleware/      → FiberMiddleware(), UnhandledErrors()  │
 │                                                           │
@@ -1464,9 +1688,9 @@ func Start() error {
 ├──────────────────────────────────────────────────────────┤
 │ Integration Layer (integration/entrypoint/)               │
 │                                                           │
-│  adapter/          → Middleware, MiddlewareContext and    │
-│                      validator interfaces                 │
-│  route/             → Route declarations per controller   │
+│  adapter/          → Middleware, MiddlewareContext,       │
+│                      Router and validator interfaces      │
+│  route/             → Register(groups) per controller     │
 │  middleware/        → Authorization, CORS, Trace, etc.    │
 │  validator/         → Custom validation rules             │
 │  controller/        → Business endpoint handlers          │
@@ -1506,8 +1730,8 @@ func (m *corsMiddleware) Handle(ctx adapter.MiddlewareContext) error { ... }
 func (r *router) registerItemRoutes(v1 fiber.Router) { ... }
 
 // GOOD — declared once, framework-free, in internal/integration/entrypoint/route/item.go;
-// the router only binds the list it receives
-func Item(controller adapter.ItemController, payload adapter.PayloadValidator, path adapter.PathValidator) []Route { ... }
+// the router only binds the groups and calls Register on every declaration
+func (i *item) Register(groups Groups) { ... }
 ```
 
 ---
@@ -1527,18 +1751,14 @@ items.Post("/", func(c *fiber.Ctx) error {
     ...
 })
 
-// GOOD — validation in the route's Validations; the handler reads the already-validated DTO
-{
-    Method:      http.MethodPost,
-    Group:       routegroup.Authenticated,
-    Path:        "/items",
-    Requirement: &dto.RouteRequirement{Scope: scopeItemsWrite},
-    Validations: []adapter.Middleware{payload.Validate("ITM-01400", dto.CreateItem{})},
-    Handle: Handler(func(ctx adapter.MiddlewareContext) error {
+// GOOD — validation as a middleware before the handler; the handler reads the already-validated DTO
+items.Post("",
+    i.authorization.Validate(scopeItemsWrite),
+    i.payload.Validate("ITM-01400", dto.CreateItem{}),
+    Handler(func(ctx adapter.MiddlewareContext) error {
         request := ctx.Locals("CreateItem").(*dto.CreateItem)
         ...
-    }),
-},
+    }))
 ```
 
 ---
@@ -1557,6 +1777,30 @@ func (c *itemController) Create(ctx context.Context, request dto.CreateItem) (*d
 
 ---
 
+### Anti-Pattern 5 — Authorization or validations as route fields / a requirement struct instead of middleware arguments (FORBIDDEN)
+
+```go
+// BAD — a field struct per route; the requirement and the validations are data the router reassembles into a chain
+type itemRoute struct {
+    method      string
+    path        string
+    scope       dto.RouteRequirement
+    validations []adapter.Middleware
+    handle      adapter.Middleware
+}
+
+// GOOD — authorization and validations are middleware arguments, in run order, handler last
+items.Delete("/:id",
+    i.authorization.Validate(scopeItemsWrite, "step-up"),
+    i.path.Validate("ITM-05400", vartype.UUID, "id"),
+    Handler(func(ctx adapter.MiddlewareContext) error { ... }))
+```
+
+The binding recovers the requirement from the middleware itself (`adapter.AuthorizationMiddleware.Requirement()`), so
+no route ever carries it as a separate value.
+
+---
+
 ## Quick Reference Checklist
 
 When creating or reviewing router infrastructure, verify every item:
@@ -1564,10 +1808,14 @@ When creating or reviewing router infrastructure, verify every item:
 - [ ] Framework context wrapped in custom context implementing `adapter.MiddlewareContext`
 - [ ] `FiberMiddleware()` adapter converts `adapter.Middleware` → `fiber.Handler`
 - [ ] Integration layer has ZERO framework imports (no HTTP framework packages)
-- [ ] Routes declared in `internal/integration/entrypoint/route/`, one file per controller, no framework import
-- [ ] Router only binds the route list: engine, groups, native order, `register`/`handlers` — no per-controller route files
-- [ ] Router has the `public`, `authenticated` and `internal` groups; authenticated routes declare a `dto.RouteRequirement`
-- [ ] Routes with a requirement set `Requirement`; validation via the route's `Validations` built from injected validators (payload, path; query once a route needs it)
+- [ ] Routes declared in `internal/integration/entrypoint/route/`, one declaration per controller (struct + constructor returning `Routes` + `Register(groups Groups)`), no framework import
+- [ ] Declarations read group → verb → path → middlewares in run order → handler last; a sub-group's root path is `""`, never `"/"`
+- [ ] Router only builds the groups, binds each with `r.bind(...)` and calls `Register(groups)` on every declaration — no per-controller route code in infra
+- [ ] `fiberRoutes` implements `adapter.Router` and inserts `Route(requirement)` before every `adapter.AuthorizationMiddleware`
+- [ ] Router has the `public`, `authenticated` and `internal` groups (`route.Groups`); in worker-only mode `Authenticated`/`Internal` are `discardedRoutes{}` and the `RTE-01404` catch-all is installed after the routes
+- [ ] Authenticated routes pass `i.authorization.Validate(scope[, tags...])` as their first middleware; public and internal routes take none
+- [ ] Validation via middlewares built from injected validators (payload, path; query once a route needs it), passed before the handler
+- [ ] A handler shared by two routes is a method helper declared once (`i.getItem()`) and registered twice
 - [ ] Validated data accessed via `ctx.Locals()` in route handlers
 - [ ] Custom middlewares live in `integration/entrypoint/middleware/`
 - [ ] Validator adapter interfaces live in `integration/adapter/` (the implementing layer)
