@@ -45,13 +45,35 @@ and add new ones, and the initializr maintainers, who keep every generated combi
   `worker`, `otel` and `rabbitmq` blocks only touch the router through `servesApi` and the `NativeHttp.Engine` hook,
   which keep their shape.
 
+### Session 2026-12-05 (code review of the first implementation)
+
+- Q: `groups.Authenticated` inside a route file does not say what the group is. Where are groups built? → A: In a
+  framework-free integration router (`route/router.go`), like the old Fiber router: it registers health on the app,
+  builds `/v1` and `/internal/v1` with their middlewares, and hands each controller declaration only the router it
+  lives on (`item.Register(v1)`, `itemInternal.Register(internal)`). The `Groups` type is removed (user).
+- Q: Is authentication per route or inherited? → A: Inherited. Authentication (token validation, claims put into the
+  request context) is a `/v1` group middleware. A route only adds a scope check, `i.scope.Validate(scope, tags...)`,
+  which reads the claims from the context (user).
+- Q: How is the handler made mandatory? → A: A builder: `items.Post("").WithMiddlewares(...).Handle(i.create)`. A
+  verb returns a route that is registered only when `Handle` receives the handler. Handlers are named methods (user).
+- Resolved from code: framework-native group handlers (`NativeHttp.Authenticated` / `Internal`) keep their position.
+  The integration router receives each list as one neutral middleware (built by infra with `router.Native(...)`), and
+  the binding expands it into the framework handlers it wraps. Order is unchanged: trace, error handler, native group,
+  then authentication (`/v1`) or API key (`/internal/v1`).
+- Resolved from code: on fiber, group middleware also runs for unmatched paths, so an unknown `/v1/...` path without
+  a token now answers `401` instead of `404`. No generated scenario covers that path. Gin, where group middleware
+  only wraps matched routes, is unchanged.
+- Resolved from code: worker-only mode is decided in infra. The binding hands the integration router an app whose
+  sub-groups register nothing, so health is still served and everything else answers `RTE-01404`.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Read a route top to bottom (Priority: P1)
 
 A developer opens the item route declaration of a generated repository. Each route reads as: the group it belongs
 to, the verb, the path, then the middlewares in the order they run (authorization with its scope and tags, path and
-payload validations with their error codes), then the handler that calls the controller. Nothing in that file
+payload validations with their error codes), then the handler that calls the controller. The file receives the router it lives on (`v1`), never a
+group catalogue. Nothing in that file
 mentions a server framework, and the developer never has to open the server binding to know what runs.
 
 **Why this priority**: it is the whole point of the issue. Readability of the route declarations is the problem
@@ -63,12 +85,12 @@ between `fiber` and `gin`.
 
 **Acceptance Scenarios**:
 
-1. **Given** a generated repo (`fiber` or `gin`), **When** the item declaration is read, **Then** the authenticated
-   item routes are registered on an `/items` sub-group of the authenticated group with verb calls (`Post`, `Get`,
-   `Put`, `Delete`). Each call lists its authorization, then its validations, then its handler.
-2. **Given** the same repo, **When** the item declaration is read, **Then** authorization appears as a middleware
-   argument carrying only the scope and optional tags (`items:write` with `step-up` on delete). There is no separate
-   requirement field or record.
+1. **Given** a generated repo (`fiber` or `gin`), **When** the item declaration is read, **Then** it receives the
+   `v1` router, opens an `/items` sub-group, and registers each route as verb → `WithMiddlewares(scope, validations)`
+   → `Handle(named handler)`.
+2. **Given** the same repo, **When** the item declaration is read, **Then** the scope appears as a middleware
+   carrying only the scope and optional tags (`items:write` with `step-up` on delete). Token validation is inherited
+   from the `/v1` group declared in `route/router.go`.
 3. **Given** a `fiber` repo and a `gin` repo generated with the same selection, **When** their route declarations are
    compared, **Then** they are identical.
 4. **Given** any generated repo, **When** the integration layer is inspected, **Then** no file imports a server
@@ -101,7 +123,7 @@ example) pass unchanged for every gated combination.
 ### User Story 3 - Native per-route hook keeps working (Priority: P2)
 
 A developer who attached framework-native per-route handlers (INIT-017 `NativeHttp.Route`) still gets them run
-before authorization, receiving that route's scope and tags. They write nothing in the route declarations to make
+before the route's scope check, receiving that route's scope and tags. They write nothing in the route declarations to make
 that happen.
 
 **Why this priority**: an existing extension point must not silently stop firing. It is secondary only because few
@@ -113,9 +135,9 @@ echoed) pass for both servers.
 **Acceptance Scenarios**:
 
 1. **Given** the native HTTP example is enabled, **When** a `step-up` route is called without the native step-up
-   header, **Then** it is rejected by the native handler before authorization, as today.
-2. **Given** a route whose middlewares include an authorization, **When** it is registered, **Then** the native
-   per-route handlers for its requirement run immediately before that authorization. Routes without an authorization
+   header, **Then** it is rejected by the native handler before the scope check, as today.
+2. **Given** a route whose middlewares include a scope check, **When** it is registered, **Then** the native
+   per-route handlers for its requirement run immediately before that scope check. Routes without a scope check
    (public, internal) get no per-route native handlers, as today.
 
 ---
@@ -123,7 +145,7 @@ echoed) pass for both servers.
 ### User Story 4 - The skills teach the new shape (Priority: P2)
 
 An AI agent asked to add a route reads the generated skills and writes it in the group + verb + middlewares style,
-with authorization as a middleware.
+with the token check inherited from the `/v1` group and the scope as a middleware.
 
 **Why this priority**: the skills are law in generated repos. If they described the old record style, agents would
 reintroduce it.
@@ -133,45 +155,50 @@ reintroduce it.
 
 **Acceptance Scenarios**:
 
-1. **Given** a generated repo, **When** its `rest-router.md` is read, **Then** it shows routes declared with a group
-   and verb calls, authorization as the first middleware argument, and states the run order. It does not mention
-   `Requirement:` fields or `routegroup`.
+1. **Given** a generated repo, **When** its `rest-router.md` is read, **Then** it shows routes declared on the router a file receives
+   and verb → `WithMiddlewares` → `Handle` calls, the scope as a route middleware and authentication as a `/v1` group
+   middleware, and states the run order. It does not mention `Requirement:` fields, `routegroup` or `Groups`.
 
 ### Edge Cases
 
 - A group's root path is written `""`, not `"/"`. On `gin`, `"/"` under a group registers a trailing-slash path, and
   the bare path then answers `301`. `""` answers the bare path on both servers.
-- The same handler serves two routes (authenticated `GET /v1/items/:id` and internal `GET /internal/v1/items/:id`).
-  It is declared once as a helper and registered twice.
+- The same controller call serves two routes (authenticated `GET /v1/items/:id` in `item.go` and internal
+  `GET /internal/v1/items/:id` in `item_internal.go`). It is written once as a shared handler function.
 - Worker-only mode: the authenticated and internal groups register nothing, but route declarations still call
   `Register` on them without error.
-- `--auth none`: authorization middleware is still written in the routes and passes every request through. The
-  native per-route hook still receives the requirement.
+- `--auth none`: authentication and scope middlewares are still written and pass every request through. The native
+  per-route hook still receives the requirement.
+- An unknown `/v1/...` path without a token: fiber answers `401` (group middleware runs for unmatched paths) and gin
+  answers `404`. Neither case is a served route.
 
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
 
-- **FR-001**: Every generated API MUST declare its routes in the framework-free integration route package, one
-  declaration per controller. Each declaration registers its routes on the groups it receives, by calling a group or
-  sub-group verb (`Get`, `Post`, `Put`, `Patch`, `Delete`) with the path followed by the route's middlewares in run
-  order and the handler last.
-- **FR-002**: A neutral router abstraction MUST exist in the integration adapters. It offers sub-groups (with
-  optional group middlewares) and the five verbs, each taking a path and an ordered list of neutral middlewares.
-- **FR-003**: The authorization validator MUST be invoked from a route as a middleware, taking a scope and optional
-  tags (`Validate(scope, tags...)`). The middleware it returns MUST expose the route requirement (scope and tags) so
-  the server binding can find it.
-- **FR-004**: Both server bindings (`fiber`, `gin`) MUST implement the neutral router. They MUST build the public
-  (root), authenticated (`/v1`) and internal (`/internal/v1`) groups with exactly today's group middleware and order,
-  then hand those groups to every route declaration.
-- **FR-005**: When a route's middleware list contains an authorization, the server binding MUST insert the native
-  per-route handlers (`NativeHttp.Route(requirement)`) immediately before it, the same when such a middleware is given to a sub-group. Otherwise it inserts none.
-- **FR-006**: The field-style route record (`type Route struct`) and the route-group enumeration (`enums.RouteGroup`,
-  `routegroup`) MUST be removed. The route requirement DTO (`Scope`, `Tags`) and the `NativeHttp` fields MUST stay
-  as they are.
+- **FR-001**: Every generated API MUST declare its routes in the framework-free integration route package. A top-level
+  integration router (`route/router.go`) registers the public routes on the app and builds the `/v1` and
+  `/internal/v1` groups with their group middlewares. Each controller declaration receives only the router it lives
+  on and registers its routes there.
+- **FR-002**: A neutral router abstraction MUST exist in the integration adapters: `Group(prefix, middlewares...)`
+  and the verbs `Get`, `Post`, `Put`, `Patch`, `Delete`. Each verb takes a path and returns a route builder with
+  `WithMiddlewares(middlewares...)` and `Handle(handler)`. A route is registered only by `Handle`, so a handler is
+  mandatory.
+- **FR-003**: Authentication MUST be a `/v1` group middleware that validates the token and puts its claims into the
+  request context. A scope validator MUST be offered as a per-route middleware, `Validate(scope, tags...)`, that reads
+  those claims. The middleware it returns MUST expose the route requirement (scope and tags).
+- **FR-004**: Both server bindings (`fiber`, `gin`) MUST implement the neutral router over the framework's router.
+  They MUST build the engine (recovery, native engine hook, native global handlers, CORS) and hand the app to the
+  integration router. The group middleware order MUST stay as today: trace, error handler, native group handlers,
+  then authentication (`/v1`) or the internal API key (`/internal/v1`).
+- **FR-005**: When a route's or sub-group's middleware list contains a scope middleware, the binding MUST insert the
+  native per-route handlers (`NativeHttp.Route(requirement)`) immediately before it. Otherwise it inserts none.
+- **FR-006**: The field-style route record, the route-group enumeration and the `Groups` type MUST NOT exist. The
+  route requirement DTO (`Scope`, `Tags`) and the `NativeHttp` fields MUST stay as they are.
 - **FR-007**: Route declarations MUST be identical for `fiber` and `gin` and MUST NOT import a server framework.
-- **FR-008**: Behaviour MUST be unchanged: URLs, methods, statuses, scopes, the `step-up` tag, error codes
-  `ITM-01400` … `ITM-06400`, group middleware, the internal API key check, and worker-mode `RTE-01404`.
+- **FR-008**: Behaviour MUST be unchanged for every served route: URLs, methods, statuses, scopes, the `step-up` tag,
+  error codes (`AUT-01401`, `AUT-02401`, `AUT-03403`, `AUT-04503`, `AUT-05401`, `ITM-01400` … `ITM-06400`), group
+  middleware, the internal API-key check, and worker-mode `RTE-01404`.
 - **FR-009**: The generated skills (`rest-router.md` for both servers, `controllers.md`, `dependency-injection.md`,
   `replacing-a-client.md`) MUST document the new shape. The repo's synced `.claude/skills/` MUST match.
 - **FR-010**: The golden default output MUST be regenerated on purpose. Every gated combination
@@ -179,11 +206,15 @@ reintroduce it.
 
 ### Key Entities
 
-- **Route declaration**: the per-controller unit in the integration route package. It receives its dependencies
-  (controller, authorization validator, validators) and registers its routes onto the groups.
-- **Groups**: the three neutral routers (public, authenticated, internal) handed to every declaration.
-- **Neutral router**: sub-groups and verbs over neutral middlewares, implemented by each server binding.
-- **Route requirement**: scope and tags. Authorization carries it, and the native per-route hook receives it.
+- **Integration router**: the framework-free top-level declaration that builds the groups and registers every
+  controller declaration on its router.
+- **Route declaration**: the per-controller unit (`item`, `itemInternal`, `health`). It receives its dependencies and
+  registers its routes onto the router it is given.
+- **Neutral router / route builder**: sub-groups and verbs; a verb's route takes middlewares and is registered by its
+  handler.
+- **Authentication / scope validator**: the group middleware that validates the token, and the per-route middleware
+  that checks a scope (and tags) from the claims.
+- **Route requirement**: scope and tags. The scope middleware carries it, and the native per-route hook receives it.
 
 ## Success Criteria *(mandatory)*
 
@@ -201,7 +232,8 @@ reintroduce it.
 
 - The initializr CLI's own command contracts (`route.Generate`, `route.Catalog`, the CLI half of INIT-018) are out
   of scope and stay as they are.
-- Group construction and group middleware stay in the server binding (infrastructure), because they mix neutral and
-  framework-native handlers. Route declarations only receive the groups.
+- The engine (recovery, native engine hook, native global handlers, CORS) stays in the server binding. Groups and
+  their middleware are declared in the integration router; native group handlers reach it as one neutral middleware
+  per group.
 - `NativeHttp` keeps its fields and semantics. Only how the binding finds a route's requirement changes: it reads it
-  from the authorization middleware instead of a record field.
+  from the scope middleware instead of a record field.

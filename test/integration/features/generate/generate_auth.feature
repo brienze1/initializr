@@ -48,13 +48,13 @@ Feature: Route groups and the authentication of the authenticated group
   Scenario Outline: Every API has the public, authenticated and internal groups (<server>, <auth>)
     When I run initializr with args "new go --name orders --module github.com/acme/orders --server <server> --auth <auth> --dir out -o json"
     Then the exit code should be 0
-    And the file "out/internal/integration/entrypoint/route/item.go" should contain "groups.Internal.Group("
+    And the file "out/internal/integration/entrypoint/route/item_internal.go" should contain "internal.Group("
     And the file "out/internal/integration/entrypoint/middleware/api_key.go" should exist
     And the file "out/internal/integration/entrypoint/dto/route_requirement.go" should exist
     And the file "out/test/integration/features/items/items_internal.feature" should exist
     And the file "out/.env.example" should contain "INTERNAL_API_KEY="
     And the file "out/.env.example" should contain "INTERNAL_API_KEY_HEADER=X-Api-Key"
-    And the file "out/internal/integration/entrypoint/route/item.go" should contain "step-up"
+    And the file "out/internal/integration/entrypoint/route/router.go" should contain "/internal/v1"
 
     Examples:
       | server | auth |

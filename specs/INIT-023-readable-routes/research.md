@@ -1,51 +1,60 @@
 # Research: Readable framework-free routes
 
-## R1. How a declaration receives its groups
+The first iteration (a `Groups` struct handed to every declaration, authorization per route, variadic verbs) was
+replaced after the owner's code review. R1 to R3 record the new decisions; R4 to R7 still hold.
 
-- **Decision**: `type Routes interface { Register(groups Groups) }`, with `Groups{Public, Authenticated, Internal
-  adapter.Router}`. `route.Health(...)` and `route.Item(...)` return a `Routes`, and the dependency getter passes
-  `[]route.Routes` to the router.
-- **Rationale**: dependencies are injected at construction, as INIT-018 did and as the DI skill requires, while the
-  groups only exist once the binding has built the engine. The infra router builds the groups and calls `Register`.
-- **Alternatives**: `func Item(groups Groups, deps...)` called from the getter needs the engine inside the
-  dependency getter, which mixes binding and wiring. The infra router creating routes itself is the pre-INIT-018
-  style, with framework types in the routes.
+## R1. Where groups are built and what a declaration receives
 
-## R2. Authorization as a middleware, native hook kept
+- **Decision**: a framework-free integration router, `route/router.go` (`route.Router(...) Routes`), registers health
+  on the app and builds `/v1` and `/internal/v1` with their middlewares. Each controller declaration implements
+  `Routes { Register(router adapter.Router) }` and receives only the router it lives on (`item.Register(v1)`,
+  `itemInternal.Register(internal)`).
+- **Rationale**: the owner could not tell what `groups.Authenticated` meant from a route file. The old Fiber router
+  read top-down: groups with their middleware in one place, and each route file got its parent router. The
+  internal item route moves to its own declaration because it lives on another router.
+- **Alternatives**: a `Groups` struct (rejected in review); groups built in infra (rejected: you would read the group
+  setup in framework code).
 
-- **Decision**: `AuthorizationValidator.Validate(scope string, tags ...string) Middleware`. The returned value also
-  implements `adapter.AuthorizationMiddleware { Middleware; Requirement() dto.RouteRequirement }`. While converting a
-  route's middlewares, the binding type-asserts each one against that interface and inserts
-  `NativeHttp.Route(requirement)` right before it.
-- **Rationale**: route files stay one-argument-per-middleware, as the user asked, and today's order (native →
-  authorization) and inputs (scope and tags) are preserved. An interface assertion is not `reflect`, which
-  `@native_http_seam` forbids in the router.
-- **Alternatives**: a separate `Requirement` field or wrapper struct is what the user rejected. Dropping the
-  per-route native hook breaks INIT-017.
+## R2. Authentication inherited, scope per route
 
-## R3. Root path of a sub-group
+- **Decision**: authentication is a `/v1` group middleware. The jwt version validates the token exactly as today and
+  stores the parsed token in the request context. `ScopeValidator.Validate(scope, tags...)` returns a middleware that
+  reads the token's `scope` claim from the context and implements `adapter.ScopeMiddleware` (`Requirement()`).
+  `--auth none` gives pass-through versions of both.
+- **Rationale**: decided by the owner. A middleware every route uses is inherited from the group, and a route only
+  adds what it needs. Error codes are unchanged: `AUT-01401`, `AUT-02401` and `AUT-04503` from authentication,
+  `AUT-03403` from scope.
+- **Consequence**: on fiber, group middleware also runs for unmatched paths, so an unknown `/v1/...` path without a
+  token answers `401` instead of `404`. That path is not a served route and no scenario covers it. On gin, group
+  handlers wrap matched routes only, so nothing changes.
 
-- **Decision**: `items.Post("", ...)`.
-- **Rationale**: gin joins `/v1` + `/items` + `/` into `/v1/items/`, and with `RedirectTrailingSlash` a request to
-  `/v1/items` answers `301`. `""` registers `/v1/items` on gin, and fiber's group join gives the same.
+## R3. Mandatory handler
 
-## R4. Worker-only mode
+- **Decision**: verbs return an `adapter.Route` builder: `WithMiddlewares(...)` then `Handle(handler)`. The route is
+  registered only in `Handle`, and handlers are named methods with the `adapter.Handler` signature.
+- **Rationale**: Go variadics cannot force the handler last. With the builder, a route without a handler is never
+  served, and the run order reads left to right. The owner chose the builder and asked for explicit method names.
 
-- **Decision**: in worker mode the binding passes `Groups{Public: <real>, Authenticated: discarded, Internal:
-  discarded}`, where the discarded router (rendered only with `worker`) registers nothing and returns itself from
-  `Group`. On fiber, the `RTE-01404` catch-all `Use` is installed **after** `Register`, so `/health` is matched
-  first. On gin, `NoRoute` is order-independent.
-- **Rationale**: route declarations stay mode-agnostic, and the URLs answered are exactly today's.
+## R4. Native group handlers and the native per-route hook
 
-## R5. Group-level middlewares through the port
+- **Decision**: infra wraps `NativeHttp.Authenticated` / `Internal` in `router.Native(handlers...)`, an
+  `adapter.Middleware` that the binding expands into the handlers it holds. The dependency getter passes them to
+  `route.Router(...)` in today's positions. When converting a middleware list, the binding inserts
+  `NativeHttp.Route(requirement)` before each `adapter.ScopeMiddleware`. Both cases use interface type assertions, no
+  `reflect`.
+- **Rationale**: keeps INIT-017 order and semantics while the group setup lives in integration.
 
-- **Decision**: `adapter.Router.Group(prefix, middlewares...)` converts middlewares with the same native-aware
-  conversion. The three top-level groups keep being built in infra with `Use`, in today's order (neutral group
-  middleware, then native group handlers, then the internal API-key check).
-- **Rationale**: one conversion path. Route declarations can scope a middleware to a sub-group without framework
-  code.
+## R5. Root path of a sub-group
 
-## R6. Lockfiles
+- **Decision**: `items.Post("")`. Under a gin group, `"/"` registers a trailing-slash path that answers `301` for the
+  bare path.
 
-- **Decision**: no module change is expected, since no new import exists outside existing packages. `make
-  templates-gomod` is re-run only as a check, and the gate's `go mod tidy` proves it.
+## R6. Worker-only mode
+
+- **Decision**: in worker mode the binding hands the integration router a `publicOnlyRoutes` app (`worker` only). It
+  registers root routes (health) and returns a router that registers nothing from `Group`. Fiber installs the
+  `RTE-01404` catch-all after registration, and gin keeps `NoRoute`. The integration router stays mode-agnostic.
+
+## R7. Lockfiles
+
+- **Decision**: no new module imports. `make gate-full` re-runs `go mod tidy` in every generated combination.

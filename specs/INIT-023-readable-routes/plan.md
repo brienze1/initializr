@@ -6,14 +6,17 @@
 
 ## Summary
 
-Generated APIs keep their route declarations framework-free in `internal/integration/entrypoint/route/`, written as
-group + verb + middlewares. Each declaration implements `route.Routes` (`Register(groups Groups)`) and registers on
-the neutral `adapter.Router` groups it receives. Authorization becomes a plain middleware,
-`authorization.Validate(scope, tags...)`. The middleware it returns also implements `adapter.AuthorizationMiddleware`
-(`Requirement() dto.RouteRequirement`), so the fiber and gin bindings can put the INIT-017 native per-route handlers
-in front of it. The `route.Route` record and the `RouteGroup` enum go away. Behaviour does not change, and the
-generated repos' own suites prove it on every gate combination. Design: [research.md](research.md). Contract:
-[contracts/http-routes.md](contracts/http-routes.md).
+Generated APIs declare their routes framework-free in `internal/integration/entrypoint/route/`, the way the old Fiber
+router read. A top-level integration router (`route/router.go`) registers health on the app, builds `/v1` (trace,
+error handler, native authenticated, authentication) and `/internal/v1` (trace, error handler, native internal, API
+key), and hands each controller declaration only the router it lives on. Routes are written as
+`items.Post("").WithMiddlewares(scope, validations...).Handle(i.create)`. A verb returns a builder that registers the
+route only when it gets its handler, so a handler is mandatory. Token validation moves into a `/v1` group middleware
+that puts the claims into the request context. Routes only add `i.scope.Validate(scope, tags...)`, which reads them.
+The fiber and gin bindings implement the neutral router. They expand `router.Native(...)` group lists and insert
+`NativeHttp.Route(requirement)` before each `adapter.ScopeMiddleware`. Served behaviour is unchanged. The first
+iteration (a `Groups` struct, authorization per route, variadic verbs) was replaced after code review; see spec
+Clarifications. Design: [research.md](research.md). Contract: [contracts/http-routes.md](contracts/http-routes.md).
 
 ## Technical Context
 
@@ -76,40 +79,32 @@ specs/INIT-023-readable-routes/
 
 | Block (path inside the template) | File | Change |
 |---|---|---|
-| Integration·In `internal/integration/adapter/` | `blocks/api/.../adapter/router.go.tmpl` | **new** `Router` interface |
-| Integration·In `internal/integration/adapter/` | `blocks/api/.../adapter/authorization_validator.go.tmpl` | `Validate(scope string, tags ...string) Middleware`; **new** `AuthorizationMiddleware` |
-| Integration·In `internal/integration/entrypoint/route/` | `blocks/api/.../route/route.go.tmpl` | drop `Route`; keep `Handler`; add `Groups`, `Routes` |
-| Integration·In `internal/integration/entrypoint/route/` | `blocks/api/.../route/health.go.tmpl`, `item.go.tmpl` | group + verb + middlewares; `Item` takes the authorization validator |
-| Integration·In `internal/integration/entrypoint/enums/` | `blocks/api/.../enums/route_group.go.tmpl`, `enums/routegroup/value.go.tmpl` | **deleted** |
-| Integration·In `internal/integration/entrypoint/middleware/` | `options/auth/jwt/.../authorization.go.tmpl`, `options/auth/none/.../open_authentication.go.tmpl` | new `Validate` signature, `Requirement()` |
-| Infrastructure `internal/infra/server/router/` | `options/server/{fiber,gin}/.../router/router.go.tmpl` | groups built as today; `register` hands them to every `route.Routes` |
-| Infrastructure `internal/infra/server/router/` | `options/server/{fiber,gin}/.../router/{fiber,gin}_routes.go.tmpl` | **new** `adapter.Router` implementation with native-hook insertion |
-| Infrastructure `internal/infra/server/router/` | `options/server/{fiber,gin}/.../router/discarded_routes.go.tmpl` | **new**, `worker` only: an `adapter.Router` that registers nothing |
-| Infrastructure `internal/infra/dependency/server/` | `options/server/{fiber,gin}/.../dependency/server/router.go.tmpl` | `[]route.Routes{route.Health(..), route.Item(.., GetAuthorizationValidator(), ..)}`; the router no longer takes the validator |
-| Skills | `claude/skills/options/server/{fiber,gin}/rest-router.md`, `blocks/api/controllers.md`, `core/dependency-injection.md`, `core/replacing-a-client.md.tmpl` | describe the new shape; `make sync-skills` |
-| Tests (initializr) | `test/integration/features/generate/generate_routes.feature`, `generate_auth.feature` | new shape assertions |
-| Tests (initializr) | `test/integration/testdata/golden/default.{files,sha256}` | regenerated on purpose |
+| Integration·In `internal/integration/adapter/` | `blocks/api/.../adapter/router.go.tmpl` | `Router`, `Route` (builder), `Handler` |
+| Integration·In `internal/integration/adapter/` | `blocks/api/.../adapter/scope_validator.go.tmpl` (replaces `authorization_validator.go.tmpl`) | `ScopeValidator`, `ScopeMiddleware` |
+| Integration·In `internal/integration/entrypoint/route/` | `route.go.tmpl` | only `Routes { Register(router adapter.Router) }` |
+| Integration·In `internal/integration/entrypoint/route/` | `router.go.tmpl` (**new**) | top-level router: groups + their middlewares |
+| Integration·In `internal/integration/entrypoint/route/` | `health.go.tmpl`, `item.go.tmpl`, `item_internal.go.tmpl` (**new**) | builder style, named handler methods |
+| Integration·In `internal/integration/entrypoint/middleware/` | `options/auth/jwt/.../authentication.go.tmpl` (from `authorization.go.tmpl`), `scope.go.tmpl` (**new**); `options/auth/none/.../open_authentication.go.tmpl` | token check → context claims; scope check from claims |
+| Infrastructure `internal/infra/server/router/` | `options/server/{fiber,gin}/.../router.go.tmpl` | engine + `routes.Register(r.bind(app))` |
+| Infrastructure `internal/infra/server/router/` | `{fiber,gin}_routes.go.tmpl` | `adapter.Router` + `adapter.Route`; expands `Native`, inserts native route handlers |
+| Infrastructure `internal/infra/server/router/` | `native.go.tmpl` (**new**), `public_only_routes.go.tmpl` (replaces `discarded_routes.go.tmpl`, `worker` only) | native group lists as one middleware; worker app |
+| Infrastructure `internal/infra/dependency/entrypoint/` | `options/auth/{jwt,none}/.../authentication.go.tmpl`, `scope_validator.go.tmpl` (replace `authorization_validator.go.tmpl`) | `GetAuthentication()`, `GetScopeValidator()` |
+| Infrastructure `internal/infra/dependency/server/` | `options/server/{fiber,gin}/.../router.go.tmpl` | builds `route.Router(...)` from the getters and native lists |
+| Skills | `rest-router.md` (×2), `controllers.md`, `dependency-injection.md`, `replacing-a-client.md.tmpl` | new shape; `make sync-skills` |
+| Tests (initializr) | `generate_routes.feature`, `generate_auth.feature` | new shape assertions |
+| Tests (initializr) | `test/integration/testdata/golden/default.{files,sha256}` | regenerated |
 
-`NativeHttp`, `http_native.go`, `dto.RouteRequirement`, the native HTTP example steps and every generated
-`.feature` stay unchanged.
+`NativeHttp`, `http_native.go`, `dto.RouteRequirement`, the native HTTP example steps and every generated `.feature`
+stay unchanged.
 
 ## BDD coverage (initializr)
 
-- `generate_routes.feature`
-  - `@generate_routes_declared`: assert `adapter.Router`, `type Groups struct`, `type Routes interface`,
-    `Register(groups Groups)`, `func Item(... authorization adapter.AuthorizationValidator ...) Routes`, and that
-    `type Route struct` / `enums/route_group.go` / `routegroup` are gone, for both servers.
-  - `@generate_routes_contract`: values become `groups.Authenticated.Group("/items")`,
-    `groups.Internal.Group("/items")`, `i.authorization.Validate(scopeItemsWrite, "step-up")`, `items.Post(""`,
-    alongside the scopes, error codes and DTOs.
-  - `@generate_routes_identical`, `@generate_routes_removed`, `@generate_routes_skills`: kept and extended (the
-    skills mention `Register(groups Groups)` and not `Requirement:` / `routegroup`).
-  - New `@generate_routes_binding`: the bindings implement `adapter.Router` and look up
-    `adapter.AuthorizationMiddleware`.
-- `generate_auth.feature` `@auth_route_groups`: `routegroup.Internal` becomes `groups.Internal`.
-- `generate_native_http.feature`: unchanged (`Route func(requirement dto.RouteRequirement)` stays). The native
-  example's behaviour runs in the gate.
-- Behaviour: the generated repos' own suites through `@gate` (`make bdd`) and `@gate_full` (`make gate-full`).
+- `generate_routes.feature`: the integration router builds `/v1` with authentication and `/internal/v1` with the API
+  key; route files receive `v1` / `internal`; the builder (`WithMiddlewares` / `Handle`) and named handlers; the
+  `Groups`, `route.Route`, `routegroup` and `AuthorizationValidator` types are gone; the fiber and gin trees are
+  identical; the bindings expand `Native` and look up `adapter.ScopeMiddleware`; the worker router; the skills.
+- `generate_auth.feature` `@auth_route_groups`: `item_internal.go` and the internal group in `route/router.go`.
+- Behaviour: the generated suites (items, auth, internal, native, worker) through `@gate` / `@gate_full`, unchanged.
 
 ## Complexity Tracking
 
