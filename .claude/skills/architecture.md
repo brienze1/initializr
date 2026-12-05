@@ -100,11 +100,13 @@ project-root/
 │   │   │   │   └── custom.go
 │   │   │   ├── route/                          → Skill: rest-router (Rule 4) — route declarations per controller
 │   │   │   │   ├── route.go
+│   │   │   │   ├── router.go                   ← groups and their middleware
 │   │   │   │   └── user.go
 │   │   │   ├── middleware/                     → Skill: rest-router (middleware section)
 │   │   │   │   ├── cors.go
 │   │   │   │   ├── trace.go
-│   │   │   │   ├── authorization.go
+│   │   │   │   ├── authentication.go
+│   │   │   │   ├── scope.go
 │   │   │   │   ├── payload_validator.go
 │   │   │   │   ├── query_validator.go
 │   │   │   │   ├── path_validator.go

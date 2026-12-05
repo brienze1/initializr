@@ -153,7 +153,7 @@ the route's scope middleware (full order in `.claude/skills/rest-router.md`).
 
 | | |
 |---|---|
-| File | `internal/infra/dependency/entrypoint/authorization_validator.go` |
+| Files | `internal/infra/dependency/entrypoint/authentication.go` and `scope_validator.go` |
 | Functions | `GetAuthentication() adapter.Middleware` (the `/v1` group) and `GetScopeValidator() adapter.ScopeValidator` (per route) |
 | Returns | the authentication validates the token and puts its claims into the request context; the scope validator checks each route's scope against them |
 | Test hook | the BDD suite signs tokens with a test key served by an `httptest` key-set endpoint |

@@ -4,7 +4,7 @@ bb04d03b6b6e291ad36abb70118dee22536dab039edec9fcab2485ad28e9e8a3  ./.claude/comm
 8a978605d7d3b94f87fe37a4cd65f94c563c9086fdc3bd2d06b2bf6498227d11  ./.claude/commands/research-task.md
 75d63445b7921b51742f2e007d936afe7191bbdefc00b7594021c2cf383a5596  ./.claude/commands/spec-task.md
 922ca4d058cea26835705d7d6ebdf918120a79e5540dffc2a4c4c770bb878976  ./.claude/skills/adapters.md
-18e3f6876a5d7e3b0507c2aa4e8d0ca02a16cf3e857c2560f1a078c6c2fd66e5  ./.claude/skills/architecture.md
+cee3bc7e65c80e99c5729b13c8768d99bf61e72a7c577550fa373a35217b4f5b  ./.claude/skills/architecture.md
 a9a5d5b83cde411695050243558d56d04a68c9271e89f1ec787cb06169120068  ./.claude/skills/bdd-feature-files.md
 8e424ffc80e8aa32f470e4bfe7fa8f3c2738a10065c3e3bff2ead7dfc6201335  ./.claude/skills/bdd-step-definitions.md
 670d73f99480f3d6543254f0d71ec3935fb96789cf8dff9bb3c3f97a35d69f1f  ./.claude/skills/bdd-testing.md
@@ -29,7 +29,7 @@ cfbddb0a77d3e520e4e5d2172e819a40f40a976faaa897e4930739cbf49e268d  ./.claude/skil
 5cfdf5e54040a24e50ff198b8fe628df996a54fcf5177c4ff8d0d223ebaa8caf  ./.claude/skills/pkg-logger.md
 b4c77a4da8707d1e8792b2cf8a8c3ea6d614b63777c97ea35003b7ec97817da5  ./.claude/skills/pkg-timeutils.md
 c028a1efc64e77a2a91563d206694f297263f59a0324ea90ada309a0fbdfd5ad  ./.claude/skills/properties.md
-37fbbcd606b200eac8feb80a80004bd68968223dc98b0b5e21cde569cd5c1a8e  ./.claude/skills/replacing-a-client.md
+01deba189f6229c9c43fb0d62cd1493e8cb0474717100d216f3b9fc10394d1a2  ./.claude/skills/replacing-a-client.md
 d645b272a7824387ae4af05ceaf2f83c5c1dd89fc8b9564c03cbadf119f11ce6  ./.claude/skills/rest-router.md
 f1cea240a3e0e59de1d49e35643e673d2d8041e0a01e6023ccac414f22fc5f45  ./.claude/skills/services.md
 9582cfeb6a2b5b22df90471dca6b21c54d43c469cda42f9848b6da05cf7df3b7  ./.claude/skills/speckit-analyze/SKILL.md
