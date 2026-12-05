@@ -50,30 +50,32 @@ The controller implements an integration adapter (e.g., `adapter.Handler`) and t
 
 #### HTTP routes are declared next to the controllers, framework-free
 
-An HTTP controller's routes are declared once in `internal/integration/entrypoint/route/`, one file per controller
-(`route/item.go` → `func Item(controller, authorization, payload, path) Routes`). The declaration holds its
-dependencies and implements `Register(groups Groups)`. It registers each route on a neutral `adapter.Router` group:
-the verb, the path, then the route's middlewares in the order they run (the authorization from
-`authorization.Validate(scope, tags...)`, then the path and payload validations with their error codes), and last a
-neutral `route.Handler`. The handler reads validated values from `adapter.MiddlewareContext`, calls the typed
-controller method with `ctx.Context()` and answers with `ctx.Status(...).JSON(...)`. The controller files themselves
-never change for routing. The infrastructure router only builds the groups and hands them to `Register` (see
-`rest-router.md`, Rule 4).
+An HTTP controller's routes are declared once in `internal/integration/entrypoint/route/`, one file per controller and
+router (`route/item.go` → `func Item(controller, scope, payload, path) Routes`, `route/item_internal.go` →
+`func ItemInternal(controller, path) Routes`). The declaration holds its dependencies and implements
+`Register(router adapter.Router)`. It receives only the router it lives on, built with its group middleware (token
+authentication on `/v1`, the API key on `/internal/v1`) by the integration router `route/router.go`. Each route reads
+verb → path → `WithMiddlewares(...)` in run order (the scope from `scope.Validate(scope, tags...)`, then the path and
+payload validations with their error codes) → `Handle(handler)`. A route is registered only by `Handle`. Handlers are
+named methods that read validated values from `adapter.MiddlewareContext`, call the typed controller method with
+`ctx.Context()` and answer with `ctx.Status(...).JSON(...)`. The controller files themselves never change for
+routing (see `rest-router.md`, Rule 4).
 
 ```go
-func (i *item) Register(groups Groups) {
-    items := groups.Authenticated.Group("/items")
-    items.Get("/:id", i.authorization.Validate(scopeItemsRead), i.path.Validate("ITM-02400", vartype.UUID, "id"), i.getItem())
+func (i *item) Register(v1 adapter.Router) {
+    items := v1.Group("/items")
+
+    items.Get("/:id").
+        WithMiddlewares(i.scope.Validate(scopeItemsRead), i.path.Validate("ITM-02400", vartype.UUID, "id")).
+        Handle(i.get)
 }
 
-func (i *item) getItem() Handler {
-    return func(ctx adapter.MiddlewareContext) error {
-        response, err := i.controller.Get(ctx.Context(), ctx.Locals("id").(string))
-        if err != nil {
-            return err
-        }
-        return ctx.Status(http.StatusOK).JSON(response)
+func (i *item) get(ctx adapter.MiddlewareContext) error {
+    response, err := i.controller.Get(ctx.Context(), ctx.Locals("id").(string))
+    if err != nil {
+        return err
     }
+    return ctx.Status(http.StatusOK).JSON(response)
 }
 ```
 

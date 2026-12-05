@@ -28,39 +28,39 @@ below. The boxes stay ticked for what shipped; the rework tasks follow.
 
 Tests block first (red):
 
-- [ ] T040 [US1] Update `test/integration/features/generate/generate_routes.feature` for the reworked shape (integration router, builder, named handlers, group authentication, scope middleware, `Native`, `publicOnlyRoutes`) and `generate_auth.feature` `@auth_route_groups`, then run `make bdd TAG=@generate_routes` and record red
+- [x] T040 [US1] Update `test/integration/features/generate/generate_routes.feature` for the reworked shape (integration router, builder, named handlers, group authentication, scope middleware, `Native`, `publicOnlyRoutes`) and `generate_auth.feature` `@auth_route_groups`, then run `make bdd TAG=@generate_routes` and record red
 
 Integration·In block:
 
-- [ ] T041 [US1] Rewrite `templates/go/blocks/api/internal/integration/adapter/router.go.tmpl` (`Router`, `Route`, `Handler`) and replace `authorization_validator.go.tmpl` with `scope_validator.go.tmpl` (`ScopeValidator`, `ScopeMiddleware`)
-- [ ] T042 [US1] Rewrite `templates/go/blocks/api/internal/integration/entrypoint/route/route.go.tmpl` (`Routes`), add `router.go.tmpl` and `item_internal.go.tmpl`, rewrite `item.go.tmpl` and `health.go.tmpl` in builder style with named handlers
-- [ ] T043 [US1] Split `templates/go/options/auth/jwt/internal/integration/entrypoint/middleware/authorization.go.tmpl` into `authentication.go.tmpl` (token → context) and `scope.go.tmpl` (scope from context); rewrite `templates/go/options/auth/none/.../open_authentication.go.tmpl` (pass-through authentication + scope)
+- [x] T041 [US1] Rewrite `templates/go/blocks/api/internal/integration/adapter/router.go.tmpl` (`Router`, `Route`, `Handler`) and replace `authorization_validator.go.tmpl` with `scope_validator.go.tmpl` (`ScopeValidator`, `ScopeMiddleware`)
+- [x] T042 [US1] Rewrite `templates/go/blocks/api/internal/integration/entrypoint/route/route.go.tmpl` (`Routes`), add `router.go.tmpl` and `item_internal.go.tmpl`, rewrite `item.go.tmpl` and `health.go.tmpl` in builder style with named handlers
+- [x] T043 [US1] Split `templates/go/options/auth/jwt/internal/integration/entrypoint/middleware/authorization.go.tmpl` into `authentication.go.tmpl` (token → context) and `scope.go.tmpl` (scope from context); rewrite `templates/go/options/auth/none/.../open_authentication.go.tmpl` (pass-through authentication + scope)
 
 Infrastructure block:
 
-- [ ] T044 [US1] Rewrite `templates/go/options/server/{fiber,gin}/internal/infra/server/router/{router,fiber_routes|gin_routes}.go.tmpl`, add `native.go.tmpl`, replace `discarded_routes.go.tmpl` with `public_only_routes.go.tmpl` (`worker` only)
-- [ ] T045 [US1] Replace `templates/go/options/auth/{jwt,none}/internal/infra/dependency/entrypoint/authorization_validator.go.tmpl` with `authentication.go.tmpl` (`GetAuthentication`) and `scope_validator.go.tmpl` (`GetScopeValidator`); rewrite `templates/go/options/server/{fiber,gin}/internal/infra/dependency/server/router.go.tmpl` to build `route.Router(...)`
-- [ ] T046 [US1] Run `make sort-imports`, build and vet the 6 sample combinations, run `make bdd TAG=@generate_routes` until green
+- [x] T044 [US1] Rewrite `templates/go/options/server/{fiber,gin}/internal/infra/server/router/{router,fiber_routes|gin_routes}.go.tmpl`, add `native.go.tmpl`, replace `discarded_routes.go.tmpl` with `public_only_routes.go.tmpl` (`worker` only)
+- [x] T045 [US1] Replace `templates/go/options/auth/{jwt,none}/internal/infra/dependency/entrypoint/authorization_validator.go.tmpl` with `authentication.go.tmpl` (`GetAuthentication`) and `scope_validator.go.tmpl` (`GetScopeValidator`); rewrite `templates/go/options/server/{fiber,gin}/internal/infra/dependency/server/router.go.tmpl` to build `route.Router(...)`
+- [x] T046 [US1] Run `make sort-imports`, build and vet the 6 sample combinations, run `make bdd TAG=@generate_routes` until green
 
 ## Phase 4: User Story 2 — Behaviour is unchanged (P1)
 
-- [ ] T047 [US2] Run each sample combination's own `make validate` and `make bdd` (fiber/gin × jwt/none, both worker variants)
-- [ ] T048 [US2] Regenerate `test/integration/testdata/golden/default.{files,sha256}`, then run `make bdd TAG=@golden`
+- [x] T047 [US2] Run each sample combination's own `make validate` and `make bdd` (fiber/gin × jwt/none, both worker variants)
+- [x] T048 [US2] Regenerate `test/integration/testdata/golden/default.{files,sha256}`, then run `make bdd TAG=@golden`
 - [ ] T049 [US2] Run `make validate` (6-combination `@gate`) until green
 
 ## Phase 5: User Story 3 — Native per-route hook keeps working (P2)
 
-- [ ] T050 [US3] The generated `native/native_http.feature` passes for fiber and gin through `make validate` / `make gate-full`, unchanged
+- [x] T050 [US3] The generated `native/native_http.feature` passes for fiber and gin through `make validate` / `make gate-full`, unchanged
 
 ## Phase 6: User Story 4 — The skills teach the new shape (P2)
 
-- [ ] T051 [P] [US4] Rewrite the route sections of `templates/go/claude/skills/options/server/fiber/rest-router.md` and `templates/go/claude/skills/options/server/gin/rest-router.md` for the reworked shape
-- [ ] T052 [P] [US4] Update `templates/go/claude/skills/blocks/api/controllers.md`, `templates/go/claude/skills/core/dependency-injection.md`, `templates/go/claude/skills/core/replacing-a-client.md.tmpl`
-- [ ] T053 [US4] Run `make sync-skills`, then `make bdd TAG=@generate_routes_skills` and `make bdd TAG=@skill_drift`
+- [x] T051 [P] [US4] Rewrite the route sections of `templates/go/claude/skills/options/server/fiber/rest-router.md` and `templates/go/claude/skills/options/server/gin/rest-router.md` for the reworked shape
+- [x] T052 [P] [US4] Update `templates/go/claude/skills/blocks/api/controllers.md`, `templates/go/claude/skills/core/dependency-injection.md`, `templates/go/claude/skills/core/replacing-a-client.md.tmpl`
+- [x] T053 [US4] Run `make sync-skills`, then `make bdd TAG=@generate_routes_skills` and `make bdd TAG=@skill_drift`
 
 ## Phase 7: Polish & Cross-Cutting
 
-- [ ] T054 Grep `templates/`, `.claude/`, `README.md` and `docs/` for `routegroup`, `route.Route`, `Groups`, `AuthorizationValidator`, `AuthorizationMiddleware` and fix every stale reference to generated code
+- [x] T054 Grep `templates/`, `.claude/`, `README.md` and `docs/` for `routegroup`, `route.Route`, `Groups`, `AuthorizationValidator`, `AuthorizationMiddleware` and fix every stale reference to generated code
 - [ ] T055 Run `make gate-full` until green
 - [ ] T056 Build the binary, regenerate the review sandbox and hand it to the owner for code review before the PR merges
 - [ ] T057 Run `/refactor-diff` until clean

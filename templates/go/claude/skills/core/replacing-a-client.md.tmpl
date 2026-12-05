@@ -122,7 +122,7 @@ Middleware that ships in the server framework's own type goes in the native HTTP
 |---|---|
 | File | `internal/infra/dependency/server/http_native.go` |
 | Function | `GetNativeHttp() router.NativeHttp` |
-| Returns | `router.NativeHttp` (`internal/infra/server/router/native_http.go`) — `Engine` (engine setup, run once), `Global` (every route, including health), `Authenticated` (`/v1`), `Internal` (`/internal/v1`) and `Route` (handlers per route, built from the `dto.RouteRequirement` of the route's authorization middleware), all in the framework's own handler types |
+| Returns | `router.NativeHttp` (`internal/infra/server/router/native_http.go`) — `Engine` (engine setup, run once), `Global` (every route, including health), `Authenticated` (`/v1`), `Internal` (`/internal/v1`) and `Route` (handlers per route, built from the `dto.RouteRequirement` of the route's scope middleware), all in the framework's own handler types |
 | Test hook | `SetNativeHttp` (the BDD suite layers its native example on top of the default) |
 [[- if has "otel"]]
 | Default | `Engine` installs the default telemetry middleware — replace it here instead of adding a second one |
@@ -130,23 +130,23 @@ Middleware that ships in the server framework's own type goes in the native HTTP
 
 Handlers within a list run in slice order; the router applies recovery, `Engine`, `Global`, the built-in global
 middleware, then per group the neutral list followed by the native list, then per route `Route(requirement)` right before
-the route's authorization middleware (full order in `.claude/skills/rest-router.md`).
+the route's scope middleware (full order in `.claude/skills/rest-router.md`).
 
 - To reject a request, write the response (and stop the chain); a response already written is never overwritten.
-- `Route` handlers run **before** the authorization validator: they cannot trust an identity unless an
-  `Authenticated` handler established it.
+- `Route` handlers run **after** the `/v1` authentication and **before** the route's scope check: the token's claims
+  are already in the request context.
 - A value your native handler stores in the framework's locals reaches controllers through the request context: add
   the neutral `NewContextFromLocalsMiddleware("<key>")` (wrapped for the framework) right after it in the same list,
   and read it with `LocalFromContext(ctx, "<key>")`.
 
 ### Bringing your own authentication
 
-- Generate with `--auth none` and put your native authentication in `Authenticated` and `Internal` (or `Route` for
+- Generate with `--auth none` and return your authentication middleware from `GetAuthentication` (the `/v1` group
+  middleware) and, for per-route scopes, your `adapter.ScopeValidator` from `GetScopeValidator`. Its
+  `Validate(scope, tags...)` must return a middleware that implements `adapter.ScopeMiddleware` (`Requirement()`), so
+  `Route` keeps receiving each route's scope and tags.
+- Or keep the slots open and put your native authentication in `Authenticated` and `Internal` (or `Route` for
   per-route rules). With `--auth none` the `/v1` group stays open until you attach one.
-- Or keep the authorization validator slot: return an `adapter.AuthorizationValidator` from `GetAuthorizationValidator`
-  whose `Validate(scope, tags...)` gives a pass-through middleware that still implements
-  `adapter.AuthorizationMiddleware` (`Requirement()`), so `Route` keeps receiving each route's scope and tags while your
-  native handlers authenticate.
 [[- if eq (option "auth") "jwt"]]
 
 ## Token validation
@@ -154,8 +154,8 @@ the route's authorization middleware (full order in `.claude/skills/rest-router.
 | | |
 |---|---|
 | File | `internal/infra/dependency/entrypoint/authorization_validator.go` |
-| Function | `GetAuthorizationValidator() adapter.AuthorizationValidator` |
-| Returns | `adapter.AuthorizationValidator` — validates the token and the route's scopes |
+| Functions | `GetAuthentication() adapter.Middleware` (the `/v1` group) and `GetScopeValidator() adapter.ScopeValidator` (per route) |
+| Returns | the authentication validates the token and puts its claims into the request context; the scope validator checks each route's scope against them |
 | Test hook | the BDD suite signs tokens with a test key served by an `httptest` key-set endpoint |
 [[- end]]
 

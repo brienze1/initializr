@@ -9,7 +9,8 @@ Feature: Route groups and the authentication of the authenticated group
     When I run initializr with args "new go --name orders --module github.com/acme/orders --dir out -o json"
     Then the exit code should be 0
     And the stdout JSON field "result.options.auth" should be "jwt"
-    And the file "out/internal/integration/entrypoint/middleware/authorization.go" should exist
+    And the file "out/internal/integration/entrypoint/middleware/authentication.go" should exist
+    And the file "out/internal/integration/entrypoint/middleware/scope.go" should exist
     And the file "out/internal/integration/webservice/jwk.go" should exist
     And the file "out/test/integration/features/items/items_auth.feature" should exist
     And the file "out/go.mod" should contain "github.com/lestrrat-go/jwx/v2"
@@ -20,8 +21,9 @@ Feature: Route groups and the authentication of the authenticated group
     When I run initializr with args "new go --name orders --module github.com/acme/orders --auth none --dir out -o json"
     Then the exit code should be 0
     And the stdout JSON field "result.options.auth" should be "none"
-    And the file "out/internal/infra/dependency/entrypoint/authorization_validator.go" should contain "attach your authentication middleware here"
-    And the path "out/internal/integration/entrypoint/middleware/authorization.go" should not exist
+    And the file "out/internal/infra/dependency/entrypoint/authentication.go" should contain "attach your authentication middleware here"
+    And the path "out/internal/integration/entrypoint/middleware/authentication.go" should not exist
+    And the path "out/internal/integration/entrypoint/middleware/scope.go" should not exist
     And the path "out/internal/integration/webservice/jwk.go" should not exist
     And the path "out/internal/application/usecase/list_jwk.go" should not exist
     And the path "out/test/integration/mock/jwks.go" should not exist

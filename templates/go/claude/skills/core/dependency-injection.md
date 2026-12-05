@@ -136,23 +136,29 @@ Setters are ONLY for factories that wrap **external infrastructure dependencies*
 - Framework-native HTTP pieces (`SetNativeHttp` in `internal/infra/dependency/server/http_native.go`) — engine setup
   and native middleware a team replaces with its own library; `GetApp()` passes `GetNativeHttp()` to the router
 
-`GetApp()` also composes the route declarations: it builds each controller's declaration from the entrypoint getters
-(the authorization validator included) and passes the list to the router. Route declarations are values, not
-singletons, so they have no getter of their own:
+`GetApp()` also composes the route declarations: it builds the integration router `route.Router(...)` from each
+controller's declaration and the middlewares of the groups, all from the entrypoint getters, and passes it to the
+framework router. Route declarations are values, not singletons, so they have no getter of their own. Native group
+handlers reach the integration router wrapped in `router.Native(...)`:
 
 ```go
 router.FiberRouter(
-    []route.Routes{
+    route.Router(
         route.Health(entrypoint.GetHealthController()),
         route.Item(
             entrypoint.GetItemController(),
-            entrypoint.GetAuthorizationValidator(),
+            entrypoint.GetScopeValidator(),
             entrypoint.GetPayloadValidator(),
             entrypoint.GetPathValidator(),
         ),
-    },
-    entrypoint.GetInternalAuthentication(),
-    []adapter.Middleware{middleware.NewTraceMiddleware(), middleware.NewErrorHandlerMiddleware(entrypoint.GetErrorHandler())},
+        route.ItemInternal(entrypoint.GetItemController(), entrypoint.GetPathValidator()),
+        middleware.NewTraceMiddleware(),
+        middleware.NewErrorHandlerMiddleware(entrypoint.GetErrorHandler()),
+        router.Native(GetNativeHttp().Authenticated...),
+        entrypoint.GetAuthentication(),
+        router.Native(GetNativeHttp().Internal...),
+        entrypoint.GetInternalAuthentication(),
+    ),
     GetNativeHttp(),
 ).Route()
 ```
