@@ -13,6 +13,7 @@ import (
 type fiberRoutes struct {
 	router fiber.Router
 	native func(requirement dto.RouteRequirement) []fiber.Handler
+	groups map[string][]fiber.Handler // native group handlers, keyed by top-level group prefix
 }
 
 type fiberRoute struct {
@@ -23,7 +24,8 @@ type fiberRoute struct {
 }
 
 func (f *fiberRoutes) Group(prefix string, middlewares ...adapter.Middleware) adapter.Router {
-	return &fiberRoutes{router: f.router.Group(prefix, f.handlers(middlewares)...), native: f.native}
+	handlers := append(f.handlers(middlewares), f.groups[prefix]...)
+	return &fiberRoutes{router: f.router.Group(prefix, handlers...), native: f.native}
 }
 
 func (f *fiberRoutes) Get(path string) adapter.Route {
@@ -49,10 +51,6 @@ func (f *fiberRoutes) Delete(path string) adapter.Route {
 func (f *fiberRoutes) handlers(middlewares []adapter.Middleware) []fiber.Handler {
 	handlers := make([]fiber.Handler, 0, len(middlewares))
 	for _, routeMiddleware := range middlewares {
-		if native, isNative := routeMiddleware.(nativeHandlers); isNative {
-			handlers = append(handlers, native...)
-			continue
-		}
 		if scope, isScope := routeMiddleware.(adapter.ScopeMiddleware); isScope && f.native != nil {
 			handlers = append(handlers, f.native(scope.Requirement())...)
 		}

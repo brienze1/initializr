@@ -53,14 +53,15 @@ Feature: Generated APIs declare readable routes once, outside framework code
     """
     And the file "out/internal/integration/entrypoint/route/router.go" should contain the text
     """
-    v1 := app.Group("/v1", r.trace, r.errorHandler, r.nativeAuthenticated, r.authentication)
+    v1 := app.Group("/v1", r.trace, r.errorHandler, r.authentication)
     	r.item.Register(v1)
     """
     And the file "out/internal/integration/entrypoint/route/router.go" should contain the text
     """
-    internal := app.Group("/internal/v1", r.trace, r.errorHandler, r.nativeInternal, r.apiKey)
+    internal := app.Group("/internal/v1", r.trace, r.errorHandler, r.apiKey)
     	r.itemInternal.Register(internal)
     """
+    And the file "out/internal/integration/entrypoint/route/router.go" should not contain "native"
 
   @generate_routes_contract
   Scenario: The item declarations read verb, path, middlewares in run order, then a mandatory named handler
@@ -165,10 +166,11 @@ Feature: Generated APIs declare readable routes once, outside framework code
     And the file "out/internal/infra/server/router/<server>_routes.go" should contain "adapter.ScopeMiddleware"
     And the file "out/internal/infra/server/router/<server>_routes.go" should contain ".Requirement()"
     And the file "out/internal/infra/server/router/<server>_routes.go" should contain "func (r *<server>Route) Handle(handler adapter.Handler)"
-    And the file "out/internal/infra/server/router/native.go" should contain "func Native(handlers ...<handler>) adapter.Middleware"
+    And the path "out/internal/infra/server/router/native.go" should not exist
     And the file "out/internal/infra/server/router/router.go" should contain "r.routes.Register(r.bind(app))"
-    And the file "out/internal/infra/dependency/server/router.go" should contain "router.Native(GetNativeHttp().Authenticated...)"
-    And the file "out/internal/infra/dependency/server/router.go" should contain "router.Native(GetNativeHttp().Internal...)"
+    And the file "out/internal/infra/server/router/router.go" should contain "r.native.Authenticated,"
+    And the file "out/internal/infra/server/router/router.go" should contain "r.native.Internal,"
+    And the file "out/internal/infra/dependency/server/router.go" should not contain "router.Native("
     And the file "out/internal/infra/server/router/native_http.go" should contain "Route         func(requirement dto.RouteRequirement) []<handler>"
     And the path "out/internal/infra/server/router/public_only_routes.go" should not exist
 

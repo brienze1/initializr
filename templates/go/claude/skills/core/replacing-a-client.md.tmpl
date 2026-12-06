@@ -129,8 +129,8 @@ Middleware that ships in the server framework's own type goes in the native HTTP
 [[- end]]
 
 Handlers within a list run in slice order; the router applies recovery, `Engine`, `Global`, the built-in global
-middleware, then per group the neutral list followed by the native list, then per route `Route(requirement)` right before
-the route's scope middleware (full order in `.claude/skills/rest-router.md`).
+middleware, then per group the middleware of `route/router.go` (trace, error handler, then authentication or the API
+key) followed by the native list, then per route `Route(requirement)` right before the route's scope middleware (full order in `.claude/skills/rest-router.md`).
 
 - To reject a request, write the response (and stop the chain); a response already written is never overwritten.
 - `Route` handlers run **after** the `/v1` authentication and **before** the route's scope check: the token's claims

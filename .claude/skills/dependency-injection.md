@@ -138,8 +138,8 @@ Setters are ONLY for factories that wrap **external infrastructure dependencies*
 
 `GetApp()` also composes the route declarations: it builds the integration router `route.Router(...)` from each
 controller's declaration and the middlewares of the groups, all from the entrypoint getters, and passes it to the
-framework router. Route declarations are values, not singletons, so they have no getter of their own. Native group
-handlers reach the integration router wrapped in `router.Native(...)`:
+framework router. Route declarations are values, not singletons, so they have no getter of their own. The native
+group handlers of `GetNativeHttp()` never reach the integration router: the framework router attaches them itself.
 
 ```go
 router.FiberRouter(
@@ -154,9 +154,7 @@ router.FiberRouter(
         route.ItemInternal(entrypoint.GetItemController(), entrypoint.GetPathValidator()),
         middleware.NewTraceMiddleware(),
         middleware.NewErrorHandlerMiddleware(entrypoint.GetErrorHandler()),
-        router.Native(GetNativeHttp().Authenticated...),
         entrypoint.GetAuthentication(),
-        router.Native(GetNativeHttp().Internal...),
         entrypoint.GetInternalAuthentication(),
     ),
     GetNativeHttp(),

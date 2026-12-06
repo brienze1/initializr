@@ -37,12 +37,14 @@ replaced after the owner's code review. R1 to R3 record the new decisions; R4 to
 
 ## R4. Native group handlers and the native per-route hook
 
-- **Decision**: infra wraps `NativeHttp.Authenticated` / `Internal` in `router.Native(handlers...)`, an
-  `adapter.Middleware` that the binding expands into the handlers it holds. The dependency getter passes them to
-  `route.Router(...)` in today's positions. When converting a middleware list, the binding inserts
-  `NativeHttp.Route(requirement)` before each `adapter.ScopeMiddleware`. Both cases use interface type assertions, no
-  `reflect`.
-- **Rationale**: keeps INIT-017 order and semantics while the group setup lives in integration.
+- **Decision**: the binding keeps a map from top-level group prefix to native list (`"/v1"` →
+  `NativeHttp.Authenticated`, `"/internal/v1"` → `NativeHttp.Internal`) and appends that list after the group's own
+  middleware when the group is created; nested groups get none. When converting a middleware list, the binding inserts
+  `NativeHttp.Route(requirement)` before each `adapter.ScopeMiddleware` (interface type assertion, no `reflect`).
+- **Rationale**: the integration router shows only what the app does (code review). Native group handlers now run
+  after authentication, consistent with the per-route native hook.
+- **Alternatives considered**: carrying native lists through the integration router as a wrapped middleware
+  (`router.Native(...)`) — rejected in code review as unreadable.
 
 ## R5. Root path of a sub-group
 

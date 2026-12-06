@@ -56,10 +56,10 @@ and add new ones, and the initializr maintainers, who keep every generated combi
   which reads the claims from the context (user).
 - Q: How is the handler made mandatory? → A: A builder: `items.Post("").WithMiddlewares(...).Handle(i.create)`. A
   verb returns a route that is registered only when `Handle` receives the handler. Handlers are named methods (user).
-- Resolved from code: framework-native group handlers (`NativeHttp.Authenticated` / `Internal`) keep their position.
-  The integration router receives each list as one neutral middleware (built by infra with `router.Native(...)`), and
-  the binding expands it into the framework handlers it wraps. Order is unchanged: trace, error handler, native group,
-  then authentication (`/v1`) or API key (`/internal/v1`).
+- Q: Should the framework-native group handlers appear in the integration router? → A: No — the route file shows only
+  what the app does. The framework binding attaches `NativeHttp.Authenticated` / `Internal` to the `/v1` and
+  `/internal/v1` groups itself, right after the group's own middleware (trace, error handler, then authentication or
+  the API key), so native group handlers run after authentication and can trust the identity (user, code review).
 - Resolved from code: on fiber, group middleware also runs for unmatched paths, so an unknown `/v1/...` path without
   a token now answers `401` instead of `404`. No generated scenario covers that path. Gin, where group middleware
   only wraps matched routes, is unchanged.

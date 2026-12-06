@@ -66,5 +66,12 @@ func (r *router) Route() http.Handler {
 }
 
 func (r *router) bind(app gin.IRouter) adapter.Router {
-	return &ginRoutes{router: app, native: r.native.Route}
+	return &ginRoutes{
+		router: app,
+		native: r.native.Route,
+		groups: map[string][]gin.HandlerFunc{
+			"/v1":          r.native.Authenticated,
+			"/internal/v1": r.native.Internal,
+		},
+	}
 }

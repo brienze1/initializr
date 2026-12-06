@@ -13,6 +13,7 @@ import (
 type ginRoutes struct {
 	router gin.IRouter
 	native func(requirement dto.RouteRequirement) []gin.HandlerFunc
+	groups map[string][]gin.HandlerFunc // native group handlers, keyed by top-level group prefix
 }
 
 type ginRoute struct {
@@ -23,7 +24,8 @@ type ginRoute struct {
 }
 
 func (g *ginRoutes) Group(prefix string, middlewares ...adapter.Middleware) adapter.Router {
-	return &ginRoutes{router: g.router.Group(prefix, g.handlers(middlewares)...), native: g.native}
+	handlers := append(g.handlers(middlewares), g.groups[prefix]...)
+	return &ginRoutes{router: g.router.Group(prefix, handlers...), native: g.native}
 }
 
 func (g *ginRoutes) Get(path string) adapter.Route {
@@ -49,10 +51,6 @@ func (g *ginRoutes) Delete(path string) adapter.Route {
 func (g *ginRoutes) handlers(middlewares []adapter.Middleware) []gin.HandlerFunc {
 	handlers := make([]gin.HandlerFunc, 0, len(middlewares))
 	for _, routeMiddleware := range middlewares {
-		if native, isNative := routeMiddleware.(nativeHandlers); isNative {
-			handlers = append(handlers, native...)
-			continue
-		}
 		if scope, isScope := routeMiddleware.(adapter.ScopeMiddleware); isScope && g.native != nil {
 			handlers = append(handlers, g.native(scope.Requirement())...)
 		}

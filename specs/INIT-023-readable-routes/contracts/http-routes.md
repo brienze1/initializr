@@ -6,10 +6,10 @@
 func (r *router) Register(app adapter.Router) {
     r.health.Register(app)
 
-    v1 := app.Group("/v1", r.trace, r.errorHandler, r.nativeAuthenticated, r.authentication)
+    v1 := app.Group("/v1", r.trace, r.errorHandler, r.authentication)
     r.item.Register(v1)
 
-    internal := app.Group("/internal/v1", r.trace, r.errorHandler, r.nativeInternal, r.apiKey)
+    internal := app.Group("/internal/v1", r.trace, r.errorHandler, r.apiKey)
     r.itemInternal.Register(internal)
 }
 ```

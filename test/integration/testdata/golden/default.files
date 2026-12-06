@@ -113,7 +113,6 @@
 ./internal/infra/server/context/fiber.go
 ./internal/infra/server/middleware/fiber_middleware.go
 ./internal/infra/server/router/fiber_routes.go
-./internal/infra/server/router/native.go
 ./internal/infra/server/router/native_http.go
 ./internal/infra/server/router/router.go
 ./internal/integration/adapter/error_handler.go

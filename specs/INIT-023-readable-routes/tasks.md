@@ -61,9 +61,13 @@ Infrastructure block:
 ## Phase 7: Polish & Cross-Cutting
 
 - [x] T054 Grep `templates/`, `.claude/`, `README.md` and `docs/` for `routegroup`, `route.Route`, `Groups`, `AuthorizationValidator`, `AuthorizationMiddleware` and fix every stale reference to generated code
-- [ ] T055 Run `make gate-full` until green
-- [ ] T056 Build the binary, regenerate the review sandbox and hand it to the owner for code review before the PR merges
+- [x] T055 Run `make gate-full` until green
+- [x] T056 Build the binary, regenerate the review sandbox and hand it to the owner for code review before the PR merges
 - [ ] T057 Run `/refactor-diff` until clean
+- [ ] T058 [US1] Code review: drop the native group middleware from `route/router.go`; the fiber/gin binding attaches
+  `NativeHttp.Authenticated` / `Internal` to the `/v1` / `/internal/v1` groups after their middleware; delete
+  `native.go.tmpl`; update both `rest-router.md`, `dependency-injection.md`, `replacing-a-client.md.tmpl`; re-run the
+  gates and hand a fresh sandbox to the owner
 
 ## Dependencies
 

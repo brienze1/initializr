@@ -13,7 +13,8 @@ key), and hands each controller declaration only the router it lives on. Routes 
 `items.Post("").WithMiddlewares(scope, validations...).Handle(i.create)`. A verb returns a builder that registers the
 route only when it gets its handler, so a handler is mandatory. Token validation moves into a `/v1` group middleware
 that puts the claims into the request context. Routes only add `i.scope.Validate(scope, tags...)`, which reads them.
-The fiber and gin bindings implement the neutral router. They expand `router.Native(...)` group lists and insert
+The fiber and gin bindings implement the neutral router. They attach the native group lists to `/v1` and `/internal/v1` after the group's own
+middleware and insert
 `NativeHttp.Route(requirement)` before each `adapter.ScopeMiddleware`. Served behaviour is unchanged. The first
 iteration (a `Groups` struct, authorization per route, variadic verbs) was replaced after code review; see spec
 Clarifications. Design: [research.md](research.md). Contract: [contracts/http-routes.md](contracts/http-routes.md).
@@ -87,7 +88,7 @@ specs/INIT-023-readable-routes/
 | Integration·In `internal/integration/entrypoint/middleware/` | `options/auth/jwt/.../authentication.go.tmpl` (from `authorization.go.tmpl`), `scope.go.tmpl` (**new**); `options/auth/none/.../open_authentication.go.tmpl` | token check → context claims; scope check from claims |
 | Infrastructure `internal/infra/server/router/` | `options/server/{fiber,gin}/.../router.go.tmpl` | engine + `routes.Register(r.bind(app))` |
 | Infrastructure `internal/infra/server/router/` | `{fiber,gin}_routes.go.tmpl` | `adapter.Router` + `adapter.Route`; expands `Native`, inserts native route handlers |
-| Infrastructure `internal/infra/server/router/` | `native.go.tmpl` (**new**), `public_only_routes.go.tmpl` (replaces `discarded_routes.go.tmpl`, `worker` only) | native group lists as one middleware; worker app |
+| Infrastructure `internal/infra/server/router/` | `public_only_routes.go.tmpl` (replaces `discarded_routes.go.tmpl`, `worker` only) | worker app |
 | Infrastructure `internal/infra/dependency/entrypoint/` | `options/auth/{jwt,none}/.../authentication.go.tmpl`, `scope_validator.go.tmpl` (replace `authorization_validator.go.tmpl`) | `GetAuthentication()`, `GetScopeValidator()` |
 | Infrastructure `internal/infra/dependency/server/` | `options/server/{fiber,gin}/.../router.go.tmpl` | builds `route.Router(...)` from the getters and native lists |
 | Skills | `rest-router.md` (×2), `controllers.md`, `dependency-injection.md`, `replacing-a-client.md.tmpl` | new shape; `make sync-skills` |

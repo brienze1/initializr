@@ -11,6 +11,6 @@ type NativeHttp struct {
 	Engine        func(app *fiber.App)                                   // applied once, right after recovery
 	Route         func(requirement dto.RouteRequirement) []fiber.Handler // each route with a scope check, right before it
 	Global        []fiber.Handler                                        // every route, including /health
-	Authenticated []fiber.Handler                                        // the /v1 group, after the neutral group middleware
-	Internal      []fiber.Handler                                        // the /internal/v1 group, before the internal API-key check
+	Authenticated []fiber.Handler                                        // the /v1 group, after authentication
+	Internal      []fiber.Handler                                        // the /internal/v1 group, after the API-key check
 }

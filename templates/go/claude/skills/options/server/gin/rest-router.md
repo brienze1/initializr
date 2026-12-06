@@ -28,7 +28,6 @@ internal/
         │   └── gin_middleware.go       ← GinMiddleware, GinHandler, UnhandledErrors
         └── router/                     ← Engine + binding of the integration router (Rule 4)
             ├── gin_routes.go           ← ginRoutes (adapter.Router) and ginRoute (adapter.Route) over gin.IRouter
-            ├── native.go               ← Native(handlers...): native gin handlers carried as an adapter.Middleware
             ├── public_only_routes.go   ← publicOnlyRoutes: registers only public routes (worker entrypoint only)
             ├── native_http.go          ← NativeHttp: framework-native handler lists (Rule 8)
             └── router.go               ← Engine setup, then routes.Register(r.bind(app))
@@ -293,7 +292,6 @@ internal/integration/
 internal/infra/server/router/
 ├── router.go                          ← GinRouter(routes, native): engine, then routes.Register(r.bind(app))
 ├── gin_routes.go                      ← ginRoutes / ginRoute: adapter.Router and adapter.Route over gin.IRouter
-├── native.go                          ← Native(handlers...) adapter.Middleware
 ├── public_only_routes.go              ← publicOnlyRoutes: registers only public routes (worker entrypoint only)
 └── native_http.go                     ← NativeHttp struct (native handler lists)
 ```
@@ -348,10 +346,10 @@ router it lives on:
 func (r *router) Register(app adapter.Router) {
     r.health.Register(app)
 
-    v1 := app.Group("/v1", r.trace, r.errorHandler, r.nativeAuthenticated, r.authentication)
+    v1 := app.Group("/v1", r.trace, r.errorHandler, r.authentication)
     r.item.Register(v1)
 
-    internal := app.Group("/internal/v1", r.trace, r.errorHandler, r.nativeInternal, r.apiKey)
+    internal := app.Group("/internal/v1", r.trace, r.errorHandler, r.apiKey)
     r.itemInternal.Register(internal)
 }
 ```
@@ -377,10 +375,27 @@ func (r *router) Register(app adapter.Router) {
 - Scope constants and error codes live next to the routes that use them.
 
 **Binding** — the infra router builds the engine (Rule 8) and binds it once; `ginRoutes` implements `adapter.Router`
-over `gin.IRouter` and `ginRoute` implements the `adapter.Route` builder. `handlers` converts a list of middlewares in
-order: a `Native(...)` middleware expands into its gin handlers in place, and immediately before every middleware that
-implements `adapter.ScopeMiddleware` (an interface type assertion — no reflection) it inserts the native
-`Route(requirement)` handlers for that middleware's `Requirement()`:
+over `gin.IRouter` and `ginRoute` implements the `adapter.Route` builder. `bind` hands the root `ginRoutes` the native
+`Route` function and the native group lists keyed by top-level prefix (`"/v1"` → `NativeHttp.Authenticated`,
+`"/internal/v1"` → `NativeHttp.Internal`). `Group` appends the matching native list **after** the group's converted
+middlewares, so native group handlers run after authentication or the API-key check; child routers get no native
+lists, so a nested `Group("/items")` never repeats them. `handlers` converts a list of middlewares in order and,
+immediately before every middleware that implements `adapter.ScopeMiddleware` (an interface type assertion — no
+reflection), inserts the native `Route(requirement)` handlers for that middleware's `Requirement()`. The integration
+router never sees a native handler — `route/router.go` shows only what the app does:
+```go
+func (r *router) bind(app gin.IRouter) adapter.Router {
+    return &ginRoutes{
+        router: app,
+        native: r.native.Route,
+        groups: map[string][]gin.HandlerFunc{
+            "/v1":          r.native.Authenticated,
+            "/internal/v1": r.native.Internal,
+        },
+    }
+}
+```
+
 ```go
 // File: internal/infra/server/router/gin_routes.go
 package router
@@ -398,6 +413,7 @@ import (
 type ginRoutes struct {
     router gin.IRouter
     native func(requirement dto.RouteRequirement) []gin.HandlerFunc
+    groups map[string][]gin.HandlerFunc // native group handlers, keyed by top-level group prefix
 }
 
 type ginRoute struct {
@@ -408,7 +424,8 @@ type ginRoute struct {
 }
 
 func (g *ginRoutes) Group(prefix string, middlewares ...adapter.Middleware) adapter.Router {
-    return &ginRoutes{router: g.router.Group(prefix, g.handlers(middlewares)...), native: g.native}
+    handlers := append(g.handlers(middlewares), g.groups[prefix]...)
+    return &ginRoutes{router: g.router.Group(prefix, handlers...), native: g.native}
 }
 
 func (g *ginRoutes) Get(path string) adapter.Route {
@@ -434,10 +451,6 @@ func (g *ginRoutes) Delete(path string) adapter.Route {
 func (g *ginRoutes) handlers(middlewares []adapter.Middleware) []gin.HandlerFunc {
     handlers := make([]gin.HandlerFunc, 0, len(middlewares))
     for _, routeMiddleware := range middlewares {
-        if native, isNative := routeMiddleware.(nativeHandlers); isNative {
-            handlers = append(handlers, native...)
-            continue
-        }
         if scope, isScope := routeMiddleware.(adapter.ScopeMiddleware); isScope && g.native != nil {
             handlers = append(handlers, g.native(scope.Requirement())...)
         }
@@ -453,31 +466,6 @@ func (r *ginRoute) WithMiddlewares(middlewares ...adapter.Middleware) adapter.Ro
 
 func (r *ginRoute) Handle(handler adapter.Handler) {
     r.register(r.path, r.routes.handlers(append(slices.Clone(r.middlewares), handler))...)
-}
-```
-
-**Native group handlers reach the integration router as a middleware** — `router.Native(...)` wraps gin handlers in
-an `adapter.Middleware` the binding expands in place, so `NativeHttp.Authenticated` and `NativeHttp.Internal` take
-their slot in the group middleware lists declared by `route/router.go` without the integration layer importing gin:
-```go
-// File: internal/infra/server/router/native.go
-package router
-
-import (
-    "github.com/gin-gonic/gin"
-
-    "myproject/internal/integration/adapter"
-)
-
-type nativeHandlers []gin.HandlerFunc
-
-// Native carries framework-native handlers through the neutral router; the binding expands them in place.
-func Native(handlers ...gin.HandlerFunc) adapter.Middleware {
-    return nativeHandlers(handlers)
-}
-
-func (n nativeHandlers) Handle(ctx adapter.MiddlewareContext) error {
-    return ctx.Next()
 }
 ```
 
@@ -659,16 +647,16 @@ import (
 // NativeHttp holds framework-native handlers. Within each list, handlers run in slice order.
 type NativeHttp struct {
     Engine        func(app *gin.Engine)                                    // applied once, right after recovery
-    Route         func(requirement dto.RouteRequirement) []gin.HandlerFunc // each route that declares a requirement, before authorization
+    Route         func(requirement dto.RouteRequirement) []gin.HandlerFunc // each route with a scope check, right before it
     Global        []gin.HandlerFunc                                        // every route, including /health
-    Authenticated []gin.HandlerFunc                                        // the /v1 group, after the neutral group middleware
-    Internal      []gin.HandlerFunc                                        // the /internal/v1 group, before the internal API-key check
+    Authenticated []gin.HandlerFunc                                        // the /v1 group, after authentication
+    Internal      []gin.HandlerFunc                                        // the /internal/v1 group, after the API-key check
 }
 ```
 
-A nil `Engine` or `Route` applies nothing; nil lists apply nothing. `Engine`, `Global` and `Route` are applied by the
-infra router and its binding; `Authenticated` and `Internal` reach the integration router as `router.Native(...)`
-middlewares passed by `GetApp()` (Example 5), and the binding expands them in place. Everything runs in this order:
+A nil `Engine` or `Route` applies nothing; nil lists apply nothing. All of them are applied by the infra router and
+its binding (`bind`, Rule 4) — the integration router in `route/router.go` never receives a native handler.
+Everything runs in this order:
 
 1. **Recovery** — `gin.RecoveryWithWriter(io.Discard)`.
 2. **`Engine(app)`** — applied once on the `*gin.Engine`. With telemetry enabled the default `Engine` in `GetNativeHttp()`
@@ -676,9 +664,9 @@ middlewares passed by `GetApp()` (Example 5), and the binding expands them in pl
 3. **`Global`** — every route, including `/health`.
 4. **Built-in global middleware** — `middleware.UnhandledErrors()` (answers `500` for errors nothing handled), then
    CORS (`middleware.GinMiddleware(integrationMiddleware.NewCorsMiddleware())`).
-5. **Per group** (declared in `route/router.go`) — trace, error handler, then on `/v1` the native `Authenticated`
-   handlers followed by the authentication middleware, or on `/internal/v1` the native `Internal` handlers followed by
-   the internal API-key check. `/health` is in neither group.
+5. **Per group** — the group middlewares declared in `route/router.go` (trace, error handler, then the authentication
+   middleware on `/v1` or the internal API-key check on `/internal/v1`), then the native group list the binding
+   appends after them: `Authenticated` on `/v1`, `Internal` on `/internal/v1`. `/health` is in neither group.
 6. **Per route** — the route's middlewares in the order passed to `WithMiddlewares(...)`, then the handler from
    `Handle`: for an authenticated route `Route(requirement)`, then the scope check, then path/query validation and
    payload validation. The binding (`ginRoutes.handlers`, Rule 4) inserts the `Route(requirement)` handlers immediately
@@ -746,8 +734,8 @@ Native gin handlers attach through the `router.NativeHttp` returned by `GetNativ
 |---|---|
 | `Engine` | the `*gin.Engine`, once, right after recovery |
 | `Global` | every route, including `/health` |
-| `Authenticated` | the `/v1` group, after trace and the error handler, before authentication |
-| `Internal` | the `/internal/v1` group, after trace and the error handler, before the API-key check |
+| `Authenticated` | the `/v1` group, after trace, the error handler and authentication |
+| `Internal` | the `/internal/v1` group, after trace, the error handler and the API-key check |
 | `Route(requirement)` | each route with a scope middleware, right before it (after authentication) |
 
 The infra router only builds the engine and binds it; the groups are opened by `route/router.go`:
@@ -788,8 +776,9 @@ func (r *router) Route() http.Handler {
 - **Adding platform middleware is a `GetNativeHttp()` change**, never a router edit: put the handler in the list that
   matches where it must run.
 - **The internal key is compared in constant time** and an empty configured key rejects every call (secure default).
-- Group middlewares (trace, error handler) apply to `/v1` and `/internal/v1` alike; the native group list and then the
-  authentication or internal guard run after them so their errors get the standard error DTO.
+- Group middlewares (trace, error handler) apply to `/v1` and `/internal/v1` alike; the authentication or internal
+  guard runs after them so its errors get the standard error DTO, and the native group list runs after the guard, so
+  native group handlers can trust the identity.
 
 ## Pre-Built Validator Implementations
 
@@ -1572,7 +1561,14 @@ func (r *router) Route() http.Handler {
 }
 
 func (r *router) bind(app gin.IRouter) adapter.Router {
-    return &ginRoutes{router: app, native: r.native.Route}
+    return &ginRoutes{
+        router: app,
+        native: r.native.Route,
+        groups: map[string][]gin.HandlerFunc{
+            "/v1":          r.native.Authenticated,
+            "/internal/v1": r.native.Internal,
+        },
+    }
 }
 ```
 
@@ -1605,15 +1601,13 @@ package route
 import "myproject/internal/integration/adapter"
 
 type router struct {
-    health              Routes
-    item                Routes
-    itemInternal        Routes
-    trace               adapter.Middleware
-    errorHandler        adapter.Middleware
-    nativeAuthenticated adapter.Middleware
-    authentication      adapter.Middleware
-    nativeInternal      adapter.Middleware
-    apiKey              adapter.Middleware
+    health         Routes
+    item           Routes
+    itemInternal   Routes
+    trace          adapter.Middleware
+    errorHandler   adapter.Middleware
+    authentication adapter.Middleware
+    apiKey         adapter.Middleware
 }
 
 func Router(
@@ -1622,38 +1616,34 @@ func Router(
     itemInternal Routes,
     trace adapter.Middleware,
     errorHandler adapter.Middleware,
-    nativeAuthenticated adapter.Middleware,
     authentication adapter.Middleware,
-    nativeInternal adapter.Middleware,
     apiKey adapter.Middleware,
 ) Routes {
     return &router{
-        health:              health,
-        item:                item,
-        itemInternal:        itemInternal,
-        trace:               trace,
-        errorHandler:        errorHandler,
-        nativeAuthenticated: nativeAuthenticated,
-        authentication:      authentication,
-        nativeInternal:      nativeInternal,
-        apiKey:              apiKey,
+        health:         health,
+        item:           item,
+        itemInternal:   itemInternal,
+        trace:          trace,
+        errorHandler:   errorHandler,
+        authentication: authentication,
+        apiKey:         apiKey,
     }
 }
 
 func (r *router) Register(app adapter.Router) {
     r.health.Register(app)
 
-    v1 := app.Group("/v1", r.trace, r.errorHandler, r.nativeAuthenticated, r.authentication)
+    v1 := app.Group("/v1", r.trace, r.errorHandler, r.authentication)
     r.item.Register(v1)
 
-    internal := app.Group("/internal/v1", r.trace, r.errorHandler, r.nativeInternal, r.apiKey)
+    internal := app.Group("/internal/v1", r.trace, r.errorHandler, r.apiKey)
     r.itemInternal.Register(internal)
 }
 ```
 
-Groups and their middlewares are read here, top to bottom: `/v1` runs trace, the error handler, the native
-`Authenticated` handlers and authentication; `/internal/v1` runs trace, the error handler, the native `Internal`
-handlers and the API-key check. Each declaration receives only the router it lives on.
+Groups and their middlewares are read here, top to bottom: `/v1` runs trace, the error handler and authentication;
+`/internal/v1` runs trace, the error handler and the API-key check. Each declaration receives only the router it lives
+on. Native group handlers are not listed here: the binding appends them after these middlewares (Rule 4).
 
 ---
 
@@ -1836,9 +1826,9 @@ cannot fail, so it returns no error.
 
 The router is built once by the infra dependency factory: `GetApp()` builds the integration router `route.Router(...)`
 from every declaration (`route.Health(...)`, `route.Item(...)`, `route.ItemInternal(...)`) and the group middlewares in
-run order — trace, error handler, then for `/v1` the native `Authenticated` list wrapped in `router.Native(...)` and
-`entrypoint.GetAuthentication()`, and for `/internal/v1` the native `Internal` list wrapped in `router.Native(...)` and
-`entrypoint.GetInternalAuthentication()` — and hands it to `router.GinRouter` with `GetNativeHttp()`.
+run order — trace, error handler, `entrypoint.GetAuthentication()` for `/v1` and
+`entrypoint.GetInternalAuthentication()` for `/internal/v1` — and hands it to `router.GinRouter` with `GetNativeHttp()`,
+whose lists the binding applies.
 
 ```go
 // File: internal/infra/dependency/server/router.go
@@ -1872,9 +1862,7 @@ func GetApp() http.Handler {
                     route.ItemInternal(entrypoint.GetItemController(), entrypoint.GetPathValidator()),
                     middleware.NewTraceMiddleware(),
                     middleware.NewErrorHandlerMiddleware(entrypoint.GetErrorHandler()),
-                    router.Native(GetNativeHttp().Authenticated...),
                     entrypoint.GetAuthentication(),
-                    router.Native(GetNativeHttp().Internal...),
                     entrypoint.GetInternalAuthentication(),
                 ),
                 GetNativeHttp(),
@@ -2128,7 +2116,7 @@ When creating or reviewing router infrastructure, verify every item:
 - [ ] Custom middlewares live in `integration/entrypoint/middleware/`
 - [ ] Validator, `Router` and `Route` adapter interfaces live in `integration/adapter/` (the implementing layer); the scope middleware implements `adapter.ScopeMiddleware`
 - [ ] Error codes passed to validators for consistent error responses
-- [ ] Native HTTP order: recovery → `Engine` → `Global` → unhandled errors → CORS → trace → error handler → `Authenticated` + authentication / `Internal` + API-key check → `Route(requirement)` (inserted by `ginRoutes` before each `adapter.ScopeMiddleware`) → scope → validation → handler
-- [ ] Native gin handlers attached only in `GetNativeHttp()` (`internal/infra/dependency/server/http_native.go`), never by editing the router; `Authenticated`/`Internal` reach the integration router through `router.Native(...)`
+- [ ] Native HTTP order: recovery → `Engine` → `Global` → unhandled errors → CORS → trace → error handler → authentication + `Authenticated` / API-key check + `Internal` → `Route(requirement)` (inserted by `ginRoutes` before each `adapter.ScopeMiddleware`) → scope → validation → handler
+- [ ] Native gin handlers attached only in `GetNativeHttp()` (`internal/infra/dependency/server/http_native.go`), never by editing the router; `Authenticated`/`Internal` are appended by the binding after the group's authentication / API-key check, never listed in `route/router.go`
 - [ ] Error handler never overwrites a response already written (`ctx.Written()`)
 - [ ] Follows the comments skill — no inline comments, no unnecessary Go doc comments (see comments.md)

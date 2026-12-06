@@ -11,6 +11,6 @@ type NativeHttp struct {
 	Engine        func(app *gin.Engine)                                    // applied once, right after recovery
 	Route         func(requirement dto.RouteRequirement) []gin.HandlerFunc // each route with a scope check, right before it
 	Global        []gin.HandlerFunc                                        // every route, including /health
-	Authenticated []gin.HandlerFunc                                        // the /v1 group, after the neutral group middleware
-	Internal      []gin.HandlerFunc                                        // the /internal/v1 group, before the internal API-key check
+	Authenticated []gin.HandlerFunc                                        // the /v1 group, after authentication
+	Internal      []gin.HandlerFunc                                        // the /internal/v1 group, after the API-key check
 }

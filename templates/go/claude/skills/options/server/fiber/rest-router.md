@@ -28,7 +28,6 @@ internal/
         │   └── fiber_middleware.go     ← FiberMiddleware, UnhandledErrors
         └── router/                     ← Binds the declared routes (Rule 4)
             ├── fiber_routes.go         ← fiberRoutes (adapter.Router) + fiberRoute (adapter.Route builder)
-            ├── native.go               ← Native(handlers...): native handlers as an adapter.Middleware
             ├── native_http.go          ← NativeHttp: framework-native handler lists (Rule 8)
             ├── public_only_routes.go   ← publicOnlyRoutes, discardedRoutes, discardedRoute (worker entrypoint only)
             └── router.go               ← Engine setup, then Register on the bound app
@@ -217,7 +216,6 @@ internal/integration/
 internal/infra/server/router/
 ├── router.go                          ← FiberRouter(routes, native): engine, then routes.Register(r.bind(app))
 ├── fiber_routes.go                    ← fiberRoutes / fiberRoute: adapter.Router / adapter.Route over a fiber.Router
-├── native.go                          ← Native(handlers...) adapter.Middleware
 ├── public_only_routes.go              ← publicOnlyRoutes: only the public routes (worker entrypoint only)
 └── native_http.go                     ← NativeHttp struct (native handler lists)
 ```
@@ -262,16 +260,17 @@ type Routes interface {
 ```
 
 **The integration router** — holds every declaration and the group middlewares, and reads like the route table:
-health on the app, `/v1` with trace, error handler, the native `Authenticated` handlers and authentication, and
-`/internal/v1` with trace, error handler, the native `Internal` handlers and the API-key check (Example 1):
+health on the app, `/v1` with trace, error handler and authentication, and `/internal/v1` with trace, error handler
+and the API-key check (Example 1). It shows only what the app does — native group handlers never appear here; the
+binding appends them (see *Binding* below):
 ```go
 func (r *router) Register(app adapter.Router) {
     r.health.Register(app)
 
-    v1 := app.Group("/v1", r.trace, r.errorHandler, r.nativeAuthenticated, r.authentication)
+    v1 := app.Group("/v1", r.trace, r.errorHandler, r.authentication)
     r.item.Register(v1)
 
-    internal := app.Group("/internal/v1", r.trace, r.errorHandler, r.nativeInternal, r.apiKey)
+    internal := app.Group("/internal/v1", r.trace, r.errorHandler, r.apiKey)
     r.itemInternal.Register(internal)
 }
 ```
@@ -316,9 +315,11 @@ func (i *item) Register(v1 adapter.Router) {
 - Scope constants and error codes live next to the routes that use them.
 
 **Binding** — `fiberRoutes` implements `adapter.Router` over a `fiber.Router` and `fiberRoute` implements the
-`adapter.Route` builder. While converting middlewares, `handlers` expands `Native(...)` middlewares into their native
-Fiber handlers in place, and inserts the native `Route(requirement)` handlers (Rule 8) immediately before every
-middleware that implements `adapter.ScopeMiddleware` — plain interface type assertions, no reflection:
+`adapter.Route` builder. `Group` converts the group's middlewares and then appends the native group handlers bound
+for that prefix (`groups`: `NativeHttp.Authenticated` for `/v1`, `NativeHttp.Internal` for `/internal/v1`); child
+routers get no `groups`, so a nested `Group("/items")` never repeats them. While converting middlewares, `handlers`
+inserts the native `Route(requirement)` handlers (Rule 8) immediately before every middleware that implements
+`adapter.ScopeMiddleware` — a plain interface type assertion, no reflection:
 ```go
 // File: internal/infra/server/router/fiber_routes.go
 package router
@@ -336,6 +337,7 @@ import (
 type fiberRoutes struct {
     router fiber.Router
     native func(requirement dto.RouteRequirement) []fiber.Handler
+    groups map[string][]fiber.Handler // native group handlers, keyed by top-level group prefix
 }
 
 type fiberRoute struct {
@@ -346,7 +348,8 @@ type fiberRoute struct {
 }
 
 func (f *fiberRoutes) Group(prefix string, middlewares ...adapter.Middleware) adapter.Router {
-    return &fiberRoutes{router: f.router.Group(prefix, f.handlers(middlewares)...), native: f.native}
+    handlers := append(f.handlers(middlewares), f.groups[prefix]...)
+    return &fiberRoutes{router: f.router.Group(prefix, handlers...), native: f.native}
 }
 
 func (f *fiberRoutes) Get(path string) adapter.Route {
@@ -372,10 +375,6 @@ func (f *fiberRoutes) Delete(path string) adapter.Route {
 func (f *fiberRoutes) handlers(middlewares []adapter.Middleware) []fiber.Handler {
     handlers := make([]fiber.Handler, 0, len(middlewares))
     for _, routeMiddleware := range middlewares {
-        if native, isNative := routeMiddleware.(nativeHandlers); isNative {
-            handlers = append(handlers, native...)
-            continue
-        }
         if scope, isScope := routeMiddleware.(adapter.ScopeMiddleware); isScope && f.native != nil {
             handlers = append(handlers, f.native(scope.Requirement())...)
         }
@@ -394,35 +393,18 @@ func (r *fiberRoute) Handle(handler adapter.Handler) {
 }
 ```
 
-**Native handlers through the neutral router** — the native `Authenticated` and `Internal` lists reach the integration
-router as ordinary `adapter.Middleware` values built with `router.Native(...)` in the dependency getter (Example 4); the
-binding expands them back into the Fiber handlers:
-```go
-// File: internal/infra/server/router/native.go
-package router
-
-import (
-    "github.com/gofiber/fiber/v2"
-
-    "myproject/internal/integration/adapter"
-)
-
-type nativeHandlers []fiber.Handler
-
-// Native carries framework-native handlers through the neutral router; the binding expands them in place.
-func Native(handlers ...fiber.Handler) adapter.Middleware {
-    return nativeHandlers(handlers)
-}
-
-func (n nativeHandlers) Handle(ctx adapter.MiddlewareContext) error {
-    return ctx.Next()
-}
-```
-
-The Fiber router binds the app once and hands it to the integration router (Example 1):
+The Fiber router binds the app once — with the `Route` function and the native group lists — and hands it to the
+integration router (Example 1):
 ```go
 func (r *router) bind(app fiber.Router) adapter.Router {
-    return &fiberRoutes{router: app, native: r.native.Route}
+    return &fiberRoutes{
+        router: app,
+        native: r.native.Route,
+        groups: map[string][]fiber.Handler{
+            "/v1":          r.native.Authenticated,
+            "/internal/v1": r.native.Internal,
+        },
+    }
 }
 ```
 
@@ -574,10 +556,10 @@ import (
 // NativeHttp holds framework-native handlers. Within each list, handlers run in slice order.
 type NativeHttp struct {
     Engine        func(app *fiber.App)                                   // applied once, right after recovery
-    Route         func(requirement dto.RouteRequirement) []fiber.Handler // each route that declares a requirement, before authorization
+    Route         func(requirement dto.RouteRequirement) []fiber.Handler // each route with a scope check, right before it
     Global        []fiber.Handler                                        // every route, including /health
-    Authenticated []fiber.Handler                                        // the /v1 group, after the neutral group middleware
-    Internal      []fiber.Handler                                        // the /internal/v1 group, before the internal API-key check
+    Authenticated []fiber.Handler                                        // the /v1 group, after authentication
+    Internal      []fiber.Handler                                        // the /internal/v1 group, after the API-key check
 }
 ```
 
@@ -590,8 +572,8 @@ A nil `Engine` or `Route` applies nothing; nil lists apply nothing. The router a
 4. **Built-in global middleware** — unhandled errors (the app error handler, `middleware.UnhandledErrors`, set in
    `fiber.Config`), then CORS (`middleware.FiberMiddleware(integrationMiddleware.NewCorsMiddleware())`).
 5. **Per group** — the group middlewares declared by the integration router (Rule 9): trace, error handler, then
-   `Authenticated` and authentication on `/v1`, or `Internal` and the internal API-key check on `/internal/v1`.
-   `/health` is in neither group.
+   authentication on `/v1` or the internal API-key check on `/internal/v1`; then the native group list the binding
+   appends for that prefix — `Authenticated` on `/v1`, `Internal` on `/internal/v1`. `/health` is in neither group.
 6. **Per route** — the route's middlewares in the order they were passed to `WithMiddlewares`: for a route with a scope
    check, `Route(requirement)` then the scope middleware, then path/query validation, payload validation, then the
    handler passed to `Handle`. The binding (`fiberRoutes.handlers`, Rule 4) inserts the `Route(requirement)` handlers
@@ -601,9 +583,10 @@ A nil `Engine` or `Route` applies nothing; nil lists apply nothing. The router a
 Within each list, handlers run in slice order.
 
 The group middlewares reach the integration router as `adapter.Middleware` values, in the order the dependency factory
-passes them to `route.Router(...)` (Example 4); the native `Authenticated` and `Internal` lists travel among them wrapped
-with `router.Native(...)` and are expanded back into Fiber handlers by the binding. `Engine`, `Global` and `Route` arrive
-at the Fiber router as `r.native` from `GetNativeHttp()`.
+passes them to `route.Router(...)` (Example 4). The native lists never reach the integration layer: they arrive at the
+Fiber router as `r.native` from `GetNativeHttp()`; `Engine` and `Global` are applied on the app, and `bind` hands
+`Route` and the `Authenticated` / `Internal` lists (keyed by `/v1` and `/internal/v1`) to `fiberRoutes`, whose `Group`
+appends the list after that group's middlewares.
 
 #### Native handler rules
 
@@ -613,6 +596,8 @@ at the Fiber router as `r.native` from `GetNativeHttp()`.
   too.
 - **An error without a written response is handled as before** — inside a group it is mapped by the error handler;
   elsewhere `UnhandledErrors` delegates to `fiber.DefaultErrorHandler`.
+- **Native group handlers run after authentication / the API-key check**: an `Authenticated` handler can trust the
+  identity the `/v1` authentication established; an `Internal` handler runs only for calls that passed the API key.
 - **`Route(requirement)` handlers run after authentication and before the scope check**: on `/v1` the group's
   authentication has already validated the token, so they can trust the identity it established, but the route's scope
   has not been checked yet.
@@ -654,8 +639,8 @@ without touching the routers, controllers, DTOs or routes:
 | Group | Prefix | Group middlewares, in order | Authentication | Attachment point |
 |---|---|---|---|---|
 | public | none | none | none | — (health checks, nothing that reads or writes data) |
-| authenticated | `/v1` | trace, error handler, native `Authenticated`, authentication | the group's authentication middleware from `entrypoint.GetAuthentication()`; per route, the scope middleware `i.scope.Validate(scope)` from `entrypoint.GetScopeValidator()` | the getters: return your `adapter.Middleware` / `adapter.ScopeValidator` |
-| internal | `/internal/v1` | trace, error handler, native `Internal`, API key | API-key header (`INTERNAL_API_KEY_HEADER` / `INTERNAL_API_KEY`), from `entrypoint.GetInternalAuthentication()` | the getter: return your `adapter.Middleware` |
+| authenticated | `/v1` | trace, error handler, authentication, then native `Authenticated` (appended by the binding) | the group's authentication middleware from `entrypoint.GetAuthentication()`; per route, the scope middleware `i.scope.Validate(scope)` from `entrypoint.GetScopeValidator()` | the getters: return your `adapter.Middleware` / `adapter.ScopeValidator` |
+| internal | `/internal/v1` | trace, error handler, API key, then native `Internal` (appended by the binding) | API-key header (`INTERNAL_API_KEY_HEADER` / `INTERNAL_API_KEY`), from `entrypoint.GetInternalAuthentication()` | the getter: return your `adapter.Middleware` |
 
 Native Fiber handlers attach through the `router.NativeHttp` returned by `GetNativeHttp()` in
 `internal/infra/dependency/server/http_native.go` — the only file a team edits for them (order in Rule 8):
@@ -664,18 +649,18 @@ Native Fiber handlers attach through the `router.NativeHttp` returned by `GetNat
 |---|---|
 | `Engine` | the `*fiber.App`, once, right after recovery |
 | `Global` | every route, including `/health` |
-| `Authenticated` | the `/v1` group, after trace and error handler, before authentication |
-| `Internal` | the `/internal/v1` group, after trace and error handler, before the API-key check |
+| `Authenticated` | the `/v1` group, after trace, error handler and authentication |
+| `Internal` | the `/internal/v1` group, after trace, error handler and the API-key check |
 | `Route(requirement)` | each route with a scope middleware, immediately before it (after authentication) |
 
 ```go
 func (r *router) Register(app adapter.Router) {
     r.health.Register(app)
 
-    v1 := app.Group("/v1", r.trace, r.errorHandler, r.nativeAuthenticated, r.authentication)
+    v1 := app.Group("/v1", r.trace, r.errorHandler, r.authentication)
     r.item.Register(v1)
 
-    internal := app.Group("/internal/v1", r.trace, r.errorHandler, r.nativeInternal, r.apiKey)
+    internal := app.Group("/internal/v1", r.trace, r.errorHandler, r.apiKey)
     r.itemInternal.Register(internal)
 }
 ```
@@ -698,8 +683,11 @@ func (r *router) Register(app adapter.Router) {
 - **Adding platform middleware is a `GetNativeHttp()` change**, never a router edit: put the handler in the list that
   matches where it must run.
 - **The internal key is compared in constant time** and an empty configured key rejects every call (secure default).
-- Group middlewares (trace, error handler) apply to `/v1` and `/internal/v1` alike; the native group list and then
-  authentication or the internal guard run after them so their errors get the standard error DTO.
+- Group middlewares (trace, error handler) apply to `/v1` and `/internal/v1` alike; authentication or the internal
+  guard, and then the native group list, run after them so their errors get the standard error DTO.
+- **The route file shows only what the app does.** `route/router.go` lists the neutral group middlewares only; the
+  native `Authenticated` / `Internal` lists are attached by the binding (`bind` keys them by `/v1` and `/internal/v1`),
+  never passed through the integration layer.
 - **Worker-only mode** (generated with a worker entrypoint, running in worker mode): `FiberRouter` receives a
   `servesApi` flag; when it is false, `Route()` registers through `publicOnlyRoutes{Router: r.bind(app)}` — its `Group`
   returns `discardedRoutes{}`, whose verbs return a `discardedRoute{}` that registers nothing — so only the routes
@@ -1463,15 +1451,13 @@ package route
 import "myproject/internal/integration/adapter"
 
 type router struct {
-    health              Routes
-    item                Routes
-    itemInternal        Routes
-    trace               adapter.Middleware
-    errorHandler        adapter.Middleware
-    nativeAuthenticated adapter.Middleware
-    authentication      adapter.Middleware
-    nativeInternal      adapter.Middleware
-    apiKey              adapter.Middleware
+    health         Routes
+    item           Routes
+    itemInternal   Routes
+    trace          adapter.Middleware
+    errorHandler   adapter.Middleware
+    authentication adapter.Middleware
+    apiKey         adapter.Middleware
 }
 
 func Router(
@@ -1480,31 +1466,27 @@ func Router(
     itemInternal Routes,
     trace adapter.Middleware,
     errorHandler adapter.Middleware,
-    nativeAuthenticated adapter.Middleware,
     authentication adapter.Middleware,
-    nativeInternal adapter.Middleware,
     apiKey adapter.Middleware,
 ) Routes {
     return &router{
-        health:              health,
-        item:                item,
-        itemInternal:        itemInternal,
-        trace:               trace,
-        errorHandler:        errorHandler,
-        nativeAuthenticated: nativeAuthenticated,
-        authentication:      authentication,
-        nativeInternal:      nativeInternal,
-        apiKey:              apiKey,
+        health:         health,
+        item:           item,
+        itemInternal:   itemInternal,
+        trace:          trace,
+        errorHandler:   errorHandler,
+        authentication: authentication,
+        apiKey:         apiKey,
     }
 }
 
 func (r *router) Register(app adapter.Router) {
     r.health.Register(app)
 
-    v1 := app.Group("/v1", r.trace, r.errorHandler, r.nativeAuthenticated, r.authentication)
+    v1 := app.Group("/v1", r.trace, r.errorHandler, r.authentication)
     r.item.Register(v1)
 
-    internal := app.Group("/internal/v1", r.trace, r.errorHandler, r.nativeInternal, r.apiKey)
+    internal := app.Group("/internal/v1", r.trace, r.errorHandler, r.apiKey)
     r.itemInternal.Register(internal)
 }
 ```
@@ -1554,12 +1536,20 @@ func (r *router) Route() *fiber.App {
 }
 
 func (r *router) bind(app fiber.Router) adapter.Router {
-    return &fiberRoutes{router: app, native: r.native.Route}
+    return &fiberRoutes{
+        router: app,
+        native: r.native.Route,
+        groups: map[string][]fiber.Handler{
+            "/v1":          r.native.Authenticated,
+            "/internal/v1": r.native.Internal,
+        },
+    }
 }
 ```
 
 The Fiber router only builds the engine (recovery, native `Engine`, native `Global`, CORS) and calls `Register` once
-on the bound app; it receives neither the group middlewares nor any validator. `fiberRoutes` (Rule 4) completes the
+on the bound app; it receives neither the group middlewares nor any validator, and `bind` attaches the native
+`Authenticated` / `Internal` lists to their groups. `fiberRoutes` (Rule 4) completes the
 binding. With a worker entrypoint, `FiberRouter` also takes a `servesApi bool` and `Route()` registers through
 `publicOnlyRoutes` when it is false (Rule 9).
 
@@ -1747,10 +1737,10 @@ returns no error.
 
 The router is built once by the infra dependency factory: `GetApp()` builds the integration router with
 `route.Router(...)` — every declaration (`route.Health(...)`, `route.Item(...)`, `route.ItemInternal(...)`) from the
-entrypoint getters, then the group middlewares in pipeline order: trace, error handler, the native `Authenticated` list
-wrapped with `router.Native(...)`, authentication from `entrypoint.GetAuthentication()`, the native `Internal` list
-wrapped with `router.Native(...)` and the API-key check from `entrypoint.GetInternalAuthentication()`. The item
-declaration receives the scope validator from `entrypoint.GetScopeValidator()` with the other validators.
+entrypoint getters, then the group middlewares in pipeline order: trace, error handler, authentication from
+`entrypoint.GetAuthentication()` and the API-key check from `entrypoint.GetInternalAuthentication()`. The item
+declaration receives the scope validator from `entrypoint.GetScopeValidator()` with the other validators. The native
+lists go to the Fiber router only, as `GetNativeHttp()`.
 
 ```go
 // File: internal/infra/dependency/server/router.go
@@ -1785,9 +1775,7 @@ func GetApp() *fiber.App {
                     route.ItemInternal(entrypoint.GetItemController(), entrypoint.GetPathValidator()),
                     middleware.NewTraceMiddleware(),
                     middleware.NewErrorHandlerMiddleware(entrypoint.GetErrorHandler()),
-                    router.Native(GetNativeHttp().Authenticated...),
                     entrypoint.GetAuthentication(),
-                    router.Native(GetNativeHttp().Internal...),
                     entrypoint.GetInternalAuthentication(),
                 ),
                 GetNativeHttp(),
@@ -2020,10 +2008,10 @@ When creating or reviewing router infrastructure, verify every item:
 - [ ] `FiberMiddleware()` adapter converts `adapter.Middleware` → `fiber.Handler`
 - [ ] Integration layer has ZERO framework imports (no HTTP framework packages)
 - [ ] Routes declared in `internal/integration/entrypoint/route/`, one declaration per controller area (struct + constructor returning `Routes` + `Register(router adapter.Router)` receiving only the router it lives on + named handler methods), no framework import
-- [ ] Groups and their middlewares declared by the integration router (`route/router.go`, `func (r *router) Register(app adapter.Router)`): health on the app, `/v1` (trace, error handler, native `Authenticated`, authentication), `/internal/v1` (trace, error handler, native `Internal`, API key)
+- [ ] Groups and their middlewares declared by the integration router (`route/router.go`, `func (r *router) Register(app adapter.Router)`): health on the app, `/v1` (trace, error handler, authentication), `/internal/v1` (trace, error handler, API key); no native handlers in it
 - [ ] Declarations read group → verb → path → `WithMiddlewares(...)` in run order → `Handle(handler)`; every route ends with `Handle`; a sub-group's root path is `""`, never `"/"`
 - [ ] Fiber router only builds the engine (recovery, `Engine`, `Global`, CORS) and calls `r.routes.Register(r.bind(app))` — no route or group code in infra
-- [ ] `fiberRoutes` / `fiberRoute` implement `adapter.Router` / `adapter.Route`; `handlers` expands `router.Native(...)` and inserts `Route(requirement)` before every `adapter.ScopeMiddleware`
+- [ ] `fiberRoutes` / `fiberRoute` implement `adapter.Router` / `adapter.Route`; `bind` keys the native `Authenticated` / `Internal` lists by `/v1` / `/internal/v1` and `Group` appends them after the group's middlewares (child routers get none); `handlers` inserts `Route(requirement)` before every `adapter.ScopeMiddleware`
 - [ ] In worker-only mode the routes register through `publicOnlyRoutes` and the `RTE-01404` catch-all is installed after `Register`
 - [ ] Token validation is the `/v1` group authentication middleware; `/v1` routes pass `i.scope.Validate(scope[, tags...])` as their first middleware; public and internal routes take none
 - [ ] Validation via middlewares built from injected validators (payload, path; query once a route needs it), passed before the handler
@@ -2032,7 +2020,7 @@ When creating or reviewing router infrastructure, verify every item:
 - [ ] Custom middlewares live in `integration/entrypoint/middleware/`
 - [ ] Validator adapter interfaces live in `integration/adapter/` (the implementing layer)
 - [ ] Error codes passed to validators for consistent error responses
-- [ ] Native HTTP order: recovery → `Engine` → `Global` → unhandled errors (app error handler) → CORS → trace → error handler → `Authenticated` + authentication / `Internal` + API-key check → `Route(requirement)` → scope → validation → handler
+- [ ] Native HTTP order: recovery → `Engine` → `Global` → unhandled errors (app error handler) → CORS → trace → error handler → authentication + `Authenticated` / API-key check + `Internal` → `Route(requirement)` → scope → validation → handler
 - [ ] Native Fiber handlers attached only in `GetNativeHttp()` (`internal/infra/dependency/server/http_native.go`), never by editing the router
 - [ ] Error handler and `UnhandledErrors` never overwrite a response already written (`ctx.Written()`)
 - [ ] Follows the comments skill — no inline comments, no unnecessary Go doc comments (see comments.md)

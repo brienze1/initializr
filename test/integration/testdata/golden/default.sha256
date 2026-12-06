@@ -10,7 +10,7 @@ a9a5d5b83cde411695050243558d56d04a68c9271e89f1ec787cb06169120068  ./.claude/skil
 670d73f99480f3d6543254f0d71ec3935fb96789cf8dff9bb3c3f97a35d69f1f  ./.claude/skills/bdd-testing.md
 29533e38b5874011b078189d9bf321738e44bcebd89d1ad3a1aea8121ccf047b  ./.claude/skills/comments.md
 93c182579b662af7c5e4ed28c3182feb7dbb95a9fb6fea543626b96cb3bfb91e  ./.claude/skills/controllers.md
-1dc0741d546edd8617182acad75c1dfcec2ba1583fc1dc9362db19567f1b8ec4  ./.claude/skills/dependency-injection.md
+7511218f8d5abb4911df9221b9afb25b76570fae947a4cd94585812f609b16cc  ./.claude/skills/dependency-injection.md
 1b28167473db2f0b8e2c0724fbbac94912514c8acc5efc3abe145203236df094  ./.claude/skills/dtos.md
 b8f31262556d8c40746b0af259ed0a9a19cf2aea115f454d8c2921af2ce597e0  ./.claude/skills/entities.md
 b37192e4e934d1c4f8e0d39dd9a1995fd42f7ae24ac7723d203bbed71d232f7a  ./.claude/skills/enums.md
@@ -29,8 +29,8 @@ cfbddb0a77d3e520e4e5d2172e819a40f40a976faaa897e4930739cbf49e268d  ./.claude/skil
 5cfdf5e54040a24e50ff198b8fe628df996a54fcf5177c4ff8d0d223ebaa8caf  ./.claude/skills/pkg-logger.md
 b4c77a4da8707d1e8792b2cf8a8c3ea6d614b63777c97ea35003b7ec97817da5  ./.claude/skills/pkg-timeutils.md
 c028a1efc64e77a2a91563d206694f297263f59a0324ea90ada309a0fbdfd5ad  ./.claude/skills/properties.md
-01deba189f6229c9c43fb0d62cd1493e8cb0474717100d216f3b9fc10394d1a2  ./.claude/skills/replacing-a-client.md
-d645b272a7824387ae4af05ceaf2f83c5c1dd89fc8b9564c03cbadf119f11ce6  ./.claude/skills/rest-router.md
+9f7a7a7a9eddc3261f193647e77f76c83d763490f39430877ba019c7b3345bbf  ./.claude/skills/replacing-a-client.md
+e409d48f6eaee62322d92b83d9028ef7b4692212846ba8f29c240cb2657f46a0  ./.claude/skills/rest-router.md
 f1cea240a3e0e59de1d49e35643e673d2d8041e0a01e6023ccac414f22fc5f45  ./.claude/skills/services.md
 9582cfeb6a2b5b22df90471dca6b21c54d43c469cda42f9848b6da05cf7df3b7  ./.claude/skills/speckit-analyze/SKILL.md
 946c6bc808891436972a11a423f89f0fbd272a79809bb8fd1d29f481ebe02613  ./.claude/skills/speckit-checklist/SKILL.md
@@ -108,14 +108,13 @@ b4fabbb791048fa0dc0c153af7ddacb31c50fc000adcc4bf96ac291e1d6e742f  ./internal/inf
 a8ffea77aa2024695530e862f5c95acc6e1c70a4c559c4038999cea454853070  ./internal/infra/dependency/integration/jwk_webservice.go
 d5e9b1fc28c608a9fff3baafcd3233be85219e02e6cfdcd8d855f591dcf9256f  ./internal/infra/dependency/lifecycle/registry.go
 ebecd665890cf05cf206951080f6435d96b27b381c4a04c3411d70a325caacd4  ./internal/infra/dependency/server/http_native.go
-9aaa2aca153c2f7dc8328280f3f20a430b780d2ad1655285abd2489714ffd8c0  ./internal/infra/dependency/server/router.go
+5ce2bfdb5b341ceba0d1896fba7537011752385d4be86beb86b9a25ff41783cd  ./internal/infra/dependency/server/router.go
 575acfa3f2629347ed61eb5566f9d118ebfc10e1bd3081e54fe5b3c71113db11  ./internal/infra/properties/properties.go
 ad8b7213faaba9e363e70ec1649797a9e067f3337db22a7e9a2e931ab0df4aa9  ./internal/infra/server/context/fiber.go
 3b51e3f8599793a8affb3eb3e8cb1237251f196c33ace4fc004ec554a08b2779  ./internal/infra/server/middleware/fiber_middleware.go
-36d5151b3c7b4b68dd019810c459f1e4d84290db5f309864593ecc4f17cdc212  ./internal/infra/server/router/fiber_routes.go
-e04842f20d6c0d6f1c08fb50028e073cff54dcccbe0a9e63b361b8c740196f52  ./internal/infra/server/router/native.go
-9fdaec17b261c1d0e832d76ddfc635efd68a1ff7cbe1d9fd2ddce6ed3d3c1a8c  ./internal/infra/server/router/native_http.go
-05b57801eed05552bdf3edf695413a9c4afda08c3031ddebf3aaed7e0dc49b51  ./internal/infra/server/router/router.go
+fcbb323eff849c379607b980b2d608ee931292aef041ae0d0237091b86313d6c  ./internal/infra/server/router/fiber_routes.go
+3a81b99cded16d20f1c8f03b59eb1b57f04f1d29e8655eeccecb95ed471a9ea2  ./internal/infra/server/router/native_http.go
+02e0aa9d428100196594e95bccb7a134c85e44321f81d445b2f1feba8d8973dd  ./internal/infra/server/router/router.go
 9d9cf518417e5210b0a0ac731bc3d2ee76484a57be6620c84e81f0483566e79f  ./internal/integration/adapter/error_handler.go
 02177a59fedd05ba2029a14f55470e8726877f3834789e385833056cb7638976  ./internal/integration/adapter/health_controller.go
 7a2f9fa1617eecfcb4ab7c7d3024623a4e4f9c9fa423e5a4ab36a40d01ef0413  ./internal/integration/adapter/item_controller.go
@@ -152,7 +151,7 @@ c7541e204ded0e0c4f0611180d60927dfa672f09833359f18c2fb6bbdf5f1c5f  ./internal/int
 77a39757a69ff67015480d0d63a91ec3c9b5dc5400a794ba996f46d8dd07b136  ./internal/integration/entrypoint/route/item.go
 c8f0d662022e36243cc0a584cb42cde481b24a4552f97c906425945046f588c6  ./internal/integration/entrypoint/route/item_internal.go
 e99adea32267c0eb5ff1c9f8725adeccf35238a93039cc06461b3774e216946b  ./internal/integration/entrypoint/route/route.go
-a9178f640d58d9453bfd457b14551966f762f554418a1361a5bd22a6fe19a6d0  ./internal/integration/entrypoint/route/router.go
+527ab20b5daa735899f9e04d3b40f5c4cdbb4f7e1fbf2f41c44f3d4191e769dd  ./internal/integration/entrypoint/route/router.go
 8766c1e8d0e3bffa9dbe786981ada7f7c1faadc9ffcbb935be1a557110cbc407  ./internal/integration/entrypoint/validator/custom.go
 750a9cadeb2c817416637171bb675230e1381bfd7408de3ebe1d0b479179fdf7  ./internal/integration/persistence/memory/item.go
 1b5e4253ed364281ea73df4825c5660d66e4a2a6a3cb66e10e38e99c5aedfb75  ./internal/integration/persistence/memory/item_record.go

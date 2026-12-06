@@ -15,7 +15,6 @@ There is no persisted data. These are the generated code-level types (integratio
 | authentication | `internal/integration/entrypoint/middleware` | `Authentication(listJwk)` (jwt) / `OpenAuthentication()` (none) `adapter.Middleware` | Puts the token's claims into the request context |
 | scope | `internal/integration/entrypoint/middleware` | `Scope()` (jwt) / `OpenScope()` (none) `adapter.ScopeValidator` | Reads the claims from the context |
 | `fiberRoutes` / `ginRoutes` | `internal/infra/server/router` | wraps `fiber.Router` / `*gin.RouterGroup` and `NativeHttp.Route` | Infra implementation of `adapter.Router` / `adapter.Route` |
-| `Native(handlers...)` | `internal/infra/server/router` | `adapter.Middleware` holding framework handlers | Expanded by the binding; how native group lists reach the integration router |
 | `publicOnlyRoutes` | `internal/infra/server/router` | `adapter.Router` that registers root routes and discards groups | `worker` only |
 
 Removed: `route.Route`, `route.Groups`, `route.Handler`, `enums.RouteGroup`, `routegroup.{Public,Authenticated,Internal}`,

@@ -63,5 +63,12 @@ func (r *router) Route() *fiber.App {
 }
 
 func (r *router) bind(app fiber.Router) adapter.Router {
-	return &fiberRoutes{router: app, native: r.native.Route}
+	return &fiberRoutes{
+		router: app,
+		native: r.native.Route,
+		groups: map[string][]fiber.Handler{
+			"/v1":          r.native.Authenticated,
+			"/internal/v1": r.native.Internal,
+		},
+	}
 }
