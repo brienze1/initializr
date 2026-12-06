@@ -36,6 +36,7 @@ Feature: List the catalog of languages and blocks
       | rabbitmq       | integration | available |
       | worker         | entrypoint  | available |
       | otel           | integration | available |
+      | email          | integration | available |
       | kafka-consumer | entrypoint  | planned   |
       | sqs-consumer   | entrypoint  | planned   |
       | grpc           | entrypoint  | planned   |
@@ -122,3 +123,4 @@ Feature: List the catalog of languages and blocks
     And the stdout should match "(?m)^api\s+entrypoint\s+available\s+-\s+REST API"
     And the stdout should match "(?m)^redis\s+integration\s+available\s+-\s+"
     And the stdout should match "(?m)^otel\s+integration\s+available\s+-\s+OpenTelemetry"
+    And the stdout should match "(?m)^email\s+integration\s+available\s+-\s+Transactional email"

@@ -458,6 +458,18 @@
     {
       "term": "docker-compose",
       "allowedBy": []
+    },
+    {
+      "term": "Resend",
+      "allowedBy": [
+        "email-provider=resend"
+      ]
+    },
+    {
+      "term": "resend",
+      "allowedBy": [
+        "email-provider=resend"
+      ]
     }
   ],
   "exemptions": [

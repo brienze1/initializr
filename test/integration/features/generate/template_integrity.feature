@@ -19,6 +19,7 @@ Feature: Template trees stay consistent with the catalog
       | sqs         |
       | http-client |
       | otel        |
+      | email       |
 
   @template_block_skills
   Scenario Outline: The <block> block ships its skill set
@@ -38,6 +39,8 @@ Feature: Template trees stay consistent with the catalog
       | sqs       | mock-sqs.md         |
       | messaging | publishers.md       |
       | rabbitmq  | pkg-rabbitmq.md     |
+      | email     | email.md            |
+      | email     | mock-email.md       |
       | rabbitmq  | mock-broker.md      |
       | worker    | consumers.md        |
       | worker    | jobs.md             |
