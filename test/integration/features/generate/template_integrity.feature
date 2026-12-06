@@ -21,6 +21,7 @@ Feature: Template trees stay consistent with the catalog
       | otel        |
       | email       |
       | lambda      |
+      | s3          |
 
   @template_block_skills
   Scenario Outline: The <block> block ships its skill set
@@ -47,6 +48,9 @@ Feature: Template trees stay consistent with the catalog
       | worker    | jobs.md             |
       | otel      | telemetry.md        |
       | lambda    | lambda.md           |
+      | s3        | storage.md          |
+      | s3        | mock-s3.md          |
+      | s3        | pkg-aws-s3.md       |
 
   @template_catalog_overlays
   Scenario: Every available block in the catalog has an overlay folder
@@ -64,6 +68,7 @@ Feature: Template trees stay consistent with the catalog
     And the directory "{{repo}}/templates/go/blocks/otel" should exist
     And the directory "{{repo}}/templates/go/blocks/email" should exist
     And the directory "{{repo}}/templates/go/blocks/lambda" should exist
+    And the directory "{{repo}}/templates/go/blocks/s3" should exist
 
   @template_option_overlays
   Scenario Outline: The server option <value> has an overlay and its rest-router skill
@@ -97,6 +102,8 @@ Feature: Template trees stay consistent with the catalog
       | api.auth-jwt.server-fiber+postgres.db-schema-owned |
       | api.auth-jwt.server-fiber+redis |
       | api.auth-jwt.server-fiber+sqs |
+      | api.auth-jwt.server-fiber+s3 |
+      | api.auth-jwt.server-fiber+otel+s3 |
       | api.auth-jwt.server-gin |
       | api.auth-jwt.server-gin+http-client |
       | api.auth-jwt.server-gin+mysql.db-schema-external |
@@ -105,6 +112,8 @@ Feature: Template trees stay consistent with the catalog
       | api.auth-jwt.server-gin+postgres.db-schema-owned |
       | api.auth-jwt.server-gin+redis |
       | api.auth-jwt.server-gin+sqs |
+      | api.auth-jwt.server-gin+s3 |
+      | api.auth-jwt.server-gin+otel+s3 |
       | api.auth-none.server-fiber |
       | api.auth-none.server-fiber+http-client |
       | api.auth-none.server-fiber+mysql.db-schema-external |

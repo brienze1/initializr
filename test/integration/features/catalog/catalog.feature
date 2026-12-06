@@ -37,6 +37,7 @@ Feature: List the catalog of languages and blocks
       | worker         | entrypoint  | available |
       | otel           | integration | available |
       | email          | integration | available |
+      | s3             | integration | available |
       | kafka-consumer | entrypoint  | planned   |
       | sqs-consumer   | entrypoint  | planned   |
       | grpc           | entrypoint  | planned   |
@@ -114,6 +115,9 @@ Feature: List the catalog of languages and blocks
     And the stdout JSON field "result.languages.0.blocks.8.id" should be "otel"
     And the stdout JSON field "result.languages.0.blocks.8.requires" should not exist
     And the stdout JSON field "result.languages.0.blocks.8.pairs" should not exist
+    And the stdout JSON field "result.languages.0.blocks.9.id" should be "s3"
+    And the stdout JSON field "result.languages.0.blocks.9.requires" should not exist
+    And the stdout JSON array "result.languages.0.blocks.9.options" should have 0 items
 
   @catalog_requires_text
   Scenario: The text catalog shows what each block requires
@@ -125,6 +129,7 @@ Feature: List the catalog of languages and blocks
     And the stdout should match "(?m)^otel\s+integration\s+available\s+-\s+OpenTelemetry"
     And the stdout should match "(?m)^email\s+integration\s+available\s+-\s+Transactional email"
     And the stdout should match "(?m)^lambda\s+runtime\s+available\s+api\s+Runs the service on AWS Lambda"
+    And the stdout should match "(?m)^s3\s+integration\s+available\s+-\s+Object storage"
 
   @catalog_runtime
   Scenario: The lambda runtime requires the api and is the only runtime block

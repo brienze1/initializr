@@ -23,7 +23,8 @@
       "allowedBy": [
         "sqs",
         "lambda",
-        "deploy=lambda-cloudformation"
+        "deploy=lambda-cloudformation",
+        "s3"
       ]
     },
     {
@@ -31,7 +32,8 @@
       "allowedBy": [
         "sqs",
         "lambda",
-        "deploy=lambda-cloudformation"
+        "deploy=lambda-cloudformation",
+        "s3"
       ]
     },
     {
@@ -39,7 +41,8 @@
       "allowedBy": [
         "sqs",
         "lambda",
-        "deploy=lambda-cloudformation"
+        "deploy=lambda-cloudformation",
+        "s3"
       ]
     },
     {
@@ -88,7 +91,8 @@
       "term": "S3",
       "allowedBy": [
         "sqs",
-        "deploy=lambda-cloudformation"
+        "deploy=lambda-cloudformation",
+        "s3"
       ]
     },
     {
@@ -113,6 +117,18 @@
       "term": "cloudformation",
       "allowedBy": [
         "deploy=lambda-cloudformation"
+      ]
+    },
+    {
+      "term": "Lyrebird",
+      "allowedBy": [
+        "s3"
+      ]
+    },
+    {
+      "term": "lyrebird",
+      "allowedBy": [
+        "s3"
       ]
     },
     {
@@ -298,6 +314,12 @@
     },
     {
       "term": "redisotel",
+      "allowedBy": [
+        "otel"
+      ]
+    },
+    {
+      "term": "otelaws",
       "allowedBy": [
         "otel"
       ]
