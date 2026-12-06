@@ -103,18 +103,20 @@ Keep setting the global provider and propagator in the getter (`otel.SetTracerPr
 the instrumented clients read them.
 [[- end]]
 
-## Authenticated route group middleware
+## Route group middleware
 
 | | |
 |---|---|
-| File | `internal/infra/dependency/server/router.go` (`GetApp`, the middleware list) |
-| Implementations | `internal/infra/server/middleware/` (framework adapters) or `internal/integration/entrypoint/middleware/` |
+| Groups | `internal/integration/entrypoint/route/router.go` (`Register`: `/v1` and `/internal/v1` with their middleware) |
+| Wiring | `internal/infra/dependency/server/router.go` (`GetApp`, the arguments of `route.Router(...)`) |
+| Implementations | `internal/integration/entrypoint/middleware/` |
 | Type | `adapter.Middleware` |
 | Test hook | every HTTP scenario of the BDD suite runs through it |
 
-This list holds neutral `adapter.Middleware` only (trace, error handler, and any framework-free middleware you
-write): it is attached to the authenticated and internal route groups; the public group (health) never gets it.
-Middleware that ships in the server framework's own type goes in the native HTTP getter below — never in the router.
+The groups hold neutral `adapter.Middleware` only: trace, error handler, then authentication on `/v1` or the API key on
+`/internal/v1`. To add a framework-free middleware to a group, add it to the group in `route/router.go` and pass it
+in `GetApp`; the public group (health) never gets it. Middleware that ships in the server framework's own type goes
+in the native HTTP getter below — never in the route files or the router.
 
 ## Framework-native middleware and engine setup
 

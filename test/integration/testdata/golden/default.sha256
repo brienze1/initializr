@@ -1,4 +1,4 @@
-1fdc26965e6c7e5432aa37be50d77d4df105fe63683e511c2c7f6435a43f7fe0  ./.claude/commands/create-tests.md
+2bd6b68b0f0f8f72f792440536e53ca4abd395fd27f55172559c21c9f8a37a58  ./.claude/commands/create-tests.md
 bb04d03b6b6e291ad36abb70118dee22536dab039edec9fcab2485ad28e9e8a3  ./.claude/commands/implement-task.md
 594fea346c89f08f7dd579a8cc1c9474fb3a7bdad2cd4178a49ea50313495ab7  ./.claude/commands/refactor-diff.md
 8a978605d7d3b94f87fe37a4cd65f94c563c9086fdc3bd2d06b2bf6498227d11  ./.claude/commands/research-task.md
@@ -29,7 +29,7 @@ cfbddb0a77d3e520e4e5d2172e819a40f40a976faaa897e4930739cbf49e268d  ./.claude/skil
 5cfdf5e54040a24e50ff198b8fe628df996a54fcf5177c4ff8d0d223ebaa8caf  ./.claude/skills/pkg-logger.md
 b4c77a4da8707d1e8792b2cf8a8c3ea6d614b63777c97ea35003b7ec97817da5  ./.claude/skills/pkg-timeutils.md
 c028a1efc64e77a2a91563d206694f297263f59a0324ea90ada309a0fbdfd5ad  ./.claude/skills/properties.md
-9f7a7a7a9eddc3261f193647e77f76c83d763490f39430877ba019c7b3345bbf  ./.claude/skills/replacing-a-client.md
+e860529c2bd4b1a865d75f152e11a39190572aa8599b6b9045c368aaad83d7ed  ./.claude/skills/replacing-a-client.md
 e409d48f6eaee62322d92b83d9028ef7b4692212846ba8f29c240cb2657f46a0  ./.claude/skills/rest-router.md
 f1cea240a3e0e59de1d49e35643e673d2d8041e0a01e6023ccac414f22fc5f45  ./.claude/skills/services.md
 9582cfeb6a2b5b22df90471dca6b21c54d43c469cda42f9848b6da05cf7df3b7  ./.claude/skills/speckit-analyze/SKILL.md
