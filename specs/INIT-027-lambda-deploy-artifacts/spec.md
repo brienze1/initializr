@@ -71,6 +71,9 @@ maintainers, who keep every generated combination green.
   free code after the existing `AUT-01401…AUT-05401`.
 - Resolved (clarify pass, low impact, no question spent): parameter files are one per environment, `dev` and `prod`;
   teams add more by copying one.
+- Q (raised by the INIT-024 session): the lock base atom includes every non-instance option, so `deploy` would double
+  every lambda atom. → Resolved (technical, no product impact): options carry `dependencyNeutral`; `deploy` is
+  neutral and stays out of lock keys (FR-004a).
 - Resolved from code: block options are declared per block in `templates/go/catalog.json`, exposed as CLI flags and
   MCP `options` keys by `internal/integration/entrypoint/route/generate.go`, and rejected with "option \"<name>\" is
   not offered by the selected blocks" when no selected block offers them
@@ -224,6 +227,12 @@ route; with no secret configured every request passes through.
 - **FR-004**: Every deploy artifact MUST live in the option overlay `templates/go/options/deploy/lambda-cloudformation/`
   (and its skill under `templates/go/claude/skills/options/deploy/lambda-cloudformation/`), so nothing deploy-related
   is generated without the option (principle V).
+
+- **FR-004a**: `deploy` changes no Go dependency, so it MUST NOT multiply lockfile atoms. Catalog options gain a
+  boolean `dependencyNeutral` (default `false`); `deploy` sets it. A dependency-neutral option is left out of the lock
+  base key by the renderer and gets no atoms of its own in `scripts/lockfiles`, so a repository generated with
+  `--deploy lambda-cloudformation` has the same `go.mod`/`go.sum` as the same selection with `--deploy none`, and
+  `templates/go/modules/` holds no `deploy-` atom.
 
 **Container image**
 

@@ -33,7 +33,9 @@ deploy artifacts) → catalog → Build. Load the block skills per `CLAUDE.md` b
   `option "deploy" is not offered by the selected blocks` and `repo` absent; `--deploy cdk` → `unknown deploy "cdk":
   use one of none, lambda-cloudformation`; `--dry-run -o json` includes the 9 deploy files of contracts/cli-option.md and
   writes nothing; MCP `new` with `options.deploy` (scenario in the same file using `I call the MCP tool "new" with
-  arguments:`); catalog lists the option (`initializr catalog -o json` → `deploy`).
+  arguments:`); catalog lists the option (`initializr catalog -o json` → `deploy`); lockfile neutrality (FR-004a): save
+  `repo-none/go.mod`/`go.sum` from `--deploy none`, generate `--deploy lambda-cloudformation` into `repo`, compare
+  with `the file … should have the saved content` (both files equal).
 - [ ] T002 In the same file, add content scenarios per contracts/container-image.md (Dockerfile assertions incl.
   `should not contain "alpine"` and, with `the file … should contain the text`, the exact final stage of the contract —
   `FROM scratch`, the two `COPY` lines, `USER`, `ENTRYPOINT` — proving SC-003, `.dockerignore` lines, Makefile `image:` target and `lint-template` in `validate`,
@@ -63,9 +65,16 @@ deploy artifacts) → catalog → Build. Load the block skills per `CLAUDE.md` b
 
 ## Phase 2: Foundational (blocking — catalog option)
 
-- [ ] T006 Add option `deploy` (data-model.md table) to the `lambda` runtime row of `templates/go/catalog.json`.
+- [ ] T006 Add option `deploy` (data-model.md table) with `"dependencyNeutral": true` to the `lambda` runtime row of
+  `templates/go/catalog.json`.
 - [ ] T007 Add the `deploy` input next to `server` in `internal/integration/entrypoint/route/generate.go` exactly as in
   contracts/cli-option.md (Integration·In block: `controllers.md`, `dtos.md`, `adapters.md`, baseline skills).
+- [ ] T007a Dependency-neutral options (research R1a), block by block: Domain — `DependencyNeutral bool` on
+  `internal/domain/entity/block_option.go` and `NeutralOptions []string` filled where `GenerationRequest` resolves
+  options (`internal/domain/entity/generation_request.go`); Integration·Out — `DependencyNeutral` with
+  `json:"dependencyNeutral"` in `internal/integration/persistence/model/block_option.go` and its `ToEntity`;
+  renderer — `lockBase()` in `internal/integration/renderer/render_context.go` skips `NeutralOptions`; Build —
+  `scripts/lockfiles/main.go` `optionAssignments` skips options with `dependencyNeutral`.
 - [ ] T008 Run `make bdd TAG=@deploy` — the validation/catalog/MCP scenarios of T001 turn green; file scenarios stay red.
 
 ---
@@ -174,8 +183,8 @@ gin (via the gate rows), plus file scenarios in `generate_deploy.feature`.
 
 ## Phase 7: Polish & cross-cutting
 
-- [ ] T029 Run `make templates-gomod` (new option value; no new module expected — verify the corrections file is
-  unchanged except for new atoms), `make sort-imports`, `make sync-skills`.
+- [ ] T029 Run `make templates-gomod` (expected: no `deploy-` atom and no change caused by this feature, since
+  `deploy` is dependency-neutral), `make sort-imports`, `make sync-skills`.
 - [ ] T030 Post on issues #49 and #50 (if INIT-025/INIT-026 are not yet on `main` at merge time) a comment naming the
   dynamodb/s3 section of `contracts/cloudformation-template.md` they must add, per the R9 rule.
 - [ ] T031 Run `make bdd TAG=@golden` (default output unchanged), `make validate`, `make bdd`, then `make gate-full`;

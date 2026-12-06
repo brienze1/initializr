@@ -12,8 +12,10 @@ Add the option `deploy` (`none` | `lambda-cloudformation`) to the `lambda` **run
 template with per-block resources and least-privilege IAM, two parameter files, a deploy skill and an origin-secret
 middleware. A few base templates gain `[[if eq (option "deploy") "lambda-cloudformation"]]` sections (Makefile,
 README, CLAUDE.md, `.env.example`, `.gitignore`, properties, router + its dependency getter). **No initializr Go
-code changes**: the catalog row gets the option, and the renderer, validation, CLI flag and MCP key already handle
-block options generically (see research R1).
+code changes** beyond two small generic ones: the CLI input declaration (R1) and a `dependencyNeutral` option flag
+that keeps `deploy` out of lockfile atom keys (R1a: domain `BlockOption`, persistence model, `GenerationRequest`,
+renderer `lockBase`, `scripts/lockfiles`). Rendering, validation and the MCP key already handle block options
+generically.
 
 Implementation starts once INIT-024 is on `main` (hard dependency). The dynamodb/s3 fragments are written by whichever
 of INIT-027 / INIT-025 / INIT-026 merges second (research R9).
@@ -42,7 +44,7 @@ cross-compilation, no emulation (research R3).
 **Constraints**: default output byte-identical (golden); `make validate` in a generated repo needs no Docker; no
 credentials in output; vendor-neutral names.
 
-**Scale/Scope**: 1 catalog option, ~8 new template files, ~9 conditional edits of existing templates, 1 skill, 3 BDD
+**Scale/Scope**: 1 catalog option + 1 option flag (5 small Go edits), ~8 new template files, ~9 conditional edits of existing templates, 1 skill, 3 BDD
 feature files in initializr + 1 in the generated repo overlay.
 
 ## Constitution Check

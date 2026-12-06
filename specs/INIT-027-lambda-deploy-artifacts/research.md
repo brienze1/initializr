@@ -14,6 +14,18 @@ Every decision below is settled; none is left to the implementer.
   only Go line added, same shape as `server`/`auth`. MCP takes it through `options`.
 - **Alternatives**: a new top-level request field — rejected, duplicates the option machinery.
 
+## R1a — Lockfile atoms for a dependency-free option
+
+- **Decision**: `BlockOption` (domain `internal/domain/entity/block_option.go`, persistence model
+  `internal/integration/persistence/model/block_option.go`) gains `DependencyNeutral bool` (`json:"dependencyNeutral"`).
+  `GenerationRequest` records the resolved neutral option names (`NeutralOptions []string`) while it resolves options
+  from the catalog; `renderContext.lockBase()` (`internal/integration/renderer/render_context.go`) skips them; the
+  lockfile script's `optionAssignments` skips neutral options when building atoms.
+- **Rationale**: the lock base today appends every non-instance option (`lockBase()`), so `deploy` would create
+  `…deploy-none` and `…deploy-lambda-cloudformation` copies of every lambda atom with identical content.
+- **Alternatives**: accept duplicated atoms (lockfile bloat, slower `make templates-gomod`); hard-code `deploy` in the
+  renderer (a special case the next neutral option would repeat).
+
 ## R2 — Final image base
 
 - **Decision**: `FROM scratch` (owner). Final stage: `COPY --from=build /etc/ssl/certs/ca-certificates.crt
