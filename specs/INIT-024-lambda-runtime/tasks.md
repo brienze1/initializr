@@ -286,8 +286,9 @@ scenarios pass.
   its bootstrap". It runs the same steps as the existing outline, then `When I run "make build-lambda" in "repo"` /
   `Then the exit code should be 0` / `And the file "repo/bin/bootstrap" should exist`, reusing the existing generic
   `I run "<cmd>" in "<dir>"` and file-existence steps.
-- [ ] T054 Add lambda example rows to `test/integration/features/generate/generate_vendor_neutrality.feature` and
-  `test/integration/features/gate/line_length.feature`.
+- [ ] T054 Add lambda example rows to `test/integration/features/generate/generate_vendor_neutrality.feature`, and
+  allow the AWS/SQS terms by `lambda` (no `Lambda` term: plain shared skills already use the word generically) in `test/integration/testdata/vendor_terms.json`
+  (line length is already enforced by `make validate` inside the gate rows).
 - [ ] T055 Run `make sort-imports`, `make validate`, `make bdd` and `make gate-full`. All must be green.
 - [ ] T056 Run `/refactor-diff` until clean, then self-review against the CLAUDE.md review checklist.
 
