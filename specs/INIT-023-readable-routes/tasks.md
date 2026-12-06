@@ -34,7 +34,7 @@ Integration·In block:
 
 - [x] T041 [US1] Rewrite `templates/go/blocks/api/internal/integration/adapter/router.go.tmpl` (`Router`, `Route`, `Handler`) and replace `authorization_validator.go.tmpl` with `scope_validator.go.tmpl` (`ScopeValidator`, `ScopeMiddleware`)
 - [x] T042 [US1] Rewrite `templates/go/blocks/api/internal/integration/entrypoint/route/route.go.tmpl` (`Routes`), add `router.go.tmpl` and `item_internal.go.tmpl`, rewrite `item.go.tmpl` and `health.go.tmpl` in builder style with named handlers
-- [x] T043 [US1] Split `templates/go/options/auth/jwt/internal/integration/entrypoint/middleware/authorization.go.tmpl` into `authentication.go.tmpl` (token → context) and `scope.go.tmpl` (scope from context); rewrite `templates/go/options/auth/none/.../open_authentication.go.tmpl` (pass-through authentication + scope)
+- [x] T043 [US1] Split `templates/go/options/auth/jwt/internal/integration/entrypoint/middleware/authorization.go.tmpl` into `authentication.go.tmpl` (token → context) and `scope_validator.go.tmpl` (scope from context); rewrite `templates/go/options/auth/none/.../open_authentication.go.tmpl` (pass-through authentication + scope)
 
 Infrastructure block:
 

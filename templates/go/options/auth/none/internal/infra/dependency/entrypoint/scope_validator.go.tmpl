@@ -14,7 +14,7 @@ var scopeValidatorInstance adapter.ScopeValidator
 func GetScopeValidator() adapter.ScopeValidator {
 	if scopeValidatorInstance == nil {
 		scopeValidatorOnce.Do(func() {
-			scopeValidatorInstance = middleware.OpenScope()
+			scopeValidatorInstance = middleware.OpenScopeValidator()
 		})
 	}
 	return scopeValidatorInstance

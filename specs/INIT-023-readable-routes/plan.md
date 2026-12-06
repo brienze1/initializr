@@ -85,7 +85,7 @@ specs/INIT-023-readable-routes/
 | Integration·In `internal/integration/entrypoint/route/` | `route.go.tmpl` | only `Routes { Register(router adapter.Router) }` |
 | Integration·In `internal/integration/entrypoint/route/` | `router.go.tmpl` (**new**) | top-level router: groups + their middlewares |
 | Integration·In `internal/integration/entrypoint/route/` | `health.go.tmpl`, `item.go.tmpl`, `item_internal.go.tmpl` (**new**) | builder style, named handler methods |
-| Integration·In `internal/integration/entrypoint/middleware/` | `options/auth/jwt/.../authentication.go.tmpl` (from `authorization.go.tmpl`), `scope.go.tmpl` (**new**); `options/auth/none/.../open_authentication.go.tmpl` | token check → context claims; scope check from claims |
+| Integration·In `internal/integration/entrypoint/middleware/` | `options/auth/jwt/.../authentication.go.tmpl` (from `authorization.go.tmpl`), `scope_validator.go.tmpl` (**new**); `options/auth/none/.../open_authentication.go.tmpl` | token check → context claims; scope check from claims |
 | Infrastructure `internal/infra/server/router/` | `options/server/{fiber,gin}/.../router.go.tmpl` | engine + `routes.Register(r.bind(app))` |
 | Infrastructure `internal/infra/server/router/` | `{fiber,gin}_routes.go.tmpl` | `adapter.Router` + `adapter.Route`; expands `Native`, inserts native route handlers |
 | Infrastructure `internal/infra/server/router/` | `public_only_routes.go.tmpl` (replaces `discarded_routes.go.tmpl`, `worker` only) | worker app |

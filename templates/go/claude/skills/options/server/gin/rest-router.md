@@ -562,14 +562,14 @@ internal/
             ├── cors.go              ← CORS headers
             ├── trace.go             ← Correlation ID extraction/generation
             ├── authentication.go    ← JWT validation; stores the parsed token in the request context (/v1 group)
-            ├── scope.go             ← Per-route scope check against the stored token
+            ├── scope_validator.go   ← Per-route scope check against the stored token
             ├── api_key.go           ← Internal API-key check (/internal/v1 group)
             ├── context_from_locals.go ← Copies native locals into the request context
             └── error_handler.go     ← Error formatting
 ```
 
-With `--auth none`, `authentication.go` and `scope.go` are replaced by `open_authentication.go` (`OpenAuthentication()`
-and `OpenScope()`, both pass-through).
+With `--auth none`, `authentication.go` and `scope_validator.go` are replaced by the pass-throughs
+`open_authentication.go` (`NewOpenAuthenticationMiddleware()`) and `open_scope_validator.go` (`OpenScopeValidator()`).
 
 The infra layer converts them: `middleware.GinMiddleware(integrationMiddleware.NewCorsMiddleware())`
 
@@ -769,8 +769,8 @@ func (r *router) Route() http.Handler {
   controller.
 - **Replacing authentication is a getter change.** The authentication middleware and the scope validator are each
   built in exactly one dependency getter, and the routes only see the adapter interfaces. With `--auth none` the
-  getters return `middleware.OpenAuthentication()` and `middleware.OpenScope()`, pass-throughs documented as the slot
-  to fill — `OpenScope()` still returns an `adapter.ScopeMiddleware`, so native `Route(requirement)` handlers keep
+  getters return `middleware.NewOpenAuthenticationMiddleware()` and `middleware.OpenScopeValidator()`, pass-throughs documented as the slot
+  to fill — `OpenScopeValidator()` still returns an `adapter.ScopeMiddleware`, so native `Route(requirement)` handlers keep
   firing (or attach a native authentication handler to `Authenticated`/`Route` in `GetNativeHttp()`); no route,
   controller or test changes when you fill it.
 - **Adding platform middleware is a `GetNativeHttp()` change**, never a router edit: put the handler in the list that
@@ -1332,15 +1332,15 @@ const acceptableClockSkew = 30 * time.Second
 
 type tokenKey struct{}
 
-type authentication struct {
+type authenticationMiddleware struct {
     listJwk usecase.ListJwk
 }
 
-func Authentication(listJwk usecase.ListJwk) adapter.Middleware {
-    return &authentication{listJwk: listJwk}
+func NewAuthenticationMiddleware(listJwk usecase.ListJwk) adapter.Middleware {
+    return &authenticationMiddleware{listJwk: listJwk}
 }
 
-func (a *authentication) Handle(ctx adapter.MiddlewareContext) error {
+func (a *authenticationMiddleware) Handle(ctx adapter.MiddlewareContext) error {
     rawToken, found := strings.CutPrefix(ctx.Get("Authorization"), "Bearer ")
     if !found || rawToken == "" {
         return errs.UnauthorizedError("missing bearer token", "AUT-01401")
@@ -1357,7 +1357,7 @@ func (a *authentication) Handle(ctx adapter.MiddlewareContext) error {
     return ctx.Next()
 }
 
-func (a *authentication) keySetFor(ctx context.Context, rawToken string) (jwk.Set, error) {
+func (a *authenticationMiddleware) keySetFor(ctx context.Context, rawToken string) (jwk.Set, error) {
     keySet, err := a.loadKeySet(ctx, false)
     if err != nil {
         return nil, err
@@ -1369,7 +1369,7 @@ func (a *authentication) keySetFor(ctx context.Context, rawToken string) (jwk.Se
     return a.loadKeySet(ctx, true)
 }
 
-func (a *authentication) loadKeySet(ctx context.Context, refresh bool) (jwk.Set, error) {
+func (a *authenticationMiddleware) loadKeySet(ctx context.Context, refresh bool) (jwk.Set, error) {
     raw, err := a.listJwk.ListJwk(ctx, refresh)
     if err != nil {
         return nil, err
@@ -1413,7 +1413,7 @@ When the token's key id is unknown, the key set is reloaded once (`refresh = tru
 ### Scope Validator (per-route scope check)
 
 ```go
-// File: internal/integration/entrypoint/middleware/scope.go
+// File: internal/integration/entrypoint/middleware/scope_validator.go
 package middleware
 
 import (
@@ -1429,23 +1429,23 @@ import (
 
 type scopeValidator struct{}
 
-type scopeMiddleware struct {
+type scopeValidatorHandler struct {
     requirement dto.RouteRequirement
 }
 
-func Scope() adapter.ScopeValidator {
+func ScopeValidator() adapter.ScopeValidator {
     return &scopeValidator{}
 }
 
 func (s *scopeValidator) Validate(scope string, tags ...string) adapter.Middleware {
-    return &scopeMiddleware{requirement: dto.RouteRequirement{Scope: scope, Tags: tags}}
+    return &scopeValidatorHandler{requirement: dto.RouteRequirement{Scope: scope, Tags: tags}}
 }
 
-func (s *scopeMiddleware) Requirement() dto.RouteRequirement {
+func (s *scopeValidatorHandler) Requirement() dto.RouteRequirement {
     return s.requirement
 }
 
-func (s *scopeMiddleware) Handle(ctx adapter.MiddlewareContext) error {
+func (s *scopeValidatorHandler) Handle(ctx adapter.MiddlewareContext) error {
     token, authenticated := ctx.Context().Value(tokenKey{}).(jwt.Token)
     if !authenticated || !hasScope(token, s.requirement.Scope) {
         return errs.ForbiddenError("missing scope "+s.requirement.Scope, "AUT-03403")
@@ -1463,7 +1463,7 @@ func hasScope(token jwt.Token, scope string) bool {
 }
 ```
 
-With `--auth none` the getters return the pass-throughs from `open_authentication.go` instead. `OpenScope()` still
+With `--auth none` the getters return the pass-throughs from `open_authentication.go` and `open_scope_validator.go` instead. `OpenScopeValidator()` still
 keeps the requirement and returns it from `Requirement()`, so native `Route(requirement)` handlers keep firing and
 filling the slot changes no route:
 
@@ -1471,40 +1471,47 @@ filling the slot changes no route:
 // File: internal/integration/entrypoint/middleware/open_authentication.go
 package middleware
 
+import "myproject/internal/integration/adapter"
+
+type openAuthenticationMiddleware struct{}
+
+func NewOpenAuthenticationMiddleware() adapter.Middleware {
+    return &openAuthenticationMiddleware{}
+}
+
+func (o *openAuthenticationMiddleware) Handle(ctx adapter.MiddlewareContext) error {
+    return ctx.Next()
+}
+```
+
+```go
+// File: internal/integration/entrypoint/middleware/open_scope_validator.go
+package middleware
+
 import (
     "myproject/internal/integration/adapter"
     "myproject/internal/integration/entrypoint/dto"
 )
 
-type openAuthentication struct{}
+type openScopeValidator struct{}
 
-type openScope struct{}
-
-type openScopeMiddleware struct {
+type openScopeValidatorHandler struct {
     requirement dto.RouteRequirement
 }
 
-func OpenAuthentication() adapter.Middleware {
-    return &openAuthentication{}
+func OpenScopeValidator() adapter.ScopeValidator {
+    return &openScopeValidator{}
 }
 
-func (o *openAuthentication) Handle(ctx adapter.MiddlewareContext) error {
-    return ctx.Next()
+func (o *openScopeValidator) Validate(scope string, tags ...string) adapter.Middleware {
+    return &openScopeValidatorHandler{requirement: dto.RouteRequirement{Scope: scope, Tags: tags}}
 }
 
-func OpenScope() adapter.ScopeValidator {
-    return &openScope{}
-}
-
-func (o *openScope) Validate(scope string, tags ...string) adapter.Middleware {
-    return &openScopeMiddleware{requirement: dto.RouteRequirement{Scope: scope, Tags: tags}}
-}
-
-func (o *openScopeMiddleware) Requirement() dto.RouteRequirement {
+func (o *openScopeValidatorHandler) Requirement() dto.RouteRequirement {
     return o.requirement
 }
 
-func (o *openScopeMiddleware) Handle(ctx adapter.MiddlewareContext) error {
+func (o *openScopeValidatorHandler) Handle(ctx adapter.MiddlewareContext) error {
     return ctx.Next()
 }
 ```

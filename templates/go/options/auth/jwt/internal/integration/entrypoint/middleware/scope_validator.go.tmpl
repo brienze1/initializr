@@ -13,23 +13,23 @@ import (
 
 type scopeValidator struct{}
 
-type scopeMiddleware struct {
+type scopeValidatorHandler struct {
 	requirement dto.RouteRequirement
 }
 
-func Scope() adapter.ScopeValidator {
+func ScopeValidator() adapter.ScopeValidator {
 	return &scopeValidator{}
 }
 
 func (s *scopeValidator) Validate(scope string, tags ...string) adapter.Middleware {
-	return &scopeMiddleware{requirement: dto.RouteRequirement{Scope: scope, Tags: tags}}
+	return &scopeValidatorHandler{requirement: dto.RouteRequirement{Scope: scope, Tags: tags}}
 }
 
-func (s *scopeMiddleware) Requirement() dto.RouteRequirement {
+func (s *scopeValidatorHandler) Requirement() dto.RouteRequirement {
 	return s.requirement
 }
 
-func (s *scopeMiddleware) Handle(ctx adapter.MiddlewareContext) error {
+func (s *scopeValidatorHandler) Handle(ctx adapter.MiddlewareContext) error {
 	token, authenticated := ctx.Context().Value(tokenKey{}).(jwt.Token)
 	if !authenticated || !hasScope(token, s.requirement.Scope) {
 		return errs.ForbiddenError("missing scope "+s.requirement.Scope, "AUT-03403")

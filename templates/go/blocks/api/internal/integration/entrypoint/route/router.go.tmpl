@@ -3,13 +3,13 @@ package route
 import "[[.Module]]/internal/integration/adapter"
 
 type router struct {
-	health              Routes
-	item                Routes
-	itemInternal        Routes
-	trace               adapter.Middleware
-	errorHandler        adapter.Middleware
-	authentication      adapter.Middleware
-	apiKey              adapter.Middleware
+	health         Routes
+	item           Routes
+	itemInternal   Routes
+	trace          adapter.Middleware
+	errorHandler   adapter.Middleware
+	authentication adapter.Middleware
+	apiKey         adapter.Middleware
 }
 
 func Router(
@@ -22,13 +22,13 @@ func Router(
 	apiKey adapter.Middleware,
 ) Routes {
 	return &router{
-		health:              health,
-		item:                item,
-		itemInternal:        itemInternal,
-		trace:               trace,
-		errorHandler:        errorHandler,
-		authentication:      authentication,
-		apiKey:              apiKey,
+		health:         health,
+		item:           item,
+		itemInternal:   itemInternal,
+		trace:          trace,
+		errorHandler:   errorHandler,
+		authentication: authentication,
+		apiKey:         apiKey,
 	}
 }
 

@@ -20,15 +20,15 @@ const acceptableClockSkew = 30 * time.Second
 
 type tokenKey struct{}
 
-type authentication struct {
+type authenticationMiddleware struct {
 	listJwk usecase.ListJwk
 }
 
-func Authentication(listJwk usecase.ListJwk) adapter.Middleware {
-	return &authentication{listJwk: listJwk}
+func NewAuthenticationMiddleware(listJwk usecase.ListJwk) adapter.Middleware {
+	return &authenticationMiddleware{listJwk: listJwk}
 }
 
-func (a *authentication) Handle(ctx adapter.MiddlewareContext) error {
+func (a *authenticationMiddleware) Handle(ctx adapter.MiddlewareContext) error {
 	rawToken, found := strings.CutPrefix(ctx.Get("Authorization"), "Bearer ")
 	if !found || rawToken == "" {
 		return errs.UnauthorizedError("missing bearer token", "AUT-01401")
@@ -45,7 +45,7 @@ func (a *authentication) Handle(ctx adapter.MiddlewareContext) error {
 	return ctx.Next()
 }
 
-func (a *authentication) keySetFor(ctx context.Context, rawToken string) (jwk.Set, error) {
+func (a *authenticationMiddleware) keySetFor(ctx context.Context, rawToken string) (jwk.Set, error) {
 	keySet, err := a.loadKeySet(ctx, false)
 	if err != nil {
 		return nil, err
@@ -57,7 +57,7 @@ func (a *authentication) keySetFor(ctx context.Context, rawToken string) (jwk.Se
 	return a.loadKeySet(ctx, true)
 }
 
-func (a *authentication) loadKeySet(ctx context.Context, refresh bool) (jwk.Set, error) {
+func (a *authenticationMiddleware) loadKeySet(ctx context.Context, refresh bool) (jwk.Set, error) {
 	raw, err := a.listJwk.ListJwk(ctx, refresh)
 	if err != nil {
 		return nil, err

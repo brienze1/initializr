@@ -145,7 +145,7 @@
 ./internal/integration/entrypoint/middleware/error_handler.go
 ./internal/integration/entrypoint/middleware/path_validator.go
 ./internal/integration/entrypoint/middleware/payload_validator.go
-./internal/integration/entrypoint/middleware/scope.go
+./internal/integration/entrypoint/middleware/scope_validator.go
 ./internal/integration/entrypoint/middleware/trace.go
 ./internal/integration/entrypoint/route/health.go
 ./internal/integration/entrypoint/route/item.go

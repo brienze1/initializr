@@ -14,7 +14,7 @@ var authenticationInstance adapter.Middleware
 func GetAuthentication() adapter.Middleware {
 	if authenticationInstance == nil {
 		authenticationOnce.Do(func() {
-			authenticationInstance = middleware.Authentication(integration.GetJwkWebservice())
+			authenticationInstance = middleware.NewAuthenticationMiddleware(integration.GetJwkWebservice())
 		})
 	}
 	return authenticationInstance

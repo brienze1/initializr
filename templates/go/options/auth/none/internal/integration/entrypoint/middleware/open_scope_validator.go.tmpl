@@ -1,0 +1,28 @@
+package middleware
+
+import (
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/dto"
+)
+
+type openScopeValidator struct{}
+
+type openScopeValidatorHandler struct {
+	requirement dto.RouteRequirement
+}
+
+func OpenScopeValidator() adapter.ScopeValidator {
+	return &openScopeValidator{}
+}
+
+func (o *openScopeValidator) Validate(scope string, tags ...string) adapter.Middleware {
+	return &openScopeValidatorHandler{requirement: dto.RouteRequirement{Scope: scope, Tags: tags}}
+}
+
+func (o *openScopeValidatorHandler) Requirement() dto.RouteRequirement {
+	return o.requirement
+}
+
+func (o *openScopeValidatorHandler) Handle(ctx adapter.MiddlewareContext) error {
+	return ctx.Next()
+}

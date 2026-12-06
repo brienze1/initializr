@@ -12,8 +12,8 @@ There is no persisted data. These are the generated code-level types (integratio
 | `RouteRequirement` | `internal/integration/entrypoint/dto` | `Scope string`, `Tags []string` | Unchanged |
 | `Routes` | `internal/integration/entrypoint/route` | `Register(router adapter.Router)` | Implemented by `health`, `item`, `itemInternal` and the top-level `router` |
 | `router` | `internal/integration/entrypoint/route` | health, item, itemInternal declarations + trace, error handler, native group, authentication and API-key middlewares | `route.Router(...)`; builds the groups |
-| authentication | `internal/integration/entrypoint/middleware` | `Authentication(listJwk)` (jwt) / `OpenAuthentication()` (none) `adapter.Middleware` | Puts the token's claims into the request context |
-| scope | `internal/integration/entrypoint/middleware` | `Scope()` (jwt) / `OpenScope()` (none) `adapter.ScopeValidator` | Reads the claims from the context |
+| authentication | `internal/integration/entrypoint/middleware` | `NewAuthenticationMiddleware(listJwk)` (jwt) / `NewOpenAuthenticationMiddleware()` (none) `adapter.Middleware` | Puts the token's claims into the request context |
+| scope | `internal/integration/entrypoint/middleware` | `ScopeValidator()` (jwt) / `OpenScopeValidator()` (none) `adapter.ScopeValidator` | Reads the claims from the context |
 | `fiberRoutes` / `ginRoutes` | `internal/infra/server/router` | wraps `fiber.Router` / `*gin.RouterGroup` and `NativeHttp.Route` | Infra implementation of `adapter.Router` / `adapter.Route` |
 | `publicOnlyRoutes` | `internal/infra/server/router` | `adapter.Router` that registers root routes and discards groups | `worker` only |
 

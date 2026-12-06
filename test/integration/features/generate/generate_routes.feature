@@ -146,11 +146,11 @@ Feature: Generated APIs declare readable routes once, outside framework code
     And the file "out/internal/integration/entrypoint/middleware/<authentication>" should contain "<constructor>"
 
     Examples:
-      | auth | authentication          | constructor                                                            |
-      | jwt  | authentication.go       | func Authentication(listJwk usecase.ListJwk) adapter.Middleware        |
-      | jwt  | scope.go                | func Scope() adapter.ScopeValidator                                    |
-      | none | open_authentication.go  | func OpenAuthentication() adapter.Middleware                           |
-      | none | open_authentication.go  | func OpenScope() adapter.ScopeValidator                                |
+      | auth | authentication           | constructor                                                               |
+      | jwt  | authentication.go        | func NewAuthenticationMiddleware(listJwk usecase.ListJwk) adapter.Middleware |
+      | jwt  | scope_validator.go       | func ScopeValidator() adapter.ScopeValidator                              |
+      | none | open_authentication.go   | func NewOpenAuthenticationMiddleware() adapter.Middleware                 |
+      | none | open_scope_validator.go  | func OpenScopeValidator() adapter.ScopeValidator                          |
 
   @generate_routes_root_path
   Scenario: No route declaration registers a trailing-slash group root

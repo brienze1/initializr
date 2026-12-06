@@ -106,7 +106,7 @@ project-root/
 │   │   │   │   ├── cors.go
 │   │   │   │   ├── trace.go
 │   │   │   │   ├── authentication.go
-│   │   │   │   ├── scope.go
+│   │   │   │   ├── scope_validator.go
 │   │   │   │   ├── payload_validator.go
 │   │   │   │   ├── query_validator.go
 │   │   │   │   ├── path_validator.go
