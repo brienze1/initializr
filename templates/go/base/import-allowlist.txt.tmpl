@@ -9,6 +9,9 @@ integration github.com/lestrrat-go/jwx/v2
 [[- if .Databases]]
 integration gorm.io/gorm
 [[- end]]
+[[- if .DynamoDbs]]
+integration github.com/aws/aws-sdk-go-v2
+[[- end]]
 [[- if and (has "otel") (has "sqs" "rabbitmq" "email")]]
 integration go.opentelemetry.io/otel
 [[- end]]

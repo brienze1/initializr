@@ -60,6 +60,7 @@ Feature: Template trees stay consistent with the catalog
     And the directory "{{repo}}/templates/go/blocks/api" should exist
     And the directory "{{repo}}/templates/go/blocks/postgres" should exist
     And the directory "{{repo}}/templates/go/blocks/mysql" should exist
+    And the directory "{{repo}}/templates/go/blocks/dynamodb" should exist
     And the directory "{{repo}}/templates/go/blocks/redis" should exist
     And the directory "{{repo}}/templates/go/blocks/rabbitmq" should exist
     And the directory "{{repo}}/templates/go/blocks/worker" should exist

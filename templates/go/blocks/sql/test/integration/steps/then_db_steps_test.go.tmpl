@@ -1,3 +1,4 @@
+[[- if eq .ItemsStore "sql" -]]
 package steps
 
 import (
@@ -35,3 +36,4 @@ func (t *testUtils) theDbShouldContainTheWithTheIdColumnEqualTo(table, id, colum
 	}
 	return nil
 }
+[[- end]]

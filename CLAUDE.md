@@ -38,6 +38,10 @@ initializr/
 - Every Go file in a template is `*.go.tmpl` (rendered with `[[ ]]` delimiters; `has "<block>"` tests the
   selection, `option "<name>"` returns a block option's value, e.g. `[[if eq (option "server") "gin"]]`). A `.tmpl`
   that renders empty is not written. Overlays add files; they never replace base files.
+- Instance blocks (`instances: true`) render through `.Instances` (every instance), `.Databases` (the SQL family)
+  and `.DynamoDbs`; `.PrimaryDb` is the first instance and `.ItemsStore` (`memory`, `sql` or `dynamodb`) names the
+  store that holds the items. A path containing `__db__` renders once per SQL instance, `__dynamodb__` once per
+  DynamoDB instance.
 - Overlays: `blocks/<id>/` per selected block, `options/<option>/<value>/` per chosen option value (e.g.
   `options/server/gin/`); skills likewise under `claude/skills/{blocks,options}/`.
 - Dependencies are locked per **atom** in `templates/go/modules/<atom>/{go.mod.lock,go.sum}`: the entrypoint with one

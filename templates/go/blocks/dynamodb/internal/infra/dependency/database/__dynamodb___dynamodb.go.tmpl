@@ -1,0 +1,54 @@
+package database
+
+import (
+	"context"
+	"net/http"
+	"sync"
+
+	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
+	[[if has "otel"]]"go.opentelemetry.io/contrib/instrumentation/github.com/aws/aws-sdk-go-v2/otelaws"
+	[[end]]
+	"[[.Module]]/internal/infra/dependency/lifecycle"
+	"[[.Module]]/internal/infra/properties"
+	"[[.Module]]/pkg/aws"
+)
+
+var [[.Db.Name]]DynamoDbOnce sync.Once
+var [[.Db.Name]]DynamoDbInstance aws.DynamoDbApi
+
+func Get[[.Db.Title]]DynamoDb() aws.DynamoDbApi {
+	if [[.Db.Name]]DynamoDbInstance == nil {
+		[[.Db.Name]]DynamoDbOnce.Do(func() {
+			connection := properties.Properties().[[.Db.Title]]DynamoDb
+			transport := http.DefaultTransport.(*http.Transport).Clone()
+			awsConfig, err := config.LoadDefaultConfig(
+				context.Background(),
+				config.WithRegion(connection.Region),
+				config.WithHTTPClient(&http.Client{Transport: transport}),
+			)
+			if err != nil {
+				panic("failed to load the [[.Db.Name]] dynamodb aws config: " + err.Error())
+			}
+[[- if has "otel"]]
+			otelaws.AppendMiddlewares(&awsConfig.APIOptions)
+[[- end]]
+			endpoint := connection.EndpointUrl
+			[[.Db.Name]]DynamoDbInstance = dynamodb.NewFromConfig(awsConfig, func(options *dynamodb.Options) {
+				if endpoint != "" {
+					options.BaseEndpoint = &endpoint
+				}
+			})
+			lifecycle.GetRegistry().Register("[[.Db.Name]] dynamodb", func(context.Context) error {
+				transport.CloseIdleConnections()
+				return nil
+			})
+		})
+	}
+	return [[.Db.Name]]DynamoDbInstance
+}
+
+func Set[[.Db.Title]]DynamoDb(client aws.DynamoDbApi) {
+	[[.Db.Name]]DynamoDbOnce.Do(func() {})
+	[[.Db.Name]]DynamoDbInstance = client
+}

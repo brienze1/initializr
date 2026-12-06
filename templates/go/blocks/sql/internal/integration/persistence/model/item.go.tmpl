@@ -1,3 +1,4 @@
+[[- if eq .ItemsStore "sql" -]]
 package model
 
 import (
@@ -83,4 +84,5 @@ func (i *Item) attachment() *entity.Attachment {
 		UploadedAt:  i.AttachmentUploadedAt.UTC(),
 	}
 }
+[[- end]]
 [[- end]]

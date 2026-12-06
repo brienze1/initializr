@@ -172,7 +172,7 @@ Feature: The dynamodb block stores items single-table in DynamoDB with an in-mem
       | case                                 | args                                                     | field     | message           |
       | DynamoDB and SQL both unnamed        | --with dynamodb,postgres                                 | with      | name them         |
       | A duplicate instance name            | --with dynamodb:main,postgres:main                       | with      | used twice        |
-      | An invalid DynamoDB instance name    | --with dynamodb:Orders                                   | with      | instance name     |
+      | An invalid DynamoDB instance name    | --with dynamodb:1orders                                  | with      | instance name     |
       | db-schema with only DynamoDB         | --with dynamodb --db-schema owned                        | db-schema | not offered       |
       | db-schema naming a DynamoDB instance | --with dynamodb:orders,postgres --db-schema orders=owned | db-schema | no instance named |
 

@@ -27,6 +27,9 @@ type properties struct {
 [[- range .Databases]]
 	[[printf "%-11s" (print .Title "Db")]] *DbConnection
 [[- end]]
+[[- range .DynamoDbs]]
+	[[printf "%-11s" (print .Title "DynamoDb")]] *DynamoDbConnection
+[[- end]]
 [[- if has "redis"]]
 	Redis       *redis
 [[- end]]
@@ -104,6 +107,14 @@ type DbConnection struct {
 	MaxOpenConns         int
 	MaxIdleConns         int
 	ConnectionAttributes bool
+}
+[[- end]]
+[[- if .DynamoDbs]]
+
+type DynamoDbConnection struct {
+	Region      string
+	EndpointUrl string
+	Table       string
 }
 [[- end]]
 [[- if has "redis"]]
@@ -251,6 +262,9 @@ func Properties() *properties {
 			KeysTtl:  parseDuration(os.Getenv("JWKS_CACHE_TTL"), 10*time.Minute),
 		},
 [[- end]]
+[[- range .DynamoDbs]]
+		[[.Title]]DynamoDb: dynamoDbConnection("[[.Env]]", "[[$.Name]]-[[.Name]]"),
+[[- end]]
 [[- range .Databases]]
 		[[.Title]]Db: dbConnection("[[.Env]]", [[if eq .Kind "mysql"]]"3306", ""[[else]]"5432", "sslmode=disable"[[end]]),
 [[- end]]
@@ -376,6 +390,16 @@ func dbConnection(prefix, defaultPort, defaultParams string) *DbConnection {
 	}
 }
 
+[[- end]]
+[[- if .DynamoDbs]]
+
+func dynamoDbConnection(prefix, defaultTable string) *DynamoDbConnection {
+	return &DynamoDbConnection{
+		Region:      getEnv(prefix+"_REGION", "us-east-1"),
+		EndpointUrl: os.Getenv(prefix + "_ENDPOINT_URL"),
+		Table:       getEnv(prefix+"_TABLE", defaultTable),
+	}
+}
 [[- end]]
 [[- if has "worker"]]
 [[- if has "rabbitmq"]]

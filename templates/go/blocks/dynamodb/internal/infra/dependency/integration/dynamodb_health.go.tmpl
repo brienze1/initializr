@@ -1,0 +1,26 @@
+package integration
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/infra/dependency/database"
+	"[[.Module]]/internal/infra/properties"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/persistence"
+)
+
+var dynamoDbHealthOnce sync.Once
+var dynamoDbHealthInstance adapter.DatabaseHealth
+
+func GetDynamoDbHealth() adapter.DatabaseHealth {
+	if dynamoDbHealthInstance == nil {
+		dynamoDbHealthOnce.Do(func() {
+			dynamoDbHealthInstance = persistence.NewDynamoDbHealth(map[string]persistence.DynamoDbTable{
+[[- range .DynamoDbs]]
+				"[[.Name]]": {Client: database.Get[[.Title]]DynamoDb(), Name: properties.Properties().[[.Title]]DynamoDb.Table},
+[[- end]]
+			})
+		})
+	}
+	return dynamoDbHealthInstance
+}

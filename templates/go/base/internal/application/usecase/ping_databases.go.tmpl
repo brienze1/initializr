@@ -1,3 +1,4 @@
+[[- if .Instances -]]
 package usecase
 
 import "context"
@@ -5,3 +6,4 @@ import "context"
 type PingDatabases interface {
 	Ping(ctx context.Context) map[string]bool
 }
+[[- end]]

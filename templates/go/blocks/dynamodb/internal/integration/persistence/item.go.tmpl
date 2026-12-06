@@ -1,0 +1,315 @@
+[[- if eq .ItemsStore "dynamodb" -]]
+package persistence
+
+import (
+	"context"
+	"errors"
+	"strconv"
+
+	awssdk "github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
+	"github.com/google/uuid"
+
+	"[[.Module]]/internal/domain/entity"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/persistence/model"
+	"[[.Module]]/pkg/aws"
+	"[[.Module]]/pkg/errs"
+	"[[.Module]]/pkg/logger"
+[[- if has "redis"]]
+	"[[.Module]]/pkg/redis"
+[[- end]]
+)
+
+type itemPersistence struct {
+	client aws.DynamoDbApi
+[[- if has "redis"]]
+	cache  redis.RedisHelper
+[[- end]]
+	table  string
+}
+
+func NewItemPersistence(client aws.DynamoDbApi, table string[[if has "redis"]], cache redis.RedisHelper[[end]]) adapter.ItemPersistence {
+	return &itemPersistence{client: client, table: table[[if has "redis"]], cache: cache[[end]]}
+}
+
+func (i *itemPersistence) Create(ctx context.Context, item entity.Item) (entity.Item, error) {
+	logger.Debug(ctx, "Started", item)
+
+	item.Id = uuid.NewString()
+	item.Version = 1
+	record, err := attributevalue.MarshalMap(model.NewItem(item))
+	if err != nil {
+		return entity.Item{}, errs.DynamoDbError(err)
+	}
+	guard, err := attributevalue.MarshalMap(model.NewItemName(item.Name, item.Id))
+	if err != nil {
+		return entity.Item{}, errs.DynamoDbError(err)
+	}
+	_, err = i.client.TransactWriteItems(ctx, &dynamodb.TransactWriteItemsInput{TransactItems: []types.TransactWriteItem{
+		{Put: &types.Put{TableName: &i.table, Item: record, ConditionExpression: awssdk.String("attribute_not_exists(PK)")}},
+		{Put: &types.Put{TableName: &i.table, Item: guard, ConditionExpression: awssdk.String("attribute_not_exists(PK)")}},
+	}})
+	if reasons, cancelled := cancellationReasons(err); cancelled && conditionFailed(reasons, 1) {
+		return entity.Item{}, errs.ConflictError("item name already exists", "ITM-13409")
+	}
+	if err != nil {
+		return entity.Item{}, errs.DynamoDbError(err)
+	}
+
+	logger.Debug(ctx, "Finished", item)
+	return item, nil
+}
+
+func (i *itemPersistence) FindById(ctx context.Context, id string) (entity.Item, error) {
+	logger.Debug(ctx, "Started", map[string]any{"id": id})
+
+	var record model.Item
+[[- if has "redis"]]
+	if err := i.cache.Get(ctx, "item:"+id, &record); err == nil {
+		logger.Debug(ctx, "Finished (cache hit)", map[string]any{"id": id})
+		return record.ToEntity(), nil
+	}
+[[- end]]
+	found, err := i.get(ctx, id, &record)
+	if err != nil {
+		return entity.Item{}, err
+	}
+	if !found {
+		return entity.Item{}, errs.NotFoundError("item not found", "ITM-06404")
+	}
+[[- if has "redis"]]
+	if err := i.cache.Put(ctx, "item:"+id, record); err != nil {
+		logger.Error(ctx, err, "failed to cache item", map[string]any{"id": id})
+	}
+[[- end]]
+
+	logger.Debug(ctx, "Finished", map[string]any{"id": id})
+	return record.ToEntity(), nil
+}
+
+func (i *itemPersistence) FindAll(ctx context.Context) (entity.Items, error) {
+	logger.Debug(ctx, "Started")
+
+	input := &dynamodb.QueryInput{
+		TableName:                 &i.table,
+		IndexName:                 awssdk.String("GSI1"),
+		KeyConditionExpression:    awssdk.String("#pk = :pk AND begins_with(#sk, :prefix)"),
+		ExpressionAttributeNames:  map[string]string{"#pk": "GSI1PK", "#sk": "GSI1SK"},
+		ExpressionAttributeValues: map[string]types.AttributeValue{":pk": stringValue("ITEM"), ":prefix": stringValue("ITEM#")},
+	}
+	items := entity.Items{}
+	for {
+		output, err := i.client.Query(ctx, input)
+		if err != nil {
+			return nil, errs.DynamoDbError(err)
+		}
+		var records []model.Item
+		if err := attributevalue.UnmarshalListOfMaps(output.Items, &records); err != nil {
+			return nil, errs.DynamoDbError(err)
+		}
+		for _, record := range records {
+			items = append(items, record.ToEntity())
+		}
+		if len(output.LastEvaluatedKey) == 0 {
+			break
+		}
+		input.ExclusiveStartKey = output.LastEvaluatedKey
+	}
+
+	logger.Debug(ctx, "Finished", map[string]any{"count": len(items)})
+	return items, nil
+}
+
+func (i *itemPersistence) Update(ctx context.Context, item entity.Item) error {
+	logger.Debug(ctx, "Started", item)
+
+	var current model.Item
+	found, err := i.get(ctx, item.Id, &current)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return errs.NotFoundError("item not found", "ITM-07404")
+	}
+	if current.Version != item.Version {
+		return errs.ConflictError("item was changed by another request", "ITM-12409")
+	}
+	values, err := attributevalue.MarshalMap(map[string]any{
+		":name":        item.Name,
+		":description": item.Description,
+		":updated_at":  item.UpdatedAt.UTC(),
+		":version":     item.Version + 1,
+		":expected":    item.Version,
+	})
+	if err != nil {
+		return errs.DynamoDbError(err)
+	}
+	update := &types.Update{
+		TableName: &i.table,
+		Key:       key("ITEM#"+item.Id, "ITEM"),
+		UpdateExpression: awssdk.String(
+			"SET #name = :name, #description = :description, #updated_at = :updated_at, #version = :version",
+		),
+		ConditionExpression: awssdk.String("attribute_exists(PK) AND #version = :expected"),
+		ExpressionAttributeNames: map[string]string{
+			"#name":        "name",
+			"#description": "description",
+			"#updated_at":  "updated_at",
+			"#version":     "version",
+		},
+		ExpressionAttributeValues:           values,
+		ReturnValuesOnConditionCheckFailure: types.ReturnValuesOnConditionCheckFailureAllOld,
+	}
+	if current.Name == item.Name {
+		err = i.updateItem(ctx, update)
+	} else {
+		err = i.rename(ctx, update, current.Name, item)
+	}
+	if err != nil {
+		return err
+	}
+[[- if has "redis"]]
+	i.evict(ctx, item.Id)
+[[- end]]
+
+	logger.Debug(ctx, "Finished", item)
+	return nil
+}
+
+func (i *itemPersistence) Delete(ctx context.Context, id string) error {
+	logger.Debug(ctx, "Started", map[string]any{"id": id})
+
+	var current model.Item
+	found, err := i.get(ctx, id, &current)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return errs.NotFoundError("item not found", "ITM-08404")
+	}
+	_, err = i.client.TransactWriteItems(ctx, &dynamodb.TransactWriteItemsInput{TransactItems: []types.TransactWriteItem{
+		{Delete: &types.Delete{
+			TableName:                           &i.table,
+			Key:                                 key("ITEM#"+id, "ITEM"),
+			ConditionExpression:                 awssdk.String("attribute_exists(PK) AND #version = :expected"),
+			ExpressionAttributeNames:            map[string]string{"#version": "version"},
+			ExpressionAttributeValues:           map[string]types.AttributeValue{":expected": numberValue(current.Version)},
+			ReturnValuesOnConditionCheckFailure: types.ReturnValuesOnConditionCheckFailureAllOld,
+		}},
+		{Delete: &types.Delete{TableName: &i.table, Key: key("ITEMNAME#"+current.Name, "ITEMNAME")}},
+	}})
+	if reasons, cancelled := cancellationReasons(err); cancelled && conditionFailed(reasons, 0) {
+		if len(reasons[0].Item) == 0 {
+			return errs.NotFoundError("item not found", "ITM-08404")
+		}
+		return errs.ConflictError("item was changed by another request", "ITM-12409")
+	}
+	if err != nil {
+		return errs.DynamoDbError(err)
+	}
+[[- if has "redis"]]
+	i.evict(ctx, id)
+[[- end]]
+
+	logger.Debug(ctx, "Finished", map[string]any{"id": id})
+	return nil
+}
+
+func (i *itemPersistence) get(ctx context.Context, id string, record *model.Item) (bool, error) {
+	output, err := i.client.GetItem(ctx, &dynamodb.GetItemInput{TableName: &i.table, Key: key("ITEM#"+id, "ITEM"), ConsistentRead: awssdk.Bool(true)})
+	if err != nil {
+		return false, errs.DynamoDbError(err)
+	}
+	if len(output.Item) == 0 {
+		return false, nil
+	}
+	if err := attributevalue.UnmarshalMap(output.Item, record); err != nil {
+		return false, errs.DynamoDbError(err)
+	}
+	return true, nil
+}
+
+func (i *itemPersistence) updateItem(ctx context.Context, update *types.Update) error {
+	_, err := i.client.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:                           update.TableName,
+		Key:                                 update.Key,
+		UpdateExpression:                    update.UpdateExpression,
+		ConditionExpression:                 update.ConditionExpression,
+		ExpressionAttributeNames:            update.ExpressionAttributeNames,
+		ExpressionAttributeValues:           update.ExpressionAttributeValues,
+		ReturnValuesOnConditionCheckFailure: update.ReturnValuesOnConditionCheckFailure,
+	})
+	var failed *types.ConditionalCheckFailedException
+	if errors.As(err, &failed) {
+		return staleOrMissing(failed.Item)
+	}
+	if err != nil {
+		return errs.DynamoDbError(err)
+	}
+	return nil
+}
+
+func (i *itemPersistence) rename(ctx context.Context, update *types.Update, oldName string, item entity.Item) error {
+	guard, err := attributevalue.MarshalMap(model.NewItemName(item.Name, item.Id))
+	if err != nil {
+		return errs.DynamoDbError(err)
+	}
+	_, err = i.client.TransactWriteItems(ctx, &dynamodb.TransactWriteItemsInput{TransactItems: []types.TransactWriteItem{
+		{Update: update},
+		{Delete: &types.Delete{TableName: &i.table, Key: key("ITEMNAME#"+oldName, "ITEMNAME")}},
+		{Put: &types.Put{TableName: &i.table, Item: guard, ConditionExpression: awssdk.String("attribute_not_exists(PK)")}},
+	}})
+	reasons, cancelled := cancellationReasons(err)
+	switch {
+	case cancelled && conditionFailed(reasons, 0):
+		return staleOrMissing(reasons[0].Item)
+	case cancelled && conditionFailed(reasons, 2):
+		return errs.ConflictError("item name already exists", "ITM-13409")
+	case err != nil:
+		return errs.DynamoDbError(err)
+	}
+	return nil
+}
+[[- if has "redis"]]
+
+func (i *itemPersistence) evict(ctx context.Context, id string) {
+	if err := i.cache.Delete(ctx, "item:"+id); err != nil {
+		logger.Error(ctx, err, "failed to evict cached item", map[string]any{"id": id})
+	}
+}
+[[- end]]
+
+func staleOrMissing(old map[string]types.AttributeValue) error {
+	if len(old) == 0 {
+		return errs.NotFoundError("item not found", "ITM-07404")
+	}
+	return errs.ConflictError("item was changed by another request", "ITM-12409")
+}
+
+func cancellationReasons(err error) ([]types.CancellationReason, bool) {
+	var cancelled *types.TransactionCanceledException
+	if !errors.As(err, &cancelled) {
+		return nil, false
+	}
+	return cancelled.CancellationReasons, true
+}
+
+func conditionFailed(reasons []types.CancellationReason, index int) bool {
+	return index < len(reasons) && awssdk.ToString(reasons[index].Code) == "ConditionalCheckFailed"
+}
+
+func key(pk, sk string) map[string]types.AttributeValue {
+	return map[string]types.AttributeValue{"PK": stringValue(pk), "SK": stringValue(sk)}
+}
+
+func stringValue(value string) types.AttributeValue {
+	return &types.AttributeValueMemberS{Value: value}
+}
+
+func numberValue(value int64) types.AttributeValue {
+	return &types.AttributeValueMemberN{Value: strconv.FormatInt(value, 10)}
+}
+[[- end]]

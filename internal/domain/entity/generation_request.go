@@ -212,6 +212,7 @@ func (g *GenerationRequest) instances(language Language) []BlockInstance {
 	for _, integration := range g.Integrations {
 		instance := ParseBlockInstance(integration)
 		if block, found := language.FindBlock(instance.Block); found && block.Instances {
+			instance.Family = block.Family
 			instances = append(instances, instance)
 		}
 	}

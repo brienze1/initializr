@@ -1,4 +1,4 @@
-[[- if has "postgres" "mysql" "redis" "sqs" "rabbitmq" "s3" -]]
+[[- if has "postgres" "mysql" "dynamodb" "redis" "sqs" "rabbitmq" "s3" -]]
 services:
 [[- if has "postgres"]]
   postgres:
@@ -20,6 +20,12 @@ services:
       MYSQL_DATABASE: [[.Name]]
     ports:
       - "3306:3306"
+[[- end]]
+[[- if has "dynamodb"]]
+  dynamodb-local:
+    image: amazon/dynamodb-local:2.5.4
+    ports:
+      - "8000:8000"
 [[- end]]
 [[- if has "redis"]]
   redis:

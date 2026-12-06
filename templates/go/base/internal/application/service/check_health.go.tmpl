@@ -1,7 +1,9 @@
+[[- if .Instances -]]
 package service
 
 import (
 	"context"
+	"maps"
 
 	"[[.Module]]/internal/application/adapter"
 	"[[.Module]]/internal/application/usecase"
@@ -10,16 +12,20 @@ import (
 )
 
 type checkHealth struct {
-	pingDatabases usecase.PingDatabases
+	pingDatabases []usecase.PingDatabases
 }
 
-func NewCheckHealthService(pingDatabases usecase.PingDatabases) adapter.CheckHealthService {
+func NewCheckHealthService(pingDatabases ...usecase.PingDatabases) adapter.CheckHealthService {
 	return &checkHealth{pingDatabases: pingDatabases}
 }
 
 func (c *checkHealth) Check(ctx context.Context) entity.Health {
 	logger.Debug(ctx, "Started")
-	health := entity.Health{Databases: c.pingDatabases.Ping(ctx)}
+	health := entity.Health{Databases: map[string]bool{}}
+	for _, pingDatabases := range c.pingDatabases {
+		maps.Copy(health.Databases, pingDatabases.Ping(ctx))
+	}
 	logger.Debug(ctx, "Finished", health)
 	return health
 }
+[[- end]]

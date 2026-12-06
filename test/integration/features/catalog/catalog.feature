@@ -113,19 +113,19 @@ Feature: List the catalog of languages and blocks
   Scenario: The worker entrypoint requires the api and other blocks require nothing
     When I run initializr with args "catalog -o json"
     Then the exit code should be 0
-    And the stdout JSON field "result.languages.0.blocks.6.id" should be "rabbitmq"
-    And the stdout JSON field "result.languages.0.blocks.7.id" should be "worker"
-    And the stdout JSON array "result.languages.0.blocks.7.requires" should have 1 items
-    And the stdout JSON array "result.languages.0.blocks.7.requires" should contain "api"
-    And the stdout JSON array "result.languages.0.blocks.7.options" should have 0 items
+    And the stdout JSON field "result.languages.0.blocks.7.id" should be "rabbitmq"
+    And the stdout JSON field "result.languages.0.blocks.8.id" should be "worker"
+    And the stdout JSON array "result.languages.0.blocks.8.requires" should have 1 items
+    And the stdout JSON array "result.languages.0.blocks.8.requires" should contain "api"
+    And the stdout JSON array "result.languages.0.blocks.8.options" should have 0 items
     And the stdout JSON field "result.languages.0.blocks.0.requires" should not exist
-    And the stdout JSON field "result.languages.0.blocks.6.requires" should not exist
-    And the stdout JSON field "result.languages.0.blocks.8.id" should be "otel"
-    And the stdout JSON field "result.languages.0.blocks.8.requires" should not exist
-    And the stdout JSON field "result.languages.0.blocks.8.pairs" should not exist
-    And the stdout JSON field "result.languages.0.blocks.10.id" should be "s3"
-    And the stdout JSON field "result.languages.0.blocks.10.requires" should not exist
-    And the stdout JSON array "result.languages.0.blocks.10.options" should have 0 items
+    And the stdout JSON field "result.languages.0.blocks.7.requires" should not exist
+    And the stdout JSON field "result.languages.0.blocks.9.id" should be "otel"
+    And the stdout JSON field "result.languages.0.blocks.9.requires" should not exist
+    And the stdout JSON field "result.languages.0.blocks.9.pairs" should not exist
+    And the stdout JSON field "result.languages.0.blocks.11.id" should be "s3"
+    And the stdout JSON field "result.languages.0.blocks.11.requires" should not exist
+    And the stdout JSON array "result.languages.0.blocks.11.options" should have 0 items
 
   @catalog_requires_text
   Scenario: The text catalog shows what each block requires

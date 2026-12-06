@@ -37,6 +37,18 @@ you replace how a client is built.
 | Test hook | `Set[[.Title]]Db` (BDD injects an in-memory database) |
 | Closer | the underlying `*sql.DB` |
 [[- end]]
+[[- range .DynamoDbs]]
+
+## DynamoDB — [[.Name]]
+
+| | |
+|---|---|
+| File | `internal/infra/dependency/database/[[.Name]]_dynamodb.go` |
+| Function | `Get[[.Title]]DynamoDb() aws.DynamoDbApi` |
+| Returns | `aws.DynamoDbApi` (`pkg/aws`) — the subset of the DynamoDB SDK client the persistence and the health check use |
+| Test hook | `Set[[.Title]]DynamoDb` (BDD injects an in-memory table) |
+| Closer | the client's HTTP transport |
+[[- end]]
 [[- if has "redis"]]
 
 ## Cache

@@ -1,7 +1,7 @@
 package route
 
 import (
-[[- if not (or .Databases (has "worker"))]]
+[[- if not (or .Instances (has "worker"))]]
 	"net/http"
 [[end]]
 	"[[.Module]]/internal/integration/adapter"
@@ -20,7 +20,7 @@ func (h *health) Register(app adapter.Router) {
 }
 
 func (h *health) check(ctx adapter.MiddlewareContext) error {
-[[- if or .Databases (has "worker")]]
+[[- if or .Instances (has "worker")]]
 	response := h.controller.Check(ctx.Context())
 	return ctx.Status(response.StatusCode()).JSON(response)
 [[- else]]

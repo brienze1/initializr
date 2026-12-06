@@ -1,3 +1,4 @@
+[[- if .Instances -]]
 package adapter
 
 import (
@@ -9,3 +10,4 @@ import (
 type CheckHealthService interface {
 	Check(ctx context.Context) entity.Health
 }
+[[- end]]

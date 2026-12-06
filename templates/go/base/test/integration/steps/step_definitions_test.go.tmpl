@@ -32,21 +32,23 @@ import (
 [[- if has "otel"]]
 	"[[.Module]]/internal/infra/dependency/telemetry"
 [[- end]]
-[[- if has "rabbitmq"]]
+[[- if or (has "rabbitmq") .DynamoDbs]]
 	"[[.Module]]/internal/infra/properties"
+[[- end]]
+[[- if has "rabbitmq"]]
 [[- if has "worker"]]
 	entrypointDto "[[.Module]]/internal/integration/entrypoint/dto"
 [[- end]]
 	"[[.Module]]/internal/integration/publisher/dto"
 [[- end]]
-[[- if .Databases]]
+[[- if eq .ItemsStore "sql"]]
 	"[[.Module]]/internal/integration/persistence/model"
 [[- end]]
 [[- if or (eq (option "auth") "jwt") (has "http-client")]]
 	httpClient "[[.Module]]/pkg/http"
 	"[[.Module]]/pkg/logger"
 [[- end]]
-[[- if not .Databases]]
+[[- if eq .ItemsStore "memory"]]
 	"[[.Module]]/pkg/memorystore"
 [[- end]]
 [[- if has "s3"]]
@@ -76,10 +78,16 @@ type testUtils struct {
 [[- if eq (option "auth") "jwt"]]
 	jwks        *mock.Jwks
 [[- end]]
-[[- if .Databases]]
+[[- if eq .ItemsStore "sql"]]
 	db          *mock.Db
+[[- end]]
+[[- if .Databases]]
 	dbs         map[string]*mock.Db
-[[- else]]
+[[- end]]
+[[- if .DynamoDbs]]
+	dynamoDbs   map[string]*mock.DynamoDb
+[[- end]]
+[[- if eq .ItemsStore "memory"]]
 	store       memorystore.Store
 [[- end]]
 [[- if has "redis"]]
@@ -152,9 +160,10 @@ func newTestUtils() *testUtils {
 [[- if eq (option "auth") "jwt"]]
 			jwks:   mock.NewJwks(),
 [[- end]]
-[[- if .Databases]]
+[[- if eq .ItemsStore "sql"]]
 			db:     mock.NewDb("[[.PrimaryDb.Name]]", map[string]any{"items": &model.Item{}}),
-[[- else]]
+[[- end]]
+[[- if eq .ItemsStore "memory"]]
 			store:  memorystore.New(),
 [[- end]]
 [[- if has "redis"]]
@@ -193,7 +202,18 @@ func newTestUtils() *testUtils {
 [[- range .Databases]]
 		database.Set[[.Title]]Db(test.dbs["[[.Name]]"].DbConn)
 [[- end]]
-[[- else]]
+[[- end]]
+[[- if .DynamoDbs]]
+		test.dynamoDbs = map[string]*mock.DynamoDb{
+[[- range .DynamoDbs]]
+			"[[.Name]]": mock.NewDynamoDb(properties.Properties().[[.Title]]DynamoDb.Table),
+[[- end]]
+		}
+[[- range .DynamoDbs]]
+		database.Set[[.Title]]DynamoDb(test.dynamoDbs["[[.Name]]"])
+[[- end]]
+[[- end]]
+[[- if eq .ItemsStore "memory"]]
 		database.SetMemoryStore(test.store)
 [[- end]]
 [[- if has "redis"]]
@@ -245,8 +265,11 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 [[- if eq (option "auth") "jwt"]]
 	registerGivenTokenSteps(ctx, test)
 [[- end]]
-[[- if .Databases]]
+[[- if eq .ItemsStore "sql"]]
 	registerGivenDbSteps(ctx, test)
+[[- end]]
+[[- if .DynamoDbs]]
+	registerGivenDynamoDbSteps(ctx, test)
 [[- end]]
 [[- if has "redis"]]
 	registerGivenCacheFailureSteps(ctx, test)
@@ -282,8 +305,11 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 [[- if has "worker"]]
 	registerThenWorkerSteps(ctx, test)
 [[- end]]
-[[- if .Databases]]
+[[- if eq .ItemsStore "sql"]]
 	registerThenDbSteps(ctx, test)
+[[- end]]
+[[- if .DynamoDbs]]
+	registerThenDynamoDbSteps(ctx, test)
 [[- end]]
 [[- if has "redis"]]
 	registerThenCacheSteps(ctx, test)
@@ -338,7 +364,11 @@ func (t *testUtils) before() error {
 			return err
 		}
 	}
-[[- else]]
+[[- end]]
+[[- range .DynamoDbs]]
+	t.dynamoDbs["[[.Name]]"].Reset()
+[[- end]]
+[[- if eq .ItemsStore "memory"]]
 	t.store.Reset()
 [[- end]]
 	if err := t.resetEnv(); err != nil {

@@ -1,3 +1,4 @@
+[[- if .Instances -]]
 package adapter
 
 import "[[.Module]]/internal/application/usecase"
@@ -5,3 +6,4 @@ import "[[.Module]]/internal/application/usecase"
 type DatabaseHealth interface {
 	usecase.PingDatabases
 }
+[[- end]]

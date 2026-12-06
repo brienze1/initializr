@@ -1,0 +1,483 @@
+package mock
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
+)
+
+const (
+	partitionKey      = "PK"
+	sortKey           = "SK"
+	indexName         = "GSI1"
+	indexPartitionKey = "GSI1PK"
+	indexSortKey      = "GSI1SK"
+)
+
+type row = map[string]types.AttributeValue
+
+type expression struct {
+	names  map[string]string
+	values map[string]types.AttributeValue
+}
+
+type DynamoDb struct {
+	rows    map[string]row
+	hook    func()
+	table   string
+	failure string
+	mu      sync.Mutex
+}
+
+func NewDynamoDb(table string) *DynamoDb {
+	return &DynamoDb{table: table, rows: make(map[string]row)}
+}
+
+func (d *DynamoDb) Table() string {
+	return d.table
+}
+
+func (d *DynamoDb) Reset() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.rows = make(map[string]row)
+	d.hook = nil
+	d.failure = ""
+}
+
+func (d *DynamoDb) Fail(message string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.failure = message
+}
+
+func (d *DynamoDb) BeforeNextWrite(hook func()) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.hook = hook
+}
+
+func (d *DynamoDb) Row(pk, sk string) (map[string]any, bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	stored, found := d.rows[rowKey(pk, sk)]
+	if !found {
+		return nil, false
+	}
+	decoded := map[string]any{}
+	if err := attributevalue.UnmarshalMap(stored, &decoded); err != nil {
+		return nil, false
+	}
+	return decoded, true
+}
+
+func (d *DynamoDb) Rows() int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return len(d.rows)
+}
+
+func (d *DynamoDb) GetItem(_ context.Context, params *dynamodb.GetItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.GetItemOutput, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if err := d.check(params.TableName); err != nil {
+		return nil, err
+	}
+	stored, found := d.rows[keyOf(params.Key)]
+	if !found {
+		return &dynamodb.GetItemOutput{}, nil
+	}
+	return &dynamodb.GetItemOutput{Item: copyRow(stored)}, nil
+}
+
+func (d *DynamoDb) PutItem(_ context.Context, params *dynamodb.PutItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.PutItemOutput, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if err := d.check(params.TableName); err != nil {
+		return nil, err
+	}
+	key := keyOf(params.Item)
+	if err := d.condition(key, params.ConditionExpression, newExpression(params.ExpressionAttributeNames, params.ExpressionAttributeValues),
+		params.ReturnValuesOnConditionCheckFailure); err != nil {
+		return nil, err
+	}
+	d.rows[key] = copyRow(params.Item)
+	return &dynamodb.PutItemOutput{}, nil
+}
+
+func (d *DynamoDb) UpdateItem(
+	_ context.Context,
+	params *dynamodb.UpdateItemInput,
+	_ ...func(*dynamodb.Options),
+) (*dynamodb.UpdateItemOutput, error) {
+	d.runHook()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if err := d.check(params.TableName); err != nil {
+		return nil, err
+	}
+	key := keyOf(params.Key)
+	names := newExpression(params.ExpressionAttributeNames, params.ExpressionAttributeValues)
+	if err := d.condition(key, params.ConditionExpression, names, params.ReturnValuesOnConditionCheckFailure); err != nil {
+		return nil, err
+	}
+	updated, err := d.update(key, params.Key, params.UpdateExpression, names)
+	if err != nil {
+		return nil, err
+	}
+	d.rows[key] = updated
+	return &dynamodb.UpdateItemOutput{}, nil
+}
+
+func (d *DynamoDb) DeleteItem(
+	_ context.Context,
+	params *dynamodb.DeleteItemInput,
+	_ ...func(*dynamodb.Options),
+) (*dynamodb.DeleteItemOutput, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if err := d.check(params.TableName); err != nil {
+		return nil, err
+	}
+	key := keyOf(params.Key)
+	if err := d.condition(key, params.ConditionExpression, newExpression(params.ExpressionAttributeNames, params.ExpressionAttributeValues),
+		params.ReturnValuesOnConditionCheckFailure); err != nil {
+		return nil, err
+	}
+	delete(d.rows, key)
+	return &dynamodb.DeleteItemOutput{}, nil
+}
+
+func (d *DynamoDb) Query(_ context.Context, params *dynamodb.QueryInput, _ ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if err := d.check(params.TableName); err != nil {
+		return nil, err
+	}
+	partition, sorting := partitionKey, sortKey
+	if params.IndexName != nil {
+		if *params.IndexName != indexName {
+			return nil, errors.New("unknown index: " + *params.IndexName)
+		}
+		partition, sorting = indexPartitionKey, indexSortKey
+	}
+	matches, err := keyCondition(aws(params.KeyConditionExpression), newExpression(params.ExpressionAttributeNames, params.ExpressionAttributeValues))
+	if err != nil {
+		return nil, err
+	}
+	var found []row
+	for _, stored := range d.rows {
+		if matches(stringOf(stored[partition]), stringOf(stored[sorting]), stored[partition] != nil, stored[sorting] != nil) {
+			found = append(found, copyRow(stored))
+		}
+	}
+	slices.SortFunc(found, func(a, b row) int { return strings.Compare(stringOf(a[sorting]), stringOf(b[sorting])) })
+	return &dynamodb.QueryOutput{Items: found, Count: int32(len(found))}, nil
+}
+
+func (d *DynamoDb) TransactWriteItems(
+	_ context.Context,
+	params *dynamodb.TransactWriteItemsInput,
+	_ ...func(*dynamodb.Options),
+) (*dynamodb.TransactWriteItemsOutput, error) {
+	d.runHook()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.failure != "" {
+		return nil, errors.New(d.failure)
+	}
+	reasons := make([]types.CancellationReason, len(params.TransactItems))
+	cancelled := false
+	for index, item := range params.TransactItems {
+		reason, err := d.transactCondition(item)
+		if err != nil {
+			return nil, err
+		}
+		reasons[index] = reason
+		cancelled = cancelled || *reason.Code != "None"
+	}
+	if cancelled {
+		message := "Transaction cancelled"
+		return nil, &types.TransactionCanceledException{Message: &message, CancellationReasons: reasons}
+	}
+	for _, item := range params.TransactItems {
+		if err := d.apply(item); err != nil {
+			return nil, err
+		}
+	}
+	return &dynamodb.TransactWriteItemsOutput{}, nil
+}
+
+func (d *DynamoDb) DescribeTable(
+	_ context.Context,
+	params *dynamodb.DescribeTableInput,
+	_ ...func(*dynamodb.Options),
+) (*dynamodb.DescribeTableOutput, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if err := d.check(params.TableName); err != nil {
+		return nil, err
+	}
+	return &dynamodb.DescribeTableOutput{Table: &types.TableDescription{TableName: &d.table, TableStatus: types.TableStatusActive}}, nil
+}
+
+func (d *DynamoDb) runHook() {
+	d.mu.Lock()
+	hook := d.hook
+	d.hook = nil
+	d.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
+}
+
+func (d *DynamoDb) check(table *string) error {
+	if d.failure != "" {
+		return errors.New(d.failure)
+	}
+	if table == nil || *table != d.table {
+		message := "table not found: " + aws(table)
+		return &types.ResourceNotFoundException{Message: &message}
+	}
+	return nil
+}
+
+func (d *DynamoDb) condition(key string, condition *string, names expression, returnValues types.ReturnValuesOnConditionCheckFailure) error {
+	met, err := d.meets(key, condition, names)
+	if err != nil || met {
+		return err
+	}
+	message := "The conditional request failed"
+	failed := &types.ConditionalCheckFailedException{Message: &message}
+	if returnValues == types.ReturnValuesOnConditionCheckFailureAllOld {
+		failed.Item = copyRow(d.rows[key])
+	}
+	return failed
+}
+
+func (d *DynamoDb) transactCondition(item types.TransactWriteItem) (types.CancellationReason, error) {
+	var key string
+	var condition *string
+	var names map[string]string
+	var values map[string]types.AttributeValue
+	var returnValues types.ReturnValuesOnConditionCheckFailure
+	switch {
+	case item.Put != nil:
+		if err := d.check(item.Put.TableName); err != nil {
+			return types.CancellationReason{}, err
+		}
+		key, condition = keyOf(item.Put.Item), item.Put.ConditionExpression
+		names, values = item.Put.ExpressionAttributeNames, item.Put.ExpressionAttributeValues
+		returnValues = item.Put.ReturnValuesOnConditionCheckFailure
+	case item.Update != nil:
+		if err := d.check(item.Update.TableName); err != nil {
+			return types.CancellationReason{}, err
+		}
+		key, condition = keyOf(item.Update.Key), item.Update.ConditionExpression
+		names, values = item.Update.ExpressionAttributeNames, item.Update.ExpressionAttributeValues
+		returnValues = item.Update.ReturnValuesOnConditionCheckFailure
+	case item.Delete != nil:
+		if err := d.check(item.Delete.TableName); err != nil {
+			return types.CancellationReason{}, err
+		}
+		key, condition = keyOf(item.Delete.Key), item.Delete.ConditionExpression
+		names, values = item.Delete.ExpressionAttributeNames, item.Delete.ExpressionAttributeValues
+		returnValues = item.Delete.ReturnValuesOnConditionCheckFailure
+	case item.ConditionCheck != nil:
+		if err := d.check(item.ConditionCheck.TableName); err != nil {
+			return types.CancellationReason{}, err
+		}
+		key, condition = keyOf(item.ConditionCheck.Key), item.ConditionCheck.ConditionExpression
+		names, values = item.ConditionCheck.ExpressionAttributeNames, item.ConditionCheck.ExpressionAttributeValues
+		returnValues = item.ConditionCheck.ReturnValuesOnConditionCheckFailure
+	default:
+		return types.CancellationReason{}, errors.New("empty transaction item")
+	}
+	met, err := d.meets(key, condition, newExpression(names, values))
+	if err != nil {
+		return types.CancellationReason{}, err
+	}
+	if met {
+		return types.CancellationReason{Code: aws2("None")}, nil
+	}
+	reason := types.CancellationReason{Code: aws2("ConditionalCheckFailed")}
+	if returnValues == types.ReturnValuesOnConditionCheckFailureAllOld {
+		reason.Item = copyRow(d.rows[key])
+	}
+	return reason, nil
+}
+
+func (d *DynamoDb) apply(item types.TransactWriteItem) error {
+	switch {
+	case item.Put != nil:
+		d.rows[keyOf(item.Put.Item)] = copyRow(item.Put.Item)
+	case item.Update != nil:
+		key := keyOf(item.Update.Key)
+		updated, err := d.update(key, item.Update.Key, item.Update.UpdateExpression,
+			newExpression(item.Update.ExpressionAttributeNames, item.Update.ExpressionAttributeValues))
+		if err != nil {
+			return err
+		}
+		d.rows[key] = updated
+	case item.Delete != nil:
+		delete(d.rows, keyOf(item.Delete.Key))
+	}
+	return nil
+}
+
+func (d *DynamoDb) meets(key string, condition *string, names expression) (bool, error) {
+	if condition == nil || *condition == "" {
+		return true, nil
+	}
+	stored, exists := d.rows[key]
+	for clause := range strings.SplitSeq(*condition, " AND ") {
+		clause = strings.TrimSpace(clause)
+		switch {
+		case strings.HasPrefix(clause, "attribute_exists(") && strings.HasSuffix(clause, ")"):
+			_, found := stored[names.name(strings.TrimSuffix(strings.TrimPrefix(clause, "attribute_exists("), ")"))]
+			if !exists || !found {
+				return false, nil
+			}
+		case strings.HasPrefix(clause, "attribute_not_exists(") && strings.HasSuffix(clause, ")"):
+			if _, found := stored[names.name(strings.TrimSuffix(strings.TrimPrefix(clause, "attribute_not_exists("), ")"))]; found {
+				return false, nil
+			}
+		default:
+			attribute, placeholder, found := strings.Cut(clause, " = ")
+			value, known := names.values[strings.TrimSpace(placeholder)]
+			if !found || !known {
+				return false, errors.New("unsupported expression: " + *condition)
+			}
+			if !equal(stored[names.name(strings.TrimSpace(attribute))], value) {
+				return false, nil
+			}
+		}
+	}
+	return true, nil
+}
+
+func (d *DynamoDb) update(key string, itemKey row, update *string, names expression) (row, error) {
+	assignments, found := strings.CutPrefix(aws(update), "SET ")
+	if !found {
+		return nil, errors.New("unsupported expression: " + aws(update))
+	}
+	updated := copyRow(d.rows[key])
+	if updated == nil {
+		updated = copyRow(itemKey)
+	}
+	for assignment := range strings.SplitSeq(assignments, ",") {
+		attribute, placeholder, found := strings.Cut(assignment, " = ")
+		value, known := names.values[strings.TrimSpace(placeholder)]
+		if !found || !known {
+			return nil, errors.New("unsupported expression: " + aws(update))
+		}
+		updated[names.name(strings.TrimSpace(attribute))] = value
+	}
+	return updated, nil
+}
+
+func keyCondition(condition string, names expression) (func(pk, sk string, hasPk, hasSk bool) bool, error) {
+	unsupported := errors.New("unsupported expression: " + condition)
+	partition, sorting, _ := strings.Cut(condition, " AND ")
+	_, pkPlaceholder, found := strings.Cut(partition, " = ")
+	pkValue, known := names.values[strings.TrimSpace(pkPlaceholder)]
+	if !found || !known {
+		return nil, unsupported
+	}
+	pk := stringOf(pkValue)
+	sorting = strings.TrimSpace(sorting)
+	switch {
+	case sorting == "":
+		return func(rowPk, _ string, hasPk, _ bool) bool { return hasPk && rowPk == pk }, nil
+	case strings.HasPrefix(sorting, "begins_with(") && strings.HasSuffix(sorting, ")"):
+		_, placeholder, found := strings.Cut(strings.TrimSuffix(strings.TrimPrefix(sorting, "begins_with("), ")"), ",")
+		prefix, known := names.values[strings.TrimSpace(placeholder)]
+		if !found || !known {
+			return nil, unsupported
+		}
+		return func(rowPk, rowSk string, hasPk, hasSk bool) bool {
+			return hasPk && hasSk && rowPk == pk && strings.HasPrefix(rowSk, stringOf(prefix))
+		}, nil
+	default:
+		_, placeholder, found := strings.Cut(sorting, " = ")
+		sk, known := names.values[strings.TrimSpace(placeholder)]
+		if !found || !known {
+			return nil, unsupported
+		}
+		return func(rowPk, rowSk string, hasPk, hasSk bool) bool { return hasPk && hasSk && rowPk == pk && rowSk == stringOf(sk) }, nil
+	}
+}
+
+func newExpression(names map[string]string, values map[string]types.AttributeValue) expression {
+	return expression{names: names, values: values}
+}
+
+func (e expression) name(token string) string {
+	if resolved, found := e.names[token]; found {
+		return resolved
+	}
+	return token
+}
+
+func equal(a, b types.AttributeValue) bool {
+	switch left := a.(type) {
+	case *types.AttributeValueMemberS:
+		right, ok := b.(*types.AttributeValueMemberS)
+		return ok && left.Value == right.Value
+	case *types.AttributeValueMemberN:
+		right, ok := b.(*types.AttributeValueMemberN)
+		return ok && left.Value == right.Value
+	case *types.AttributeValueMemberBOOL:
+		right, ok := b.(*types.AttributeValueMemberBOOL)
+		return ok && left.Value == right.Value
+	default:
+		return false
+	}
+}
+
+func keyOf(item row) string {
+	return rowKey(stringOf(item[partitionKey]), stringOf(item[sortKey]))
+}
+
+func rowKey(pk, sk string) string {
+	return pk + "\x00" + sk
+}
+
+func stringOf(value types.AttributeValue) string {
+	switch typed := value.(type) {
+	case *types.AttributeValueMemberS:
+		return typed.Value
+	case *types.AttributeValueMemberN:
+		return typed.Value
+	default:
+		return ""
+	}
+}
+
+func copyRow(source row) row {
+	if source == nil {
+		return nil
+	}
+	copied := make(row, len(source))
+	for name, value := range source {
+		copied[name] = value
+	}
+	return copied
+}
+
+func aws(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}
+
+func aws2(value string) *string {
+	return &value
+}
