@@ -22,42 +22,48 @@
       "term": "AWS",
       "allowedBy": [
         "sqs",
-        "lambda"
+        "lambda",
+        "deploy=lambda-cloudformation"
       ]
     },
     {
       "term": "Aws",
       "allowedBy": [
         "sqs",
-        "lambda"
+        "lambda",
+        "deploy=lambda-cloudformation"
       ]
     },
     {
       "term": "aws",
       "allowedBy": [
         "sqs",
-        "lambda"
+        "lambda",
+        "deploy=lambda-cloudformation"
       ]
     },
     {
       "term": "SQS",
       "allowedBy": [
         "sqs",
-        "lambda"
+        "lambda",
+        "deploy=lambda-cloudformation"
       ]
     },
     {
       "term": "Sqs",
       "allowedBy": [
         "sqs",
-        "lambda"
+        "lambda",
+        "deploy=lambda-cloudformation"
       ]
     },
     {
       "term": "sqs",
       "allowedBy": [
         "sqs",
-        "lambda"
+        "lambda",
+        "deploy=lambda-cloudformation"
       ]
     },
     {
@@ -81,7 +87,8 @@
     {
       "term": "S3",
       "allowedBy": [
-        "sqs"
+        "sqs",
+        "deploy=lambda-cloudformation"
       ]
     },
     {
@@ -94,6 +101,18 @@
       "term": "LocalStack",
       "allowedBy": [
         "sqs"
+      ]
+    },
+    {
+      "term": "CloudFormation",
+      "allowedBy": [
+        "deploy=lambda-cloudformation"
+      ]
+    },
+    {
+      "term": "cloudformation",
+      "allowedBy": [
+        "deploy=lambda-cloudformation"
       ]
     },
     {
@@ -455,11 +474,15 @@
     },
     {
       "term": "Docker",
-      "allowedBy": []
+      "allowedBy": [
+        "deploy=lambda-cloudformation"
+      ]
     },
     {
       "term": "docker",
-      "allowedBy": []
+      "allowedBy": [
+        "deploy=lambda-cloudformation"
+      ]
     },
     {
       "term": "docker-compose",

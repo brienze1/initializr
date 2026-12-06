@@ -40,7 +40,8 @@ Validation (existing): offered only when runtime `lambda` is selected; value mus
 | `<T>DynamodbTable` (e.g. `MainDynamodbTable`) | String | — | no | dynamodb (one per instance) → `<NAME>_DYNAMODB_TABLE` |
 | AttachmentsBucketName | String | — | no | s3 → `ATTACHMENTS_BUCKET` |
 
-`<Db>` is the instance's environment prefix in PascalCase (e.g. `ORDERS_DB` → `OrdersDb`), matching
+`<Db>` is the instance's environment prefix in PascalCase (`MAIN_DB` → `MainDb` for an unnamed instance, `ORDERS_DB` →
+`OrdersDb` for `postgres:orders`), matching
 `[[.Env]]` in `.env.example.tmpl`. Every parameter maps to exactly one function environment variable whose name is
 the `.env.example` key (e.g. `OrdersDbPassword` → `ORDERS_DB_PASSWORD`). Other `.env.example` keys keep their
 application defaults and are not parameters (`PORT`, `SHUTDOWN_TIMEOUT`, pool sizes, worker tuning).

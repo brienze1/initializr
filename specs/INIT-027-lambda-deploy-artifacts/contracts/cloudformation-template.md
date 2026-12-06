@@ -92,8 +92,9 @@ than 403). Covers presigned PUT/GET, Head, same-bucket Copy (Get on source + Put
 
 ## Parameter files
 
-`cloudformation/parameters/dev.json`, `prod.json`: every parameter of the rendered template, in
-`[{"ParameterKey": "...", "ParameterValue": "..."}]`; values: `ImageUri` =
+`cloudformation/parameters/dev.json`, `prod.json`: every parameter of the rendered template, as a JSON array with one
+object per line, written exactly `{"ParameterKey": "<key>", "ParameterValue": "<value>"}` (comma after every object
+but the last, `[` and `]` on their own lines); values: `ImageUri` =
 `<account-id>.dkr.ecr.<region>.amazonaws.com/<project>:<tag>` placeholder text, `FunctionName` = `<project>-<env>`,
 queue/table/bucket names = `<project>-<env>-<suffix>`, numeric defaults as in the template, `LogLevel` `DEBUG` (dev) /
 `INFO` (prod), every `NoEcho` value `""`.
