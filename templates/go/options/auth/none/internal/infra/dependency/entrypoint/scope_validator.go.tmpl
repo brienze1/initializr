@@ -1,0 +1,21 @@
+package entrypoint
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/middleware"
+)
+
+var scopeValidatorOnce sync.Once
+var scopeValidatorInstance adapter.ScopeValidator
+
+// GetScopeValidator is the per-route scope slot: return your own adapter.ScopeValidator to check scopes.
+func GetScopeValidator() adapter.ScopeValidator {
+	if scopeValidatorInstance == nil {
+		scopeValidatorOnce.Do(func() {
+			scopeValidatorInstance = middleware.OpenScopeValidator()
+		})
+	}
+	return scopeValidatorInstance
+}

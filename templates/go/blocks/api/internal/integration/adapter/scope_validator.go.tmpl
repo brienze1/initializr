@@ -1,0 +1,12 @@
+package adapter
+
+import "[[.Module]]/internal/integration/entrypoint/dto"
+
+type ScopeValidator interface {
+	Validate(scope string, tags ...string) Middleware
+}
+
+type ScopeMiddleware interface {
+	Middleware
+	Requirement() dto.RouteRequirement
+}

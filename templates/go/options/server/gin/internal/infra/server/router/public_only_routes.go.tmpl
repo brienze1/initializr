@@ -1,0 +1,47 @@
+[[- if has "worker" -]]
+package router
+
+import "[[.Module]]/internal/integration/adapter"
+
+type publicOnlyRoutes struct {
+	adapter.Router
+}
+
+type discardedRoutes struct{}
+
+type discardedRoute struct{}
+
+func (publicOnlyRoutes) Group(string, ...adapter.Middleware) adapter.Router {
+	return discardedRoutes{}
+}
+
+func (d discardedRoutes) Group(string, ...adapter.Middleware) adapter.Router {
+	return d
+}
+
+func (discardedRoutes) Get(string) adapter.Route {
+	return discardedRoute{}
+}
+
+func (discardedRoutes) Post(string) adapter.Route {
+	return discardedRoute{}
+}
+
+func (discardedRoutes) Put(string) adapter.Route {
+	return discardedRoute{}
+}
+
+func (discardedRoutes) Patch(string) adapter.Route {
+	return discardedRoute{}
+}
+
+func (discardedRoutes) Delete(string) adapter.Route {
+	return discardedRoute{}
+}
+
+func (d discardedRoute) WithMiddlewares(...adapter.Middleware) adapter.Route {
+	return d
+}
+
+func (discardedRoute) Handle(adapter.Handler) {}
+[[- end]]

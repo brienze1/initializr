@@ -2,7 +2,6 @@ package server
 
 import (
 	"net/http"
-	"slices"
 	"sync"
 
 	"[[.Module]]/internal/infra/dependency/entrypoint"
@@ -13,7 +12,6 @@ import (
 [[- if has "worker"]]
 	"[[.Module]]/internal/infra/server/worker"
 [[- end]]
-	"[[.Module]]/internal/integration/adapter"
 	"[[.Module]]/internal/integration/entrypoint/middleware"
 	"[[.Module]]/internal/integration/entrypoint/route"
 )
@@ -25,16 +23,20 @@ func GetApp() http.Handler {
 	if appInstance == nil {
 		appOnce.Do(func() {
 			appInstance = router.GinRouter(
-				slices.Concat(
+				route.Router(
 					route.Health(entrypoint.GetHealthController()),
-					route.Item(entrypoint.GetItemController(), entrypoint.GetPayloadValidator(), entrypoint.GetPathValidator()),
-				),
-				entrypoint.GetAuthorizationValidator(),
-				entrypoint.GetInternalAuthentication(),
-				[]adapter.Middleware{
+					route.Item(
+						entrypoint.GetItemController(),
+						entrypoint.GetScopeValidator(),
+						entrypoint.GetPayloadValidator(),
+						entrypoint.GetPathValidator(),
+					),
+					route.ItemInternal(entrypoint.GetItemController(), entrypoint.GetPathValidator()),
 					middleware.NewTraceMiddleware(),
 					middleware.NewErrorHandlerMiddleware(entrypoint.GetErrorHandler()),
-				},
+					entrypoint.GetAuthentication(),
+					entrypoint.GetInternalAuthentication(),
+				),
 				GetNativeHttp(),
 [[- if has "worker"]]
 				properties.Properties().Application.RunMode != worker.ModeWorker,

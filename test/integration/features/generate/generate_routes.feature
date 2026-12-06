@@ -2,24 +2,41 @@
 #utf-8
 
 @all @generate_routes
-Feature: Generated APIs declare their routes once, outside framework code
+Feature: Generated APIs declare readable routes once, outside framework code
 
   @generate_routes_declared
-  Scenario Outline: A <server> API declares its routes in the integration route package
+  Scenario Outline: A <server> API declares its routes framework-free, each file on the router it lives on
     When I run initializr with args "new go --name orders --module github.com/acme/orders --server <server> --dir out -o json"
     Then the exit code should be 0
-    And the file "out/internal/integration/entrypoint/route/route.go" should contain "type Route struct"
-    And the file "out/internal/integration/entrypoint/route/route.go" should contain "Requirement *dto.RouteRequirement"
-    And the file "out/internal/integration/entrypoint/route/route.go" should contain "type Handler func(ctx adapter.MiddlewareContext) error"
-    And the file "out/internal/integration/entrypoint/enums/route_group.go" should contain "type RouteGroup string"
-    And the file "out/internal/integration/entrypoint/enums/routegroup/value.go" should contain "Authenticated"
-    And the file "out/internal/integration/entrypoint/route/health.go" should contain "func Health(controller adapter.HealthController) []Route"
-    And the file "out/internal/integration/entrypoint/route/health.go" should contain "/health"
-    And the file "out/internal/integration/entrypoint/route/item.go" should contain "func Item(controller adapter.ItemController, payload adapter.PayloadValidator, path adapter.PathValidator) []Route"
+    And the file "out/internal/integration/adapter/router.go" should contain "type Router interface"
+    And the file "out/internal/integration/adapter/router.go" should contain "Group(prefix string, middlewares ...Middleware) Router"
+    And the file "out/internal/integration/adapter/router.go" should contain "Post(path string) Route"
+    And the file "out/internal/integration/adapter/router.go" should contain "Patch(path string) Route"
+    And the file "out/internal/integration/adapter/router.go" should contain "type Route interface"
+    And the file "out/internal/integration/adapter/router.go" should contain "WithMiddlewares(middlewares ...Middleware) Route"
+    And the file "out/internal/integration/adapter/router.go" should contain "Handle(handler Handler)"
+    And the file "out/internal/integration/adapter/router.go" should contain "type Handler func(ctx MiddlewareContext) error"
+    And the file "out/internal/integration/adapter/scope_validator.go" should contain "Validate(scope string, tags ...string) Middleware"
+    And the file "out/internal/integration/adapter/scope_validator.go" should contain "type ScopeMiddleware interface"
+    And the file "out/internal/integration/adapter/scope_validator.go" should contain "Requirement() dto.RouteRequirement"
+    And the file "out/internal/integration/entrypoint/route/route.go" should contain "Register(router adapter.Router)"
+    And the file "out/internal/integration/entrypoint/route/route.go" should not contain "type Groups struct"
+    And the file "out/internal/integration/entrypoint/route/route.go" should not contain "type Route struct"
+    And the file "out/internal/integration/entrypoint/route/health.go" should contain "func Health(controller adapter.HealthController) Routes"
+    And the file "out/internal/integration/entrypoint/route/item.go" should contain "func (i *item) Register(v1 adapter.Router)"
+    And the file "out/internal/integration/entrypoint/route/item.go" should contain "scope adapter.ScopeValidator"
+    And the file "out/internal/integration/entrypoint/route/item_internal.go" should contain "func (i *itemInternal) Register(internal adapter.Router)"
+    And the file "out/internal/integration/entrypoint/route/router.go" should contain "func (r *router) Register(app adapter.Router)"
+    And the path "out/internal/integration/adapter/authorization_validator.go" should not exist
+    And the path "out/internal/integration/entrypoint/enums/route_group.go" should not exist
+    And the path "out/internal/integration/entrypoint/enums/routegroup" should not exist
+    And no file under "out/internal" should match "routegroup|RouteGroup|Requirement:|Validations:|route\.Groups|AuthorizationValidator|AuthorizationMiddleware"
     And no file under "out/internal/integration" should match "gin-gonic|gofiber"
-    And the file "out/internal/infra/server/router/router.go" should contain "route.Route"
-    And the file "out/internal/infra/dependency/server/router.go" should contain "route.Health("
+    And the file "out/internal/infra/dependency/server/router.go" should contain "route.Router("
     And the file "out/internal/infra/dependency/server/router.go" should contain "route.Item("
+    And the file "out/internal/infra/dependency/server/router.go" should contain "route.ItemInternal("
+    And the file "out/internal/infra/dependency/server/router.go" should contain "entrypoint.GetAuthentication()"
+    And the file "out/internal/infra/dependency/server/router.go" should contain "entrypoint.GetScopeValidator()"
 
     Examples:
       | server |
@@ -27,26 +44,153 @@ Feature: Generated APIs declare their routes once, outside framework code
       | gin    |
 
   @generate_routes_contract
-  Scenario Outline: The item declaration keeps the <value> contract value
+  Scenario: The integration router builds the groups and their middlewares in one place
     When I run initializr with args "new go --name orders --module github.com/acme/orders --dir out -o json"
     Then the exit code should be 0
-    And the file "out/internal/integration/entrypoint/route/item.go" should contain "<value>"
+    And the file "out/internal/integration/entrypoint/route/router.go" should contain the text
+    """
+    r.health.Register(app)
+    """
+    And the file "out/internal/integration/entrypoint/route/router.go" should contain the text
+    """
+    v1 := app.Group("/v1", r.trace, r.errorHandler, r.authentication)
+    	r.item.Register(v1)
+    """
+    And the file "out/internal/integration/entrypoint/route/router.go" should contain the text
+    """
+    internal := app.Group("/internal/v1", r.trace, r.errorHandler, r.apiKey)
+    	r.itemInternal.Register(internal)
+    """
+    And the file "out/internal/integration/entrypoint/route/router.go" should not contain "native"
+
+  @generate_routes_contract
+  Scenario: The item declarations read verb, path, middlewares in run order, then a mandatory named handler
+    When I run initializr with args "new go --name orders --module github.com/acme/orders --dir out -o json"
+    Then the exit code should be 0
+    And the file "out/internal/integration/entrypoint/route/item.go" should contain the text
+    """
+    items := v1.Group("/items")
+    """
+    And the file "out/internal/integration/entrypoint/route/item.go" should contain the text
+    """
+    items.Post("").
+    		WithMiddlewares(i.scope.Validate(scopeItemsWrite), i.payload.Validate("ITM-01400", dto.CreateItem{})).
+    		Handle(i.create)
+    """
+    And the file "out/internal/integration/entrypoint/route/item.go" should contain the text
+    """
+    items.Get("").
+    		WithMiddlewares(i.scope.Validate(scopeItemsRead)).
+    		Handle(i.list)
+    """
+    And the file "out/internal/integration/entrypoint/route/item.go" should contain the text
+    """
+    items.Get("/:id").
+    		WithMiddlewares(i.scope.Validate(scopeItemsRead), i.path.Validate("ITM-02400", vartype.UUID, "id")).
+    		Handle(i.get)
+    """
+    And the file "out/internal/integration/entrypoint/route/item.go" should contain the text
+    """
+    items.Put("/:id").
+    		WithMiddlewares(
+    			i.scope.Validate(scopeItemsWrite),
+    			i.path.Validate("ITM-03400", vartype.UUID, "id"),
+    			i.payload.Validate("ITM-04400", dto.UpdateItem{}),
+    		).
+    		Handle(i.update)
+    """
+    And the file "out/internal/integration/entrypoint/route/item.go" should contain the text
+    """
+    items.Delete("/:id").
+    		WithMiddlewares(i.scope.Validate(scopeItemsWrite, "step-up"), i.path.Validate("ITM-05400", vartype.UUID, "id")).
+    		Handle(i.delete)
+    """
+    And the file "out/internal/integration/entrypoint/route/item.go" should contain "func (i *item) create(ctx adapter.MiddlewareContext) error"
+    And the file "out/internal/integration/entrypoint/route/item_internal.go" should contain the text
+    """
+    items := internal.Group("/items")
+    """
+    And the file "out/internal/integration/entrypoint/route/item_internal.go" should contain the text
+    """
+    items.Get("/:id").
+    		WithMiddlewares(i.path.Validate("ITM-06400", vartype.UUID, "id")).
+    		Handle(i.get)
+    """
+    And the file "out/internal/integration/entrypoint/route/health.go" should contain the text
+    """
+    app.Get("/health").Handle(h.check)
+    """
+
+  @generate_routes_contract
+  Scenario Outline: The item declarations keep the <value> contract value
+    When I run initializr with args "new go --name orders --module github.com/acme/orders --dir out -o json"
+    Then the exit code should be 0
+    And the file "out/internal/integration/entrypoint/route/<file>" should contain "<value>"
 
     Examples:
-      | value                 |
-      | items:read            |
-      | items:write           |
-      | step-up               |
-      | ITM-01400             |
-      | ITM-02400             |
-      | ITM-03400             |
-      | ITM-04400             |
-      | ITM-05400             |
-      | ITM-06400             |
-      | routegroup.Internal   |
-      | dto.CreateItem{}      |
-      | dto.UpdateItem{}      |
-      | http.StatusNoContent  |
+      | file             | value                 |
+      | item.go          | items:read            |
+      | item.go          | items:write           |
+      | item.go          | step-up               |
+      | item.go          | http.StatusCreated    |
+      | item.go          | http.StatusNoContent  |
+      | item_internal.go | ITM-06400             |
+
+  @generate_routes_auth
+  Scenario Outline: With --auth <auth> authentication is a group middleware and the scope a route middleware
+    When I run initializr with args "new go --name orders --module github.com/acme/orders --auth <auth> --dir out -o json"
+    Then the exit code should be 0
+    And the file "out/internal/infra/dependency/entrypoint/authentication.go" should contain "func GetAuthentication() adapter.Middleware"
+    And the file "out/internal/infra/dependency/entrypoint/scope_validator.go" should contain "func GetScopeValidator() adapter.ScopeValidator"
+    And the path "out/internal/infra/dependency/entrypoint/authorization_validator.go" should not exist
+    And the file "out/internal/integration/entrypoint/middleware/<authentication>" should contain "<constructor>"
+
+    Examples:
+      | auth | authentication           | constructor                                                               |
+      | jwt  | authentication.go        | func NewAuthenticationMiddleware(listJwk usecase.ListJwk) adapter.Middleware |
+      | jwt  | scope_validator.go       | func ScopeValidator() adapter.ScopeValidator                              |
+      | none | open_authentication.go   | func NewOpenAuthenticationMiddleware() adapter.Middleware                 |
+      | none | open_scope_validator.go  | func OpenScopeValidator() adapter.ScopeValidator                          |
+
+  @generate_routes_root_path
+  Scenario: No route declaration registers a trailing-slash group root
+    When I run initializr with args "new go --name orders --module github.com/acme/orders --with postgres,rabbitmq --entrypoint api,worker --dir out -o json"
+    Then the exit code should be 0
+    And no file under "out/internal/integration/entrypoint/route" should match "\.(Get|Post|Put|Patch|Delete)\(./.\)"
+
+  @generate_routes_binding
+  Scenario Outline: The <server> binding implements the neutral router and keeps the native hooks
+    When I run initializr with args "new go --name orders --module github.com/acme/orders --server <server> --dir out -o json"
+    Then the exit code should be 0
+    And the file "out/internal/infra/server/router/<server>_routes.go" should contain "adapter.Router"
+    And the file "out/internal/infra/server/router/<server>_routes.go" should contain "adapter.ScopeMiddleware"
+    And the file "out/internal/infra/server/router/<server>_routes.go" should contain ".Requirement()"
+    And the file "out/internal/infra/server/router/<server>_routes.go" should contain "func (r *<server>Route) Handle(handler adapter.Handler)"
+    And the path "out/internal/infra/server/router/native.go" should not exist
+    And the file "out/internal/infra/server/router/router.go" should contain "r.routes.Register(r.bind(app))"
+    And the file "out/internal/infra/server/router/router.go" should contain "r.native.Authenticated,"
+    And the file "out/internal/infra/server/router/router.go" should contain "r.native.Internal,"
+    And the file "out/internal/infra/dependency/server/router.go" should not contain "router.Native("
+    And the file "out/internal/infra/server/router/native_http.go" should contain "Route         func(requirement dto.RouteRequirement) []<handler>"
+    And the path "out/internal/infra/server/router/public_only_routes.go" should not exist
+
+    Examples:
+      | server | handler         |
+      | fiber  | fiber.Handler   |
+      | gin    | gin.HandlerFunc |
+
+  @generate_routes_worker
+  Scenario Outline: A <server> API with the worker entrypoint serves only public routes in worker mode
+    When I run initializr with args "new go --name orders --module github.com/acme/orders --server <server> --with rabbitmq --entrypoint api,worker --dir out -o json"
+    Then the exit code should be 0
+    And the file "out/internal/infra/server/router/public_only_routes.go" should contain "adapter.Router"
+    And the file "out/internal/infra/server/router/router.go" should contain "RTE-01404"
+    And the path "out/internal/infra/server/router/discarded_routes.go" should not exist
+
+    Examples:
+      | server |
+      | fiber  |
+      | gin    |
 
   @generate_routes_removed
   Scenario Outline: A <server> API has no per-controller route files in the router
@@ -75,15 +219,23 @@ Feature: Generated APIs declare their routes once, outside framework code
     Then the comparison should report no differences
 
   @generate_routes_skills
-  Scenario Outline: The skills of a <server> API teach the route package
+  Scenario Outline: The skills of a <server> API teach the integration router, the builder and inherited authentication
     When I run initializr with args "new go --name orders --module github.com/acme/orders --server <server> --dir out -o json"
     Then the exit code should be 0
     And the file "out/.claude/skills/controllers.md" should contain "internal/integration/entrypoint/route/"
     And the file "out/.claude/skills/rest-router.md" should contain "internal/integration/entrypoint/route/"
+    And the file "out/.claude/skills/rest-router.md" should contain "func (r *router) Register(app adapter.Router)"
+    And the file "out/.claude/skills/rest-router.md" should contain "WithMiddlewares("
+    And the file "out/.claude/skills/rest-router.md" should contain "Handle(i.create)"
+    And the file "out/.claude/skills/rest-router.md" should contain "i.scope.Validate(scopeItemsWrite"
+    And the file "out/.claude/skills/rest-router.md" should contain "adapter.ScopeMiddleware"
     And the file "out/.claude/skills/rest-router.md" should not contain "item_routes.go"
+    And the file "out/.claude/skills/rest-router.md" should not contain "Requirement:"
+    And the file "out/.claude/skills/rest-router.md" should not contain "routegroup"
     And the file "out/.claude/skills/architecture.md" should contain "internal/integration/entrypoint/route/"
     And the file "out/.claude/skills/architecture.md" should not contain "user_routes.go"
-    And the file "out/.claude/skills/dependency-injection.md" should contain "route.Item("
+    And the file "out/.claude/skills/dependency-injection.md" should contain "route.Router("
+    And no file under "out/.claude/skills" should match "routegroup|Validate\(dto\.RouteRequirement|Register\(groups Groups\)|AuthorizationValidator|AuthorizationMiddleware|groups\.Authenticated"
 
     Examples:
       | server |

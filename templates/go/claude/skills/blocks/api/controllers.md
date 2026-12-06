@@ -50,29 +50,33 @@ The controller implements an integration adapter (e.g., `adapter.Handler`) and t
 
 #### HTTP routes are declared next to the controllers, framework-free
 
-An HTTP controller's routes are declared once in `internal/integration/entrypoint/route/`, one file per controller
-(`route/item.go` → `func Item(controller adapter.ItemController, payload adapter.PayloadValidator, path adapter.PathValidator) []Route`).
-Each `route.Route` carries the method, group (`routegroup.Public`, `Authenticated`, `Internal`), path, optional
-`dto.RouteRequirement`, the validations built from the injected validators, and a neutral `route.Handler` that reads
-validated values from `adapter.MiddlewareContext`, calls the typed controller method with `ctx.Context()` and answers
-with `ctx.Status(...).JSON(...)`. The controller files themselves never change for routing; the infrastructure router
-only binds the route list (see `rest-router.md`, Rule 4).
+An HTTP controller's routes are declared once in `internal/integration/entrypoint/route/`, one file per controller and
+router (`route/item.go` → `func Item(controller, scope, payload, path) Routes`, `route/item_internal.go` →
+`func ItemInternal(controller, path) Routes`). The declaration holds its dependencies and implements
+`Register(router adapter.Router)`. It receives only the router it lives on, built with its group middleware (token
+authentication on `/v1`, the API key on `/internal/v1`) by the integration router `route/router.go`. Each route reads
+verb → path → `WithMiddlewares(...)` in run order (the scope from `scope.Validate(scope, tags...)`, then the path and
+payload validations with their error codes) → `Handle(handler)`. A route is registered only by `Handle`. Handlers are
+named methods that read validated values from `adapter.MiddlewareContext`, call the typed controller method with
+`ctx.Context()` and answer with `ctx.Status(...).JSON(...)`. The controller files themselves never change for
+routing (see `rest-router.md`, Rule 4).
 
 ```go
-{
-    Method:      http.MethodGet,
-    Group:       routegroup.Authenticated,
-    Path:        "/items/:id",
-    Requirement: &dto.RouteRequirement{Scope: scopeItemsRead},
-    Validations: []adapter.Middleware{path.Validate("ITM-02400", vartype.UUID, "id")},
-    Handle: Handler(func(ctx adapter.MiddlewareContext) error {
-        response, err := controller.Get(ctx.Context(), ctx.Locals("id").(string))
-        if err != nil {
-            return err
-        }
-        return ctx.Status(http.StatusOK).JSON(response)
-    }),
-},
+func (i *item) Register(v1 adapter.Router) {
+    items := v1.Group("/items")
+
+    items.Get("/:id").
+        WithMiddlewares(i.scope.Validate(scopeItemsRead), i.path.Validate("ITM-02400", vartype.UUID, "id")).
+        Handle(i.get)
+}
+
+func (i *item) get(ctx adapter.MiddlewareContext) error {
+    response, err := i.controller.Get(ctx.Context(), ctx.Locals("id").(string))
+    if err != nil {
+        return err
+    }
+    return ctx.Status(http.StatusOK).JSON(response)
+}
 ```
 
 > **Note:** Comments in code examples throughout this skill are for teaching purposes only. In actual code, follow the comments skill — no inline comments inside function bodies (see `comments.md`).

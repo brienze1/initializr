@@ -136,18 +136,27 @@ Setters are ONLY for factories that wrap **external infrastructure dependencies*
 - Framework-native HTTP pieces (`SetNativeHttp` in `internal/infra/dependency/server/http_native.go`) — engine setup
   and native middleware a team replaces with its own library; `GetApp()` passes `GetNativeHttp()` to the router
 
-`GetApp()` also composes the route declarations: it builds each controller's route list from the entrypoint getters and
-passes the concatenation to the router — route lists are values, not singletons, so they have no getter of their own:
+`GetApp()` also composes the route declarations: it builds the integration router `route.Router(...)` from each
+controller's declaration and the middlewares of the groups, all from the entrypoint getters, and passes it to the
+framework router. Route declarations are values, not singletons, so they have no getter of their own. The native
+group handlers of `GetNativeHttp()` never reach the integration router: the framework router attaches them itself.
 
 ```go
 router.FiberRouter(
-    slices.Concat(
+    route.Router(
         route.Health(entrypoint.GetHealthController()),
-        route.Item(entrypoint.GetItemController(), entrypoint.GetPayloadValidator(), entrypoint.GetPathValidator()),
+        route.Item(
+            entrypoint.GetItemController(),
+            entrypoint.GetScopeValidator(),
+            entrypoint.GetPayloadValidator(),
+            entrypoint.GetPathValidator(),
+        ),
+        route.ItemInternal(entrypoint.GetItemController(), entrypoint.GetPathValidator()),
+        middleware.NewTraceMiddleware(),
+        middleware.NewErrorHandlerMiddleware(entrypoint.GetErrorHandler()),
+        entrypoint.GetAuthentication(),
+        entrypoint.GetInternalAuthentication(),
     ),
-    entrypoint.GetAuthorizationValidator(),
-    entrypoint.GetInternalAuthentication(),
-    []adapter.Middleware{middleware.NewTraceMiddleware(), middleware.NewErrorHandlerMiddleware(entrypoint.GetErrorHandler())},
     GetNativeHttp(),
 ).Route()
 ```

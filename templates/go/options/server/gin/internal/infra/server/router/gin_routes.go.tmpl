@@ -1,0 +1,69 @@
+package router
+
+import (
+	"slices"
+
+	"github.com/gin-gonic/gin"
+
+	"[[.Module]]/internal/infra/server/middleware"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/dto"
+)
+
+type ginRoutes struct {
+	router gin.IRouter
+	native func(requirement dto.RouteRequirement) []gin.HandlerFunc
+	groups map[string][]gin.HandlerFunc // native group handlers, keyed by top-level group prefix
+}
+
+type ginRoute struct {
+	routes      *ginRoutes
+	register    func(path string, handlers ...gin.HandlerFunc) gin.IRoutes
+	path        string
+	middlewares []adapter.Middleware
+}
+
+func (g *ginRoutes) Group(prefix string, middlewares ...adapter.Middleware) adapter.Router {
+	handlers := append(g.handlers(middlewares), g.groups[prefix]...)
+	return &ginRoutes{router: g.router.Group(prefix, handlers...), native: g.native}
+}
+
+func (g *ginRoutes) Get(path string) adapter.Route {
+	return &ginRoute{routes: g, register: g.router.GET, path: path}
+}
+
+func (g *ginRoutes) Post(path string) adapter.Route {
+	return &ginRoute{routes: g, register: g.router.POST, path: path}
+}
+
+func (g *ginRoutes) Put(path string) adapter.Route {
+	return &ginRoute{routes: g, register: g.router.PUT, path: path}
+}
+
+func (g *ginRoutes) Patch(path string) adapter.Route {
+	return &ginRoute{routes: g, register: g.router.PATCH, path: path}
+}
+
+func (g *ginRoutes) Delete(path string) adapter.Route {
+	return &ginRoute{routes: g, register: g.router.DELETE, path: path}
+}
+
+func (g *ginRoutes) handlers(middlewares []adapter.Middleware) []gin.HandlerFunc {
+	handlers := make([]gin.HandlerFunc, 0, len(middlewares))
+	for _, routeMiddleware := range middlewares {
+		if scope, isScope := routeMiddleware.(adapter.ScopeMiddleware); isScope && g.native != nil {
+			handlers = append(handlers, g.native(scope.Requirement())...)
+		}
+		handlers = append(handlers, middleware.GinMiddleware(routeMiddleware))
+	}
+	return handlers
+}
+
+func (r *ginRoute) WithMiddlewares(middlewares ...adapter.Middleware) adapter.Route {
+	r.middlewares = append(r.middlewares, middlewares...)
+	return r
+}
+
+func (r *ginRoute) Handle(handler adapter.Handler) {
+	r.register(r.path, r.routes.handlers(append(slices.Clone(r.middlewares), handler))...)
+}

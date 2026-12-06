@@ -1,0 +1,43 @@
+package route
+
+import "[[.Module]]/internal/integration/adapter"
+
+type router struct {
+	health         Routes
+	item           Routes
+	itemInternal   Routes
+	trace          adapter.Middleware
+	errorHandler   adapter.Middleware
+	authentication adapter.Middleware
+	apiKey         adapter.Middleware
+}
+
+func Router(
+	health Routes,
+	item Routes,
+	itemInternal Routes,
+	trace adapter.Middleware,
+	errorHandler adapter.Middleware,
+	authentication adapter.Middleware,
+	apiKey adapter.Middleware,
+) Routes {
+	return &router{
+		health:         health,
+		item:           item,
+		itemInternal:   itemInternal,
+		trace:          trace,
+		errorHandler:   errorHandler,
+		authentication: authentication,
+		apiKey:         apiKey,
+	}
+}
+
+func (r *router) Register(app adapter.Router) {
+	r.health.Register(app)
+
+	v1 := app.Group("/v1", r.trace, r.errorHandler, r.authentication)
+	r.item.Register(v1)
+
+	internal := app.Group("/internal/v1", r.trace, r.errorHandler, r.apiKey)
+	r.itemInternal.Register(internal)
+}

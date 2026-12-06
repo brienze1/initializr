@@ -3,14 +3,11 @@ package router
 import (
 	"io"
 	"net/http"
-	"slices"
 
 	"github.com/gin-gonic/gin"
 
 	"[[.Module]]/internal/infra/server/middleware"
 	"[[.Module]]/internal/integration/adapter"
-	"[[.Module]]/internal/integration/entrypoint/enums"
-	"[[.Module]]/internal/integration/entrypoint/enums/routegroup"
 	integrationMiddleware "[[.Module]]/internal/integration/entrypoint/middleware"
 	"[[.Module]]/internal/integration/entrypoint/route"
 [[- if has "worker"]]
@@ -19,38 +16,25 @@ import (
 )
 
 type router struct {
-	routes                 []route.Route
-	authorizationValidator adapter.AuthorizationValidator
-	internalAuthentication gin.HandlerFunc
-	middlewares            []gin.HandlerFunc
-	native                 NativeHttp
+	routes    route.Routes
+	native    NativeHttp
 [[- if has "worker"]]
-	servesApi              bool
+	servesApi bool
 [[- end]]
 }
 
 func GinRouter(
-	routes []route.Route,
-	authorizationValidator adapter.AuthorizationValidator,
-	internalAuthentication adapter.Middleware,
-	middlewares []adapter.Middleware,
+	routes route.Routes,
 	native NativeHttp,
 [[- if has "worker"]]
 	servesApi bool,
 [[- end]]
 ) *router {
-	ginMiddlewares := make([]gin.HandlerFunc, 0, len(middlewares))
-	for _, groupMiddleware := range middlewares {
-		ginMiddlewares = append(ginMiddlewares, middleware.GinMiddleware(groupMiddleware))
-	}
 	return &router{
-		routes:                 routes,
-		authorizationValidator: authorizationValidator,
-		internalAuthentication: middleware.GinMiddleware(internalAuthentication),
-		middlewares:            ginMiddlewares,
-		native:                 native,
+		routes:    routes,
+		native:    native,
 [[- if has "worker"]]
-		servesApi:              servesApi,
+		servesApi: servesApi,
 [[- end]]
 	}
 }
@@ -66,11 +50,10 @@ func (r *router) Route() http.Handler {
 	app.Use(r.native.Global...)
 	app.Use(middleware.UnhandledErrors())
 	app.Use(middleware.GinMiddleware(integrationMiddleware.NewCorsMiddleware()))
-
-	public := app.Group("")
-	r.register(public, routegroup.Public)
 [[- if has "worker"]]
+
 	if !r.servesApi {
+		r.routes.Register(publicOnlyRoutes{Router: r.bind(app)})
 		app.NoRoute(func(c *gin.Context) {
 			c.JSON(http.StatusNotFound, errs.NotFoundError("route not served in worker mode", "RTE-01404").ToDto(""))
 		})
@@ -78,33 +61,17 @@ func (r *router) Route() http.Handler {
 	}
 [[- end]]
 
-	authenticated := app.Group("/v1", slices.Concat(r.middlewares, r.native.Authenticated)...)
-	r.register(authenticated, routegroup.Authenticated)
-
-	internal := app.Group("/internal/v1", slices.Concat(r.middlewares, r.native.Internal, []gin.HandlerFunc{r.internalAuthentication})...)
-	r.register(internal, routegroup.Internal)
-
+	r.routes.Register(r.bind(app))
 	return app
 }
 
-func (r *router) register(group *gin.RouterGroup, routeGroup enums.RouteGroup) {
-	for _, declared := range r.routes {
-		if declared.Group == routeGroup {
-			group.Handle(declared.Method, declared.Path, r.handlers(declared)...)
-		}
+func (r *router) bind(app gin.IRouter) adapter.Router {
+	return &ginRoutes{
+		router: app,
+		native: r.native.Route,
+		groups: map[string][]gin.HandlerFunc{
+			"/v1":          r.native.Authenticated,
+			"/internal/v1": r.native.Internal,
+		},
 	}
-}
-
-func (r *router) handlers(declared route.Route) []gin.HandlerFunc {
-	var handlers []gin.HandlerFunc
-	if declared.Requirement != nil {
-		if r.native.Route != nil {
-			handlers = append(handlers, r.native.Route(*declared.Requirement)...)
-		}
-		handlers = append(handlers, middleware.GinMiddleware(r.authorizationValidator.Validate(*declared.Requirement)))
-	}
-	for _, validation := range declared.Validations {
-		handlers = append(handlers, middleware.GinMiddleware(validation))
-	}
-	return append(handlers, middleware.GinMiddleware(declared.Handle))
 }

@@ -1,0 +1,47 @@
+package middleware
+
+import (
+	"slices"
+	"strings"
+
+	"github.com/lestrrat-go/jwx/v2/jwt"
+
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/dto"
+	"[[.Module]]/pkg/errs"
+)
+
+type scopeValidator struct{}
+
+type scopeValidatorHandler struct {
+	requirement dto.RouteRequirement
+}
+
+func ScopeValidator() adapter.ScopeValidator {
+	return &scopeValidator{}
+}
+
+func (s *scopeValidator) Validate(scope string, tags ...string) adapter.Middleware {
+	return &scopeValidatorHandler{requirement: dto.RouteRequirement{Scope: scope, Tags: tags}}
+}
+
+func (s *scopeValidatorHandler) Requirement() dto.RouteRequirement {
+	return s.requirement
+}
+
+func (s *scopeValidatorHandler) Handle(ctx adapter.MiddlewareContext) error {
+	token, authenticated := ctx.Context().Value(tokenKey{}).(jwt.Token)
+	if !authenticated || !hasScope(token, s.requirement.Scope) {
+		return errs.ForbiddenError("missing scope "+s.requirement.Scope, "AUT-03403")
+	}
+	return ctx.Next()
+}
+
+func hasScope(token jwt.Token, scope string) bool {
+	claim, found := token.Get("scope")
+	if !found {
+		return false
+	}
+	scopes, isString := claim.(string)
+	return isString && slices.Contains(strings.Fields(scopes), scope)
+}

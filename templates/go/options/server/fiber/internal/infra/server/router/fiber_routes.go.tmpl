@@ -1,0 +1,69 @@
+package router
+
+import (
+	"slices"
+
+	"github.com/gofiber/fiber/v2"
+
+	"[[.Module]]/internal/infra/server/middleware"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/dto"
+)
+
+type fiberRoutes struct {
+	router fiber.Router
+	native func(requirement dto.RouteRequirement) []fiber.Handler
+	groups map[string][]fiber.Handler // native group handlers, keyed by top-level group prefix
+}
+
+type fiberRoute struct {
+	routes      *fiberRoutes
+	register    func(path string, handlers ...fiber.Handler) fiber.Router
+	path        string
+	middlewares []adapter.Middleware
+}
+
+func (f *fiberRoutes) Group(prefix string, middlewares ...adapter.Middleware) adapter.Router {
+	handlers := append(f.handlers(middlewares), f.groups[prefix]...)
+	return &fiberRoutes{router: f.router.Group(prefix, handlers...), native: f.native}
+}
+
+func (f *fiberRoutes) Get(path string) adapter.Route {
+	return &fiberRoute{routes: f, register: f.router.Get, path: path}
+}
+
+func (f *fiberRoutes) Post(path string) adapter.Route {
+	return &fiberRoute{routes: f, register: f.router.Post, path: path}
+}
+
+func (f *fiberRoutes) Put(path string) adapter.Route {
+	return &fiberRoute{routes: f, register: f.router.Put, path: path}
+}
+
+func (f *fiberRoutes) Patch(path string) adapter.Route {
+	return &fiberRoute{routes: f, register: f.router.Patch, path: path}
+}
+
+func (f *fiberRoutes) Delete(path string) adapter.Route {
+	return &fiberRoute{routes: f, register: f.router.Delete, path: path}
+}
+
+func (f *fiberRoutes) handlers(middlewares []adapter.Middleware) []fiber.Handler {
+	handlers := make([]fiber.Handler, 0, len(middlewares))
+	for _, routeMiddleware := range middlewares {
+		if scope, isScope := routeMiddleware.(adapter.ScopeMiddleware); isScope && f.native != nil {
+			handlers = append(handlers, f.native(scope.Requirement())...)
+		}
+		handlers = append(handlers, middleware.FiberMiddleware(routeMiddleware))
+	}
+	return handlers
+}
+
+func (r *fiberRoute) WithMiddlewares(middlewares ...adapter.Middleware) adapter.Route {
+	r.middlewares = append(r.middlewares, middlewares...)
+	return r
+}
+
+func (r *fiberRoute) Handle(handler adapter.Handler) {
+	r.register(r.path, r.routes.handlers(append(slices.Clone(r.middlewares), handler))...)
+}
