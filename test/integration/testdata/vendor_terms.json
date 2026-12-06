@@ -22,6 +22,7 @@
       "term": "AWS",
       "allowedBy": [
         "sqs",
+        "dynamodb",
         "lambda",
         "deploy=lambda-cloudformation",
         "s3"
@@ -31,6 +32,7 @@
       "term": "Aws",
       "allowedBy": [
         "sqs",
+        "dynamodb",
         "lambda",
         "deploy=lambda-cloudformation",
         "s3"
@@ -40,6 +42,7 @@
       "term": "aws",
       "allowedBy": [
         "sqs",
+        "dynamodb",
         "lambda",
         "deploy=lambda-cloudformation",
         "s3"
@@ -381,20 +384,27 @@
     {
       "term": "DynamoDB",
       "allowedBy": [
+        "dynamodb",
         "deploy=lambda-cloudformation"
       ]
     },
     {
       "term": "Dynamodb",
-      "allowedBy": []
+      "allowedBy": [
+        "dynamodb"
+      ]
     },
     {
       "term": "dynamodb",
-      "allowedBy": []
+      "allowedBy": [
+        "dynamodb"
+      ]
     },
     {
       "term": "dynamodbav",
-      "allowedBy": []
+      "allowedBy": [
+        "dynamodb"
+      ]
     },
     {
       "term": "MongoDB",

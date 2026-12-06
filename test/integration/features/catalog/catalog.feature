@@ -84,6 +84,14 @@ Feature: List the catalog of languages and blocks
       | postgres |
       | mysql    |
 
+  @catalog_instances_dynamodb
+  Scenario: The dynamodb block is available and takes named instances
+    When I run initializr with args "catalog -o json"
+    Then the exit code should be 0
+    And the stdout JSON array "result.languages.0.blocks" should contain an item where "id" is "dynamodb" and "instances" is "true"
+    And the stdout JSON array "result.languages.0.blocks" should contain an item where "id" is "dynamodb" and "status" is "available"
+    And the stdout JSON array "result.languages.0.blocks" should contain an item where "id" is "dynamodb" and "kind" is "integration"
+
   @catalog_server_option_text
   Scenario: The text catalog shows the server option with its values
     When I run initializr with args "catalog"
