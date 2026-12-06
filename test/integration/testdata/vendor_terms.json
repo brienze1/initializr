@@ -21,37 +21,43 @@
     {
       "term": "AWS",
       "allowedBy": [
-        "sqs"
+        "sqs",
+        "lambda"
       ]
     },
     {
       "term": "Aws",
       "allowedBy": [
-        "sqs"
+        "sqs",
+        "lambda"
       ]
     },
     {
       "term": "aws",
       "allowedBy": [
-        "sqs"
+        "sqs",
+        "lambda"
       ]
     },
     {
       "term": "SQS",
       "allowedBy": [
-        "sqs"
+        "sqs",
+        "lambda"
       ]
     },
     {
       "term": "Sqs",
       "allowedBy": [
-        "sqs"
+        "sqs",
+        "lambda"
       ]
     },
     {
       "term": "sqs",
       "allowedBy": [
-        "sqs"
+        "sqs",
+        "lambda"
       ]
     },
     {

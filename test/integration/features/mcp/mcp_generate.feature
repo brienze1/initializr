@@ -224,3 +224,33 @@ Feature: Generate a project through the MCP new tool
     And the response JSON field "result.structuredContent.error.field" should be "entrypoint"
     And the response should contain "use --entrypoint api,worker"
     And the path "mcp" should not exist
+
+  @mcp_generate_runtime
+  Scenario: The runtime is passed with "runtime" and matches the CLI
+    Given I start the MCP server
+    When I call the MCP tool "new" with arguments:
+      """
+      {"language": "go", "name": "orders", "module": "github.com/acme/orders", "dir": "{{root}}/mcp", "entrypoint": "api,worker", "runtime": "lambda"}
+      """
+    Then the response JSON field "result.isError" should not exist
+    And the response JSON field "result.structuredContent.result.runtime" should be "lambda"
+    And the file "mcp/internal/infra/server/lambda/handler.go" should exist
+    When I run initializr with args "new go --name orders --module github.com/acme/orders --entrypoint api,worker --runtime lambda --dir cli -o json"
+    Then the exit code should be 0
+    And I compare the files under "mcp" with the files of the same relative path under "cli"
+    And the comparison should report no differences
+    And I compare the files under "cli" with the files of the same relative path under "mcp"
+    And the comparison should report no differences
+
+  @mcp_generate_runtime_invalid
+  Scenario: An unknown runtime is rejected with the CLI error contract
+    Given I start the MCP server
+    When I call the MCP tool "new" with arguments:
+      """
+      {"language": "go", "name": "orders", "module": "github.com/acme/orders", "dir": "{{root}}/mcp", "runtime": "banana"}
+      """
+    Then the response JSON field "result.isError" should be "true"
+    And the response JSON field "result.structuredContent.error.class" should be "invalid_input"
+    And the response JSON field "result.structuredContent.error.field" should be "runtime"
+    And the response should contain "use one of server, lambda"
+    And the path "mcp" should not exist

@@ -53,7 +53,8 @@ Feature: Entrypoints are combinable
     Examples:
       | case                | entrypoints | pattern                                        |
       | an integration      | api,redis   | block [^a-z]+redis[^a-z,]+ is not an entrypoint |
-      | a planned block     | api,lambda  | block [^a-z]+lambda[^a-z,]+ is planned          |
+      | a planned block     | api,grpc    | block [^a-z]+grpc[^a-z,]+ is planned            |
+      | a runtime           | api,lambda  | block [^a-z]+lambda[^a-z,]+ is not an entrypoint |
       | an unknown block    | api,nope    | unknown block [^a-z]+nope[^a-z,]                |
 
   @entrypoints_worker_only_when_selected

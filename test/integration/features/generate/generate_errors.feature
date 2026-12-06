@@ -23,7 +23,9 @@ Feature: Invalid generation requests fail with structured errors
       | an unknown block             | --name orders --module github.com/acme/orders --with mongo           | with       |
       | an entrypoint as integration | --name orders --module github.com/acme/orders --with api             | with       |
       | an integration as entrypoint | --name orders --module github.com/acme/orders --entrypoint redis     | entrypoint |
-      | a planned entrypoint         | --name orders --module github.com/acme/orders --entrypoint lambda    | entrypoint |
+      | a planned entrypoint         | --name orders --module github.com/acme/orders --entrypoint grpc      | entrypoint |
+      | a runtime as integration     | --name orders --module github.com/acme/orders --with lambda          | with       |
+      | an unknown runtime           | --name orders --module github.com/acme/orders --runtime banana       | runtime    |
       | an uppercase name            | --name Orders --module github.com/acme/orders                        | name       |
       | a name ending in a dash      | --name orders- --module github.com/acme/orders                       | name       |
       | a one-letter name            | --name o --module github.com/acme/orders                             | name       |
