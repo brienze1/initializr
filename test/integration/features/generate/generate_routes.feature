@@ -64,8 +64,8 @@ Feature: Generated APIs declare readable routes once, outside framework code
     And the file "out/internal/integration/entrypoint/route/router.go" should not contain "native"
 
   @generate_routes_contract
-  Scenario: The item declarations read verb, path, middlewares in run order, then a mandatory named handler
-    When I run initializr with args "new go --name orders --module github.com/acme/orders --dir out -o json"
+  Scenario Outline: The <server> item declarations read verb, path, middlewares in run order, then the handler written inline
+    When I run initializr with args "new go --name orders --module github.com/acme/orders --server <server> --dir out -o json"
     Then the exit code should be 0
     And the file "out/internal/integration/entrypoint/route/item.go" should contain the text
     """
@@ -75,19 +75,23 @@ Feature: Generated APIs declare readable routes once, outside framework code
     """
     items.Post("").
     		WithMiddlewares(i.scope.Validate(scopeItemsWrite), i.payload.Validate("ITM-01400", dto.CreateItem{})).
-    		Handle(i.create)
+    		Handle(func(ctx adapter.MiddlewareContext) error {
+    			response, err := i.controller.Create(ctx.Context(), *ctx.Locals("CreateItem").(*dto.CreateItem))
     """
     And the file "out/internal/integration/entrypoint/route/item.go" should contain the text
     """
     items.Get("").
     		WithMiddlewares(i.scope.Validate(scopeItemsRead)).
-    		Handle(i.list)
+    		Handle(func(ctx adapter.MiddlewareContext) error {
+    			response, err := i.controller.List(ctx.Context())
     """
     And the file "out/internal/integration/entrypoint/route/item.go" should contain the text
     """
     items.Get("/:id").
     		WithMiddlewares(i.scope.Validate(scopeItemsRead), i.path.Validate("ITM-02400", vartype.UUID, "id")).
-    		Handle(i.get)
+    		Handle(func(ctx adapter.MiddlewareContext) error {
+    			return getItem(ctx, i.controller)
+    		})
     """
     And the file "out/internal/integration/entrypoint/route/item.go" should contain the text
     """
@@ -97,15 +101,20 @@ Feature: Generated APIs declare readable routes once, outside framework code
     			i.path.Validate("ITM-03400", vartype.UUID, "id"),
     			i.payload.Validate("ITM-04400", dto.UpdateItem{}),
     		).
-    		Handle(i.update)
+    		Handle(func(ctx adapter.MiddlewareContext) error {
+    """
+    And the file "out/internal/integration/entrypoint/route/item.go" should contain the text
+    """
+    i.controller.Update(
     """
     And the file "out/internal/integration/entrypoint/route/item.go" should contain the text
     """
     items.Delete("/:id").
     		WithMiddlewares(i.scope.Validate(scopeItemsWrite, "step-up"), i.path.Validate("ITM-05400", vartype.UUID, "id")).
-    		Handle(i.delete)
+    		Handle(func(ctx adapter.MiddlewareContext) error {
+    			if err := i.controller.Delete(ctx.Context(), ctx.Locals("id").(string)); err != nil {
     """
-    And the file "out/internal/integration/entrypoint/route/item.go" should contain "func (i *item) create(ctx adapter.MiddlewareContext) error"
+    And the file "out/internal/integration/entrypoint/route/item.go" should contain "func getItem(ctx adapter.MiddlewareContext, controller adapter.ItemController) error"
     And the file "out/internal/integration/entrypoint/route/item_internal.go" should contain the text
     """
     items := internal.Group("/items")
@@ -114,12 +123,30 @@ Feature: Generated APIs declare readable routes once, outside framework code
     """
     items.Get("/:id").
     		WithMiddlewares(i.path.Validate("ITM-06400", vartype.UUID, "id")).
-    		Handle(i.get)
+    		Handle(func(ctx adapter.MiddlewareContext) error {
+    			return getItem(ctx, i.controller)
+    		})
     """
     And the file "out/internal/integration/entrypoint/route/health.go" should contain the text
     """
-    app.Get("/health").Handle(h.check)
+    app.Get("/health").Handle(func(ctx adapter.MiddlewareContext) error {
     """
+    And the file "out/internal/integration/entrypoint/route/item.go" should not contain "Handle(i."
+    And the file "out/internal/integration/entrypoint/route/item_internal.go" should not contain "Handle(i."
+    And the file "out/internal/integration/entrypoint/route/health.go" should not contain "Handle(h."
+    And the file "out/internal/integration/entrypoint/route/item.go" should not contain "func (i *item) create("
+    And the file "out/internal/integration/entrypoint/route/item.go" should not contain "func (i *item) list("
+    And the file "out/internal/integration/entrypoint/route/item.go" should not contain "func (i *item) get("
+    And the file "out/internal/integration/entrypoint/route/item.go" should not contain "func (i *item) update("
+    And the file "out/internal/integration/entrypoint/route/item.go" should not contain "func (i *item) delete("
+    And the file "out/internal/integration/entrypoint/route/item_internal.go" should not contain "func (i *itemInternal) get("
+    And the file "out/internal/integration/entrypoint/route/health.go" should not contain "func (h *health) check("
+    And no file under "out/internal/integration/entrypoint/route" should match "Handle\([a-z]+\.[a-z]+\)"
+
+    Examples:
+      | server |
+      | fiber  |
+      | gin    |
 
   @generate_routes_contract
   Scenario Outline: The item declarations keep the <value> contract value
@@ -226,7 +253,8 @@ Feature: Generated APIs declare readable routes once, outside framework code
     And the file "out/.claude/skills/rest-router.md" should contain "internal/integration/entrypoint/route/"
     And the file "out/.claude/skills/rest-router.md" should contain "func (r *router) Register(app adapter.Router)"
     And the file "out/.claude/skills/rest-router.md" should contain "WithMiddlewares("
-    And the file "out/.claude/skills/rest-router.md" should contain "Handle(i.create)"
+    And the file "out/.claude/skills/rest-router.md" should contain "Handle(func(ctx adapter.MiddlewareContext) error {"
+    And the file "out/.claude/skills/rest-router.md" should not contain "Handle(i.create)"
     And the file "out/.claude/skills/rest-router.md" should contain "i.scope.Validate(scopeItemsWrite"
     And the file "out/.claude/skills/rest-router.md" should contain "adapter.ScopeMiddleware"
     And the file "out/.claude/skills/rest-router.md" should not contain "item_routes.go"
