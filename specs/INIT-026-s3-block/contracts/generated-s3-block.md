@@ -154,3 +154,18 @@ http-client validation stub). Scenarios (one tag each): `@attachments_upload_con
   `ATTACHMENTS_BUCKET=<name>-attachments`, the TTL/size/content-type variables, `AWS_ACCESS_KEY_ID=local`,
   `AWS_SECRET_ACCESS_KEY=local`; `AWS_REGION=us-east-1` once (shared with sqs).
 - `Makefile` `compose-up`/`compose-down` and the README Run section include s3.
+
+## With `--runtime lambda --deploy lambda-cloudformation`
+
+Added when rebasing onto INIT-024/INIT-027. The stack gets one s3 section, following the deploy skill's rules:
+
+- `AttachmentsBucket` (`AWS::S3::Bucket`): named by the `AttachmentsBucketName` parameter, every public-access block on,
+  `BucketOwnerEnforced`, SSE (`AES256`), `DeletionPolicy`/`UpdateReplacePolicy: Retain`, a lifecycle rule expiring
+  `uploads/` (unconfirmed staged uploads) after 1 day, CORS (`PUT`, `GET`, header `Content-Type`) for the
+  `AttachmentsCorsOrigin` parameter.
+- `FunctionPolicy`: `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject` on `<bucket arn>/*`; `s3:ListBucket` on the bucket
+  (a missing object then reads as 404, mapped to `ATT-02404`).
+- Function environment: `ATTACHMENTS_BUCKET`, `ATTACHMENTS_UPLOAD_URL_TTL`, `ATTACHMENTS_DOWNLOAD_URL_TTL`,
+  `ATTACHMENTS_MAX_SIZE`, `ATTACHMENTS_ALLOWED_CONTENT_TYPES` from parameters; never `S3_ENDPOINT_URL` or
+  `S3_USE_PATH_STYLE` (under the lambda runtime they default to the regional endpoint and virtual-hosted addressing).
+- Output `AttachmentsBucketName`; both parameter files list the new parameters (`<name>-<env>-attachments`).

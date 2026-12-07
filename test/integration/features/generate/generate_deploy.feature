@@ -182,6 +182,29 @@ Feature: Deploy artifacts for the lambda runtime
     And the file "repo/cloudformation/template/cloudformation.yml" should not contain "AWS::Lambda::EventSourceMapping"
     And the file "repo/cloudformation/template/cloudformation.yml" should not contain "sqs:*"
 
+  @deploy_stack_s3
+  Scenario: The s3 block gets a private retained bucket, object access for the function and the attachment settings
+    When I run initializr with args "new go --name orders --module github.com/acme/orders --runtime lambda --with s3 --deploy lambda-cloudformation --dir repo -o json"
+    Then the exit code should be 0
+    And the file "repo/cloudformation/template/cloudformation.yml" should contain "AttachmentsBucket:"
+    And the file "repo/cloudformation/template/cloudformation.yml" should contain "AWS::S3::Bucket"
+    And the file "repo/cloudformation/template/cloudformation.yml" should contain "DeletionPolicy: Retain"
+    And the file "repo/cloudformation/template/cloudformation.yml" should contain "RestrictPublicBuckets: true"
+    And the file "repo/cloudformation/template/cloudformation.yml" should contain "ObjectOwnership: BucketOwnerEnforced"
+    And the file "repo/cloudformation/template/cloudformation.yml" should contain "Prefix: uploads/"
+    And the file "repo/cloudformation/template/cloudformation.yml" should contain "AttachmentsCorsOrigin:"
+    And the file "repo/cloudformation/template/cloudformation.yml" should contain "ATTACHMENTS_BUCKET: !Ref AttachmentsBucket"
+    And the file "repo/cloudformation/template/cloudformation.yml" should contain "ATTACHMENTS_MAX_SIZE:"
+    And the file "repo/cloudformation/template/cloudformation.yml" should contain "s3:PutObject"
+    And the file "repo/cloudformation/template/cloudformation.yml" should contain "s3:GetObject"
+    And the file "repo/cloudformation/template/cloudformation.yml" should contain "s3:DeleteObject"
+    And the file "repo/cloudformation/template/cloudformation.yml" should contain "s3:ListBucket"
+    And the file "repo/cloudformation/template/cloudformation.yml" should not contain "s3:*"
+    And the file "repo/cloudformation/template/cloudformation.yml" should not contain "S3_ENDPOINT_URL"
+    And the file "repo/cloudformation/template/cloudformation.yml" should not contain "S3_USE_PATH_STYLE"
+    And the file "repo/cloudformation/template/cloudformation.yml" should not contain "AWS_ENDPOINT_URL"
+    And the file "repo/cloudformation/parameters/prod.json" should contain "orders-prod-attachments"
+
   @deploy_stack_worker
   Scenario: The worker gets a commands queue feeding the function with partial batch failures
     When I run initializr with args "new go --name orders --module github.com/acme/orders --runtime lambda --entrypoint api,worker --deploy lambda-cloudformation --dir repo -o json"

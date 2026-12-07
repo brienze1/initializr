@@ -102,6 +102,31 @@ Parameters:
     Type: String
     AllowedPattern: "^[A-Za-z0-9_-]{1,80}$"
 [[- end]]
+[[- if has "s3"]]
+  AttachmentsBucketName:
+    Type: String
+    Description: Name of the private bucket holding the item attachments (globally unique)
+    AllowedPattern: "^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$"
+  AttachmentsCorsOrigin:
+    Type: String
+    Description: Origin of the web client that uploads and downloads through presigned urls
+    Default: "*"
+  AttachmentsUploadUrlTtl:
+    Type: String
+    Default: 5m
+  AttachmentsDownloadUrlTtl:
+    Type: String
+    Default: 1m
+  AttachmentsMaxSize:
+    Type: Number
+    Description: Largest accepted attachment in bytes
+    Default: 10485760
+    MinValue: 1
+  AttachmentsAllowedContentTypes:
+    Type: String
+    Description: Comma-separated content types accepted as attachments
+    Default: application/pdf,image/png,image/jpeg,text/plain
+[[- end]]
 [[- if has "worker"]]
   ItemsCommandsQueueName:
     Type: String
@@ -148,6 +173,18 @@ Resources:
                   - sqs:GetQueueAttributes
                   - sqs:ChangeMessageVisibility
                 Resource: !GetAtt ItemsCommandsQueue.Arn
+[[- end]]
+[[- if has "s3"]]
+              - Effect: Allow
+                Action:
+                  - s3:PutObject
+                  - s3:GetObject
+                  - s3:DeleteObject
+                Resource: !Sub ${AttachmentsBucket.Arn}/*
+              - Effect: Allow
+                Action:
+                  - s3:ListBucket
+                Resource: !GetAtt AttachmentsBucket.Arn
 [[- end]]
 
   FunctionLogGroup:
@@ -212,6 +249,13 @@ Resources:
 [[- end]]
 [[- if has "worker"]]
           ITEMS_COMMANDS_QUEUE: !Ref ItemsCommandsQueueName
+[[- end]]
+[[- if has "s3"]]
+          ATTACHMENTS_BUCKET: !Ref AttachmentsBucket
+          ATTACHMENTS_UPLOAD_URL_TTL: !Ref AttachmentsUploadUrlTtl
+          ATTACHMENTS_DOWNLOAD_URL_TTL: !Ref AttachmentsDownloadUrlTtl
+          ATTACHMENTS_MAX_SIZE: !Ref AttachmentsMaxSize
+          ATTACHMENTS_ALLOWED_CONTENT_TYPES: !Ref AttachmentsAllowedContentTypes
 [[- end]]
 
   FunctionUrl:
@@ -279,6 +323,47 @@ Resources:
       FunctionResponseTypes:
         - ReportBatchItemFailures
 [[- end]]
+[[- if has "s3"]]
+
+  AttachmentsBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Ref AttachmentsBucketName
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-unconfirmed-uploads
+            Status: Enabled
+            Prefix: uploads/
+            ExpirationInDays: 1
+          - Id: abort-incomplete-multipart-uploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+      CorsConfiguration:
+        CorsRules:
+          - AllowedMethods:
+              - PUT
+              - GET
+            AllowedOrigins:
+              - !Ref AttachmentsCorsOrigin
+            AllowedHeaders:
+              - Content-Type
+            MaxAge: 3000
+[[- end]]
 
 Outputs:
   FunctionUrl:
@@ -288,6 +373,10 @@ Outputs:
 [[- if has "sqs"]]
   ItemsEventsQueueUrl:
     Value: !Ref ItemsEventsQueue
+[[- end]]
+[[- if has "s3"]]
+  AttachmentsBucketName:
+    Value: !Ref AttachmentsBucket
 [[- end]]
 [[- if has "worker"]]
   ItemsCommandsQueueUrl:
