@@ -71,7 +71,10 @@ every result in the report, even when it finds nothing:
    `internal/integration/persistence/` and `internal/application/`. A hit is an anemic entity (`entities.md` Rule 5).
 5. **Inline**: no const/var/helper that only names a SQL fragment, column, lock, alias, cache key or log field map; no
    variable built only to be logged; no single-use intermediate that adds a line and nothing else (`persistence.md`
-   Rule 13, `pkg-logger.md` Key Rules, `architecture.md` principle 12).
+   Rule 13, `pkg-logger.md` Key Rules, `architecture.md` principle 12). No private function or method
+   called from exactly one place: write it inline at its caller — route handlers as closures inside `Handle(...)` — unless an
+   exception of principle 12 applies (goroutine/`defer`/`recover()`, a per-case table or registration list, three or
+   more nesting levels). `go test ./test/unit/architecture/` (`single_use_test.go`) lists what is left.
 6. **Legacy shapes**: methods named after business events (`MarkStuckAsFailed`, `ApproveAndClear…`) or copied from a
    legacy service (`architecture.md` principle 13) → rename to the data operation and move the rule to the entity.
 7. **Locks**: every row lock is a `usecase.Lock` method implemented in `internal/integration/persistence/lock.go` —

@@ -1,8 +1,6 @@
 package renderer
 
 import (
-	"bytes"
-	"slices"
 	"strings"
 
 	"golang.org/x/mod/modfile"
@@ -21,34 +19,6 @@ type lockedRequire struct {
 	indirect bool
 }
 
-func mergeLockfiles(header []byte, atoms []lockfile) ([]byte, []byte, error) {
-	merged, err := modfile.Parse("go.mod", header, nil)
-	if err != nil {
-		return nil, nil, errs.InternalServerError(err, "INIT-11500", "failed to parse the go.mod template")
-	}
-	for _, require := range slices.Clone(merged.Require) {
-		if err := merged.DropRequire(require.Mod.Path); err != nil {
-			return nil, nil, errs.InternalServerError(err, "INIT-14500", "failed to reset the go.mod template")
-		}
-	}
-	merged.Cleanup()
-	requires := map[string]lockedRequire{}
-	sums := map[module.Version]string{}
-	for _, atom := range atoms {
-		if err := collectRequires(atom.goMod, requires); err != nil {
-			return nil, nil, err
-		}
-		collectSums(atom.goSum, sums)
-	}
-	merged.SetRequireSeparateIndirect(sortedRequires(requires))
-	merged.Cleanup()
-	goMod, err := merged.Format()
-	if err != nil {
-		return nil, nil, errs.InternalServerError(err, "INIT-12500", "failed to format go.mod")
-	}
-	return goMod, formatSums(sums), nil
-}
-
 func collectRequires(goMod []byte, requires map[string]lockedRequire) error {
 	parsed, err := modfile.Parse("go.mod", goMod, nil)
 	if err != nil {
@@ -64,19 +34,6 @@ func collectRequires(goMod []byte, requires map[string]lockedRequire) error {
 	return nil
 }
 
-func sortedRequires(requires map[string]lockedRequire) []*modfile.Require {
-	paths := make([]string, 0, len(requires))
-	for path := range requires {
-		paths = append(paths, path)
-	}
-	slices.Sort(paths)
-	sorted := make([]*modfile.Require, 0, len(paths))
-	for _, path := range paths {
-		sorted = append(sorted, &modfile.Require{Mod: module.Version{Path: path, Version: requires[path].version}, Indirect: requires[path].indirect})
-	}
-	return sorted
-}
-
 func collectSums(goSum []byte, sums map[module.Version]string) {
 	for line := range strings.Lines(string(goSum)) {
 		fields := strings.Fields(line)
@@ -84,17 +41,4 @@ func collectSums(goSum []byte, sums map[module.Version]string) {
 			sums[module.Version{Path: fields[0], Version: fields[1]}] = fields[2]
 		}
 	}
-}
-
-func formatSums(sums map[module.Version]string) []byte {
-	versions := make([]module.Version, 0, len(sums))
-	for version := range sums {
-		versions = append(versions, version)
-	}
-	module.Sort(versions)
-	var buffer bytes.Buffer
-	for _, version := range versions {
-		buffer.WriteString(version.Path + " " + version.Version + " " + sums[version] + "\n")
-	}
-	return buffer.Bytes()
 }

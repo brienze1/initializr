@@ -19,9 +19,7 @@ func (i *itemInternal) Register(internal adapter.Router) {
 
 	items.Get("/:id").
 		WithMiddlewares(i.path.Validate("ITM-06400", vartype.UUID, "id")).
-		Handle(i.get)
-}
-
-func (i *itemInternal) get(ctx adapter.MiddlewareContext) error {
-	return getItem(ctx, i.controller)
+		Handle(func(ctx adapter.MiddlewareContext) error {
+			return getItem(ctx, i.controller)
+		})
 }

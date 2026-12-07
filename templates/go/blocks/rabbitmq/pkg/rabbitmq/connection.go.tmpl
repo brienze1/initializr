@@ -74,56 +74,39 @@ func (c *connection) maintain() {
 		current, err := amqp.Dial(c.url)
 		if err != nil {
 			c.logger.Error(ctx, err, "rabbitmq dial failed", map[string]any{"retryIn": delay.String()})
-			if !c.wait(delay) {
+			timer := time.NewTimer(delay)
+			select {
+			case <-c.done:
+				timer.Stop()
 				return
+			case <-timer.C:
 			}
 			delay = min(delay*2, maxReconnectDelay)
 			continue
 		}
 		delay = minReconnectDelay
 		closed := current.NotifyClose(make(chan *amqp.Error, 1))
-		if !c.use(current) {
+		c.mutex.Lock()
+		if c.closed {
+			c.mutex.Unlock()
 			_ = current.Close()
 			return
 		}
+		c.current = current
+		c.mutex.Unlock()
 		c.logger.Debug(ctx, "rabbitmq connected")
 		select {
 		case <-c.done:
 			return
 		case reason := <-closed:
-			c.forget(current)
+			c.mutex.Lock()
+			if c.current == current {
+				c.current = nil
+			}
+			c.mutex.Unlock()
 			if reason != nil {
 				c.logger.Error(ctx, reason, "rabbitmq connection lost")
 			}
 		}
-	}
-}
-
-func (c *connection) use(current *amqp.Connection) bool {
-	c.mutex.Lock()
-	defer c.mutex.Unlock()
-	if c.closed {
-		return false
-	}
-	c.current = current
-	return true
-}
-
-func (c *connection) forget(current *amqp.Connection) {
-	c.mutex.Lock()
-	defer c.mutex.Unlock()
-	if c.current == current {
-		c.current = nil
-	}
-}
-
-func (c *connection) wait(delay time.Duration) bool {
-	timer := time.NewTimer(delay)
-	defer timer.Stop()
-	select {
-	case <-c.done:
-		return false
-	case <-timer.C:
-		return true
 	}
 }

@@ -89,7 +89,11 @@ func (h *Handler) Invoke(ctx context.Context, payload json.RawMessage) (any, err
 		return nil, errUnsupportedEvent
 	}
 	switch {
+[[- if has "worker"]]
 	case shape.isFunctionUrl():
+[[- else]]
+	case shape.RequestContext != nil && shape.RequestContext.Http != nil && shape.RequestContext.Http.Method != "":
+[[- end]]
 		return h.serveFunctionUrl(ctx, payload)
 [[- if has "worker"]]
 	case shape.isSqs():
@@ -100,11 +104,11 @@ func (h *Handler) Invoke(ctx context.Context, payload json.RawMessage) (any, err
 	}
 	return nil, errUnsupportedEvent
 }
+[[- if has "worker"]]
 
 func (e eventShape) isFunctionUrl() bool {
 	return e.RequestContext != nil && e.RequestContext.Http != nil && e.RequestContext.Http.Method != ""
 }
-[[- if has "worker"]]
 
 func (e eventShape) isSqs() bool {
 	if e.Records == nil {
@@ -133,17 +137,13 @@ func (h *Handler) consumeSqs(ctx context.Context, payload json.RawMessage) (even
 }
 
 func (h *Handler) consume(ctx context.Context, record events.SQSMessage) []string {
-	queue := queueName(record.EventSourceARN)
+	queue := record.EventSourceARN[strings.LastIndex(record.EventSourceARN, ":")+1:]
 	consume, found := h.consumers[queue]
 	if !found {
 		logger.Error(ctx, errUnsupportedEvent, "Message from an unknown queue", map[string]any{"queue": queue, "messageId": record.MessageId})
 		return []string{record.MessageId}
 	}
 	return consume(ctx, []events.SQSMessage{record})
-}
-
-func queueName(arn string) string {
-	return arn[strings.LastIndex(arn, ":")+1:]
 }
 [[- end]]
 [[- if has "otel"]]

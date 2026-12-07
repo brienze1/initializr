@@ -54,28 +54,16 @@ func Smtp(api Api, logger loggerAdapter) Helper {
 
 func (h *helper) Send(ctx context.Context, email Email) error {
 	h.logger.Debug(ctx, "Started", map[string]any{"recipients": len(email.To)})
-	message, err := compose(email)
-	if err != nil {
-		return err
-	}
-	if err := h.api.SendMail(ctx, email.From, email.To, message); err != nil {
-		return err
-	}
-	h.logger.Debug(ctx, "Finished", map[string]any{"recipients": len(email.To)})
-	return nil
-}
-
-func compose(email Email) ([]byte, error) {
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
 	if err := writePart(writer, "text/plain", email.Text); err != nil {
-		return nil, err
+		return err
 	}
 	if err := writePart(writer, "text/html", email.Html); err != nil {
-		return nil, err
+		return err
 	}
 	if err := writer.Close(); err != nil {
-		return nil, err
+		return err
 	}
 	var message bytes.Buffer
 	writeHeader(&message, "From", email.From)
@@ -91,7 +79,11 @@ func compose(email Email) ([]byte, error) {
 	writeHeader(&message, "Content-Type", "multipart/alternative; boundary="+writer.Boundary())
 	message.WriteString("\r\n")
 	message.Write(body.Bytes())
-	return message.Bytes(), nil
+	if err := h.api.SendMail(ctx, email.From, email.To, message.Bytes()); err != nil {
+		return err
+	}
+	h.logger.Debug(ctx, "Finished", map[string]any{"recipients": len(email.To)})
+	return nil
 }
 
 func writeHeader(message *bytes.Buffer, name, value string) {
@@ -144,10 +136,6 @@ func (c *client) SendMail(ctx context.Context, from string, to []string, message
 		return err
 	}
 	defer smtpClient.Close()
-	return c.exchange(smtpClient, from, to, message)
-}
-
-func (c *client) exchange(smtpClient *netSmtp.Client, from string, to []string, message []byte) error {
 	if startTls, _ := smtpClient.Extension("STARTTLS"); startTls {
 		if err := smtpClient.StartTLS(&tls.Config{ServerName: c.host, MinVersion: tls.VersionTLS12}); err != nil {
 			return err

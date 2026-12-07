@@ -39,19 +39,15 @@ func (i *item) Create(ctx context.Context, msg message.Message[dto.CreateItem]) 
 	}
 	created, err := i.createItem.Create(ctx, msg.Payload.ToEntity())
 	if err != nil {
-		return classify(err)
+		var baseErr errs.BaseError
+		if errors.As(err, &baseErr) && baseErr.StatusCode() < http.StatusInternalServerError {
+			return errs.NonRetryableError(err)
+		}
+		return err
 	}
 
 	logger.Info(ctx, "Finished", map[string]any{"type": msg.Type}, created)
 	return nil
-}
-
-func classify(err error) error {
-	var baseErr errs.BaseError
-	if errors.As(err, &baseErr) && baseErr.StatusCode() < http.StatusInternalServerError {
-		return errs.NonRetryableError(err)
-	}
-	return err
 }
 
 func recoverPanic(ctx context.Context, input any, err *error) {

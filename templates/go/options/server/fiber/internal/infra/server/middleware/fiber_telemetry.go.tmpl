@@ -16,16 +16,13 @@ func FiberTelemetry() fiber.Handler {
 			return c.Path() == healthPath
 		}),
 		otelfiber.WithSpanNameFormatter(func(c *fiber.Ctx) string {
-			return spanName(c.Method(), c.Route().Path)
+			route := c.Route().Path
+			if len(route) > 1 {
+				route = strings.TrimSuffix(route, "/")
+			}
+			return strings.TrimSpace(c.Method() + " " + route)
 		}),
 		otelfiber.WithoutMetrics(true),
 	)
-}
-
-func spanName(method, route string) string {
-	if len(route) > 1 {
-		route = strings.TrimSuffix(route, "/")
-	}
-	return strings.TrimSpace(method + " " + route)
 }
 [[ end -]]

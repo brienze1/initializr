@@ -9,11 +9,8 @@ import (
 
 	"github.com/robfig/cron/v3"
 
-	"[[.Module]]/internal/infra/properties"
-[[- if has "redis"]]
-	"[[.Module]]/internal/integration/adapter"
-[[- end]]
-	"[[.Module]]/pkg/errs"
+	[[if has "redis"]]"[[.Module]]/internal/integration/adapter"
+	[[end]]"[[.Module]]/pkg/errs"
 	"[[.Module]]/pkg/logger"
 )
 
@@ -51,24 +48,6 @@ type scheduler struct {
 	jobs   map[string]Job
 }
 
-func newScheduler(status StatusRecorder, jobs []Job[[if has "redis"]], lock adapter.JobLock[[end]]) *scheduler {
-	byName := make(map[string]Job, len(jobs))
-	for _, job := range jobs {
-		byName[job.Name] = job
-	}
-	return &scheduler{status: status, jobs: byName[[if has "redis"]], lock: lock[[end]]}
-}
-
-func validateSchedules() error {
-	jobs := properties.Properties().Jobs
-	for name, schedule := range map[string]string{CountItemsJob: jobs.CountItems.Schedule} {
-		if _, err := cron.ParseStandard(schedule); err != nil {
-			return fmt.Errorf("invalid schedule %q for job %q", schedule, name)
-		}
-	}
-	return nil
-}
-
 func (s *scheduler) start(ctx context.Context) error {
 	ctx = context.WithoutCancel(ctx)
 	s.cron = cron.New(cron.WithChain(cron.SkipIfStillRunning(cron.DiscardLogger)))
@@ -82,25 +61,18 @@ func (s *scheduler) start(ctx context.Context) error {
 	return nil
 }
 
-func (s *scheduler) stop(ctx context.Context) error {
-	if s.cron == nil {
-		return nil
-	}
-	select {
-	case <-s.cron.Stop().Done():
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-}
-
 func (s *scheduler) run(ctx context.Context, name string) error {
 	job, found := s.jobs[name]
 	if !found {
 		return fmt.Errorf("unknown job %q", name)
 	}
 [[- if has "redis"]]
-	if !s.acquire(ctx, job) {
+	acquired, err := s.lock.Acquire(ctx, job.Name, job.LockTtl)
+	if err != nil {
+		logger.Error(ctx, err, "Job lock unavailable", map[string]any{"job": job.Name, "failClosed": job.FailClosed()})
+		acquired = !job.FailClosed()
+	}
+	if !acquired {
 		s.status.RecordJob(name, jobSkipped)
 		return nil
 	}
@@ -113,17 +85,6 @@ func (s *scheduler) run(ctx context.Context, name string) error {
 	s.status.RecordJob(name, jobSucceeded)
 	return nil
 }
-[[- if has "redis"]]
-
-func (s *scheduler) acquire(ctx context.Context, job Job) bool {
-	acquired, err := s.lock.Acquire(ctx, job.Name, job.LockTtl)
-	if err != nil {
-		logger.Error(ctx, err, "Job lock unavailable", map[string]any{"job": job.Name, "failClosed": job.FailClosed()})
-		return !job.FailClosed()
-	}
-	return acquired
-}
-[[- end]]
 
 func safeRun(ctx context.Context, job Job) (err error) {
 	defer func() {

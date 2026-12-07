@@ -11,7 +11,6 @@ import (
 	"strings"
 [[- end]]
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -28,7 +27,6 @@ import (
 [[- if has "rabbitmq"]]
 	"[[.Module]]/internal/infra/dependency/messaging"
 [[- end]]
-	serverDependency "[[.Module]]/internal/infra/dependency/server"
 [[- if has "otel"]]
 	"[[.Module]]/internal/infra/dependency/telemetry"
 [[- end]]
@@ -110,7 +108,6 @@ type testUtils struct {
 [[- end]]
 	client      *http.Client
 	response    *response
-	nativeArmed atomic.Bool
 	headers     map[string]string
 	saved       map[string]string
 	uri         string
@@ -119,12 +116,22 @@ type testUtils struct {
 
 func TestFeatures(t *testing.T) {
 	flag.Parse()
+[[- if has "worker" "lambda"]]
+	scenarioTags := tags
+	if mode := os.Getenv("RUN_MODE"); mode == "" {
+		scenarioTags = strings.TrimPrefix(tags+"[[if has "worker"]] && ~@run_mode_api && ~@run_mode_worker[[end]][[if has "lambda"]] && ~@run_mode_lambda[[end]]", " && ")
+	} else if tags == "" {
+		scenarioTags = "@run_mode_" + mode
+	} else {
+		scenarioTags = tags + " && @run_mode_" + mode
+	}
+[[- end]]
 	suite := godog.TestSuite{
 		ScenarioInitializer: InitializeScenario,
 		Options: &godog.Options{
 			Format:   "pretty",
 			Paths:    []string{"../features"},
-			Tags:     [[if has "worker" "lambda"]]runModeTags(tags)[[else]]tags[[end]],
+			Tags:     [[if has "worker" "lambda"]]scenarioTags[[else]]tags[[end]],
 			Strict:   true,
 			TestingT: t,
 		},
@@ -133,27 +140,20 @@ func TestFeatures(t *testing.T) {
 		t.Fatal("non-zero status returned, failed to run feature tests")
 	}
 }
-[[- if has "worker" "lambda"]]
-
-func runModeTags(tags string) string {
-	mode := os.Getenv("RUN_MODE")
-	if mode == "" {
-		return strings.TrimPrefix(tags+"[[if has "worker"]] && ~@run_mode_api && ~@run_mode_worker[[end]][[if has "lambda"]] && ~@run_mode_lambda[[end]]", " && ")
-	}
-	if tags == "" {
-		return "@run_mode_" + mode
-	}
-	return tags + " && @run_mode_" + mode
-}
-[[- end]]
 
 var testInit sync.Once
 
 var test *testUtils
 
-func newTestUtils() *testUtils {
+
+func InitializeScenario(ctx *godog.ScenarioContext) {
 	testInit.Do(func() {
-		port := freePort()
+		listener, err := net.Listen("tcp", "localhost:0")
+		if err != nil {
+			panic("failed to find a free port: " + err.Error())
+		}
+		port := strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)
+		_ = listener.Close()
 		test = &testUtils{
 			time:   mock.NewTime(),
 			api:    mock.NewApiServer(),
@@ -186,7 +186,6 @@ func newTestUtils() *testUtils {
 			uri:    "http://localhost:" + port,
 		}
 		timeutils.SetCurrentTimeProvider(test.time.Now)
-		serverDependency.SetNativeHttp(nativeHttpExample(serverDependency.GetNativeHttp(), &test.nativeArmed))
 [[- if has "otel"]]
 		telemetry.SetTracerProvider(test.spans.Provider)
 [[- end]]
@@ -249,14 +248,73 @@ func newTestUtils() *testUtils {
 		emailDependency.SetEmailClient(test.email)
 [[- end]]
 	})
-	return test
-}
-
-func InitializeScenario(ctx *godog.ScenarioContext) {
-	test := newTestUtils()
 
 	ctx.Before(func(ctx context.Context, sc *godog.Scenario) (context.Context, error) {
-		return ctx, test.before()
+		test.headers = make(map[string]string)
+		test.saved = make(map[string]string)
+		test.response = nil
+		nativeArmed.Store(false)
+		test.time.SetCurrentTime(time.Now())
+		test.api.Start()
+[[- if has "sqs"]]
+		test.sqs.Reset()
+[[- end]]
+[[- if has "s3"]]
+		test.s3.Reset()
+[[- end]]
+[[- if has "rabbitmq"]]
+		test.broker.Reset()
+[[- end]]
+[[- if has "otel"]]
+		test.spans.Reset()
+[[- end]]
+[[- if has "email"]]
+		test.email.Reset()
+[[- end]]
+[[- if has "redis"]]
+		if err := test.redis.Reset(); err != nil {
+			return ctx, err
+		}
+[[- end]]
+[[- if .Databases]]
+		for _, db := range test.dbs {
+			if err := db.ClearDB(); err != nil {
+				return ctx, err
+			}
+		}
+[[- end]]
+[[- range .DynamoDbs]]
+		test.dynamoDbs["[[.Name]]"].Reset()
+[[- end]]
+[[- if eq .ItemsStore "memory"]]
+		test.store.Reset()
+[[- end]]
+		if err := test.resetEnv(); err != nil {
+			return ctx, err
+		}
+[[- if eq (option "auth") "jwt"]]
+		if err := test.theJwksEndpointServesTheKeys("rsa"); err != nil {
+			return ctx, err
+		}
+[[- end]]
+[[- if has "lambda"]]
+		if os.Getenv("RUN_MODE") == "lambda" {
+			return ctx, nil
+		}
+[[- end]]
+		serverInit.Do(func() {
+			go func() {
+				_ = application.Start(context.Background())
+			}()
+		})
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			if connection, err := net.Dial("tcp", "localhost:"+test.port); err == nil {
+				return ctx, connection.Close()
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		return ctx, nil
 	})
 
 	registerGivenEnvSteps(ctx, test)
@@ -331,56 +389,6 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 [[- end]]
 }
 
-func (t *testUtils) before() error {
-	t.headers = make(map[string]string)
-	t.saved = make(map[string]string)
-	t.response = nil
-	t.nativeArmed.Store(false)
-	t.time.SetCurrentTime(time.Now())
-	t.api.Start()
-[[- if has "sqs"]]
-	t.sqs.Reset()
-[[- end]]
-[[- if has "s3"]]
-	t.s3.Reset()
-[[- end]]
-[[- if has "rabbitmq"]]
-	t.broker.Reset()
-[[- end]]
-[[- if has "otel"]]
-	t.spans.Reset()
-[[- end]]
-[[- if has "email"]]
-	t.email.Reset()
-[[- end]]
-[[- if has "redis"]]
-	if err := t.redis.Reset(); err != nil {
-		return err
-	}
-[[- end]]
-[[- if .Databases]]
-	for _, db := range t.dbs {
-		if err := db.ClearDB(); err != nil {
-			return err
-		}
-	}
-[[- end]]
-[[- range .DynamoDbs]]
-	t.dynamoDbs["[[.Name]]"].Reset()
-[[- end]]
-[[- if eq .ItemsStore "memory"]]
-	t.store.Reset()
-[[- end]]
-	if err := t.resetEnv(); err != nil {
-		return err
-	}
-[[- if eq (option "auth") "jwt"]]
-	if err := t.theJwksEndpointServesTheKeys("rsa"); err != nil {
-		return err
-	}
-[[- end]]
-	return t.startApp()
-}
 
 func (t *testUtils) resetEnv() error {
 	for name, value := range map[string]string{
@@ -430,32 +438,3 @@ func (t *testUtils) resetEnv() error {
 	return nil
 }
 
-func (t *testUtils) startApp() error {
-[[- if has "lambda"]]
-	if os.Getenv("RUN_MODE") == "lambda" {
-		return nil
-	}
-[[- end]]
-	serverInit.Do(func() {
-		go func() {
-			_ = application.Start(context.Background())
-		}()
-	})
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		if connection, err := net.Dial("tcp", "localhost:"+t.port); err == nil {
-			return connection.Close()
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	return nil
-}
-
-func freePort() string {
-	listener, err := net.Listen("tcp", "localhost:0")
-	if err != nil {
-		panic("failed to find a free port: " + err.Error())
-	}
-	defer listener.Close()
-	return strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)
-}

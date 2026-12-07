@@ -37,10 +37,25 @@ func GetTracerProvider() trace.TracerProvider {
 			if err != nil {
 				panic("failed to build the trace resource: " + err.Error())
 			}
+			var sampler sdktrace.Sampler
+			switch config.Sampler {
+			case "always_on":
+				sampler = sdktrace.AlwaysSample()
+			case "always_off":
+				sampler = sdktrace.NeverSample()
+			case "traceidratio":
+				sampler = sdktrace.TraceIDRatioBased(config.SamplerRatio)
+			case "parentbased_always_on":
+				sampler = sdktrace.ParentBased(sdktrace.AlwaysSample())
+			case "parentbased_always_off":
+				sampler = sdktrace.ParentBased(sdktrace.NeverSample())
+			default:
+				sampler = sdktrace.ParentBased(sdktrace.TraceIDRatioBased(config.SamplerRatio))
+			}
 			provider := sdktrace.NewTracerProvider(
 				sdktrace.WithBatcher(exporter),
 				sdktrace.WithResource(serviceResource),
-				sdktrace.WithSampler(sampler(config.Sampler, config.SamplerRatio)),
+				sdktrace.WithSampler(sampler),
 			)
 			otel.SetTracerProvider(provider)
 			otel.SetTextMapPropagator(propagator)
@@ -56,21 +71,4 @@ func SetTracerProvider(provider trace.TracerProvider) {
 	tracerProviderInstance = provider
 	otel.SetTracerProvider(provider)
 	otel.SetTextMapPropagator(propagator)
-}
-
-func sampler(name string, ratio float64) sdktrace.Sampler {
-	switch name {
-	case "always_on":
-		return sdktrace.AlwaysSample()
-	case "always_off":
-		return sdktrace.NeverSample()
-	case "traceidratio":
-		return sdktrace.TraceIDRatioBased(ratio)
-	case "parentbased_always_on":
-		return sdktrace.ParentBased(sdktrace.AlwaysSample())
-	case "parentbased_always_off":
-		return sdktrace.ParentBased(sdktrace.NeverSample())
-	default:
-		return sdktrace.ParentBased(sdktrace.TraceIDRatioBased(ratio))
-	}
 }

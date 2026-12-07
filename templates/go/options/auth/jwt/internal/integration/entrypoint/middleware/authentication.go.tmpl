@@ -33,51 +33,19 @@ func (a *authenticationMiddleware) Handle(ctx adapter.MiddlewareContext) error {
 	if !found || rawToken == "" {
 		return errs.UnauthorizedError("missing bearer token", "AUT-01401")
 	}
-	keySet, err := a.keySetFor(ctx.Context(), rawToken)
+	keySet, err := a.loadKeySet(ctx.Context(), false)
 	if err != nil {
 		return err
 	}
-	token, err := jwt.Parse([]byte(rawToken), parseOptions(keySet)...)
-	if err != nil {
-		return errs.UnauthorizedError("invalid token", "AUT-02401")
+	keyId := ""
+	if message, err := jws.Parse([]byte(rawToken)); err == nil && len(message.Signatures()) > 0 {
+		keyId = message.Signatures()[0].ProtectedHeaders().KeyID()
 	}
-	ctx.SetContext(context.WithValue(ctx.Context(), tokenKey{}, token))
-	return ctx.Next()
-}
-
-func (a *authenticationMiddleware) keySetFor(ctx context.Context, rawToken string) (jwk.Set, error) {
-	keySet, err := a.loadKeySet(ctx, false)
-	if err != nil {
-		return nil, err
+	if _, known := keySet.LookupKeyID(keyId); !known && keyId != "" {
+		if keySet, err = a.loadKeySet(ctx.Context(), true); err != nil {
+			return err
+		}
 	}
-	keyId := tokenKeyId(rawToken)
-	if _, known := keySet.LookupKeyID(keyId); known || keyId == "" {
-		return keySet, nil
-	}
-	return a.loadKeySet(ctx, true)
-}
-
-func (a *authenticationMiddleware) loadKeySet(ctx context.Context, refresh bool) (jwk.Set, error) {
-	raw, err := a.listJwk.ListJwk(ctx, refresh)
-	if err != nil {
-		return nil, err
-	}
-	keySet, err := jwk.Parse(raw)
-	if err != nil {
-		return nil, errs.ServerError("invalid key set", "AUT-04503", 503)
-	}
-	return keySet, nil
-}
-
-func tokenKeyId(rawToken string) string {
-	message, err := jws.Parse([]byte(rawToken))
-	if err != nil || len(message.Signatures()) == 0 {
-		return ""
-	}
-	return message.Signatures()[0].ProtectedHeaders().KeyID()
-}
-
-func parseOptions(keySet jwk.Set) []jwt.ParseOption {
 	options := []jwt.ParseOption{
 		jwt.WithKeySet(keySet),
 		jwt.WithValidate(true),
@@ -90,5 +58,22 @@ func parseOptions(keySet jwk.Set) []jwt.ParseOption {
 	if audience := properties.Properties().Auth.Audience; audience != "" {
 		options = append(options, jwt.WithAudience(audience))
 	}
-	return options
+	token, err := jwt.Parse([]byte(rawToken), options...)
+	if err != nil {
+		return errs.UnauthorizedError("invalid token", "AUT-02401")
+	}
+	ctx.SetContext(context.WithValue(ctx.Context(), tokenKey{}, token))
+	return ctx.Next()
+}
+
+func (a *authenticationMiddleware) loadKeySet(ctx context.Context, refresh bool) (jwk.Set, error) {
+	raw, err := a.listJwk.ListJwk(ctx, refresh)
+	if err != nil {
+		return nil, err
+	}
+	keySet, err := jwk.Parse(raw)
+	if err != nil {
+		return nil, errs.ServerError("invalid key set", "AUT-04503", 503)
+	}
+	return keySet, nil
 }

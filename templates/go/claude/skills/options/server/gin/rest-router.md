@@ -366,8 +366,11 @@ func (r *router) Register(app adapter.Router) {
 - **Authentication is a group middleware; the scope is a route middleware.** `/v1` runs the authentication middleware
   for every route; each route adds `i.scope.Validate(scope)` or `i.scope.Validate(scope, "step-up")` first in its
   `WithMiddlewares(...)`. Public and internal routes take no scope.
-- Handlers are named methods (`i.create`, `i.list`, `i.get`, `i.update`, `i.delete`) passed to `Handle`. A handler
-  shared by two declarations is a package function (`getItem(ctx, controller)`) that each declaration's method calls.
+- **Route handlers are inline closures** inside `Handle(func(ctx adapter.MiddlewareContext) error { ... })`, never
+  named methods passed by reference: a handler is called from exactly one place, so it is written inline at its
+  caller (architecture principle 12) and the declaration reads top to bottom — group → verb → path → middlewares →
+  handler body. A named function stays only when two or more routes share it: `getItem(ctx, controller)`, declared
+  once and called from the closures of the `/v1` and the internal `GET /:id`.
 - Handlers use only `adapter.MiddlewareContext`: read validated values with `ctx.Locals(...)`, pass `ctx.Context()` to
   the controller (it carries what `SetContext` stored, e.g. the correlation id), return controller errors unchanged
   (the error handler middleware maps them) and answer with `ctx.Status(status).JSON(body)` or `ctx.SendStatus(status)`.
@@ -541,7 +544,13 @@ items.Put("/:id").
         i.path.Validate("ITM-03400", vartype.UUID, "id"),
         i.payload.Validate("ITM-04400", dto.UpdateItem{}),
     ).
-    Handle(i.update)
+    Handle(func(ctx adapter.MiddlewareContext) error {
+        response, err := i.controller.Update(ctx.Context(), ctx.Locals("id").(string), *ctx.Locals("UpdateItem").(*dto.UpdateItem))
+        if err != nil {
+            return err
+        }
+        return ctx.Status(http.StatusOK).JSON(response)
+    })
 ```
 
 A route that validates query parameters receives an `adapter.QueryValidator` (Rule 7) as a dependency of its route
@@ -1689,15 +1698,29 @@ func (i *item) Register(v1 adapter.Router) {
 
     items.Post("").
         WithMiddlewares(i.scope.Validate(scopeItemsWrite), i.payload.Validate("ITM-01400", dto.CreateItem{})).
-        Handle(i.create)
+        Handle(func(ctx adapter.MiddlewareContext) error {
+            response, err := i.controller.Create(ctx.Context(), *ctx.Locals("CreateItem").(*dto.CreateItem))
+            if err != nil {
+                return err
+            }
+            return ctx.Status(http.StatusCreated).JSON(response)
+        })
 
     items.Get("").
         WithMiddlewares(i.scope.Validate(scopeItemsRead)).
-        Handle(i.list)
+        Handle(func(ctx adapter.MiddlewareContext) error {
+            response, err := i.controller.List(ctx.Context())
+            if err != nil {
+                return err
+            }
+            return ctx.Status(http.StatusOK).JSON(response)
+        })
 
     items.Get("/:id").
         WithMiddlewares(i.scope.Validate(scopeItemsRead), i.path.Validate("ITM-02400", vartype.UUID, "id")).
-        Handle(i.get)
+        Handle(func(ctx adapter.MiddlewareContext) error {
+            return getItem(ctx, i.controller)
+        })
 
     items.Put("/:id").
         WithMiddlewares(
@@ -1705,48 +1728,22 @@ func (i *item) Register(v1 adapter.Router) {
             i.path.Validate("ITM-03400", vartype.UUID, "id"),
             i.payload.Validate("ITM-04400", dto.UpdateItem{}),
         ).
-        Handle(i.update)
+        Handle(func(ctx adapter.MiddlewareContext) error {
+            response, err := i.controller.Update(ctx.Context(), ctx.Locals("id").(string), *ctx.Locals("UpdateItem").(*dto.UpdateItem))
+            if err != nil {
+                return err
+            }
+            return ctx.Status(http.StatusOK).JSON(response)
+        })
 
     items.Delete("/:id").
         WithMiddlewares(i.scope.Validate(scopeItemsWrite, "step-up"), i.path.Validate("ITM-05400", vartype.UUID, "id")).
-        Handle(i.delete)
-}
-
-func (i *item) create(ctx adapter.MiddlewareContext) error {
-    request := ctx.Locals("CreateItem").(*dto.CreateItem)
-    response, err := i.controller.Create(ctx.Context(), *request)
-    if err != nil {
-        return err
-    }
-    return ctx.Status(http.StatusCreated).JSON(response)
-}
-
-func (i *item) list(ctx adapter.MiddlewareContext) error {
-    response, err := i.controller.List(ctx.Context())
-    if err != nil {
-        return err
-    }
-    return ctx.Status(http.StatusOK).JSON(response)
-}
-
-func (i *item) get(ctx adapter.MiddlewareContext) error {
-    return getItem(ctx, i.controller)
-}
-
-func (i *item) update(ctx adapter.MiddlewareContext) error {
-    request := ctx.Locals("UpdateItem").(*dto.UpdateItem)
-    response, err := i.controller.Update(ctx.Context(), ctx.Locals("id").(string), *request)
-    if err != nil {
-        return err
-    }
-    return ctx.Status(http.StatusOK).JSON(response)
-}
-
-func (i *item) delete(ctx adapter.MiddlewareContext) error {
-    if err := i.controller.Delete(ctx.Context(), ctx.Locals("id").(string)); err != nil {
-        return err
-    }
-    return ctx.SendStatus(http.StatusNoContent)
+        Handle(func(ctx adapter.MiddlewareContext) error {
+            if err := i.controller.Delete(ctx.Context(), ctx.Locals("id").(string)); err != nil {
+                return err
+            }
+            return ctx.SendStatus(http.StatusNoContent)
+        })
 }
 
 func getItem(ctx adapter.MiddlewareContext, controller adapter.ItemController) error {
@@ -1784,11 +1781,9 @@ func (i *itemInternal) Register(internal adapter.Router) {
 
     items.Get("/:id").
         WithMiddlewares(i.path.Validate("ITM-06400", vartype.UUID, "id")).
-        Handle(i.get)
-}
-
-func (i *itemInternal) get(ctx adapter.MiddlewareContext) error {
-    return getItem(ctx, i.controller)
+        Handle(func(ctx adapter.MiddlewareContext) error {
+            return getItem(ctx, i.controller)
+        })
 }
 ```
 
@@ -1815,11 +1810,9 @@ func Health(controller adapter.HealthController) Routes {
 }
 
 func (h *health) Register(app adapter.Router) {
-    app.Get("/health").Handle(h.check)
-}
-
-func (h *health) check(ctx adapter.MiddlewareContext) error {
-    return ctx.Status(http.StatusOK).JSON(h.controller.Check(ctx.Context()))
+    app.Get("/health").Handle(func(ctx adapter.MiddlewareContext) error {
+        return ctx.Status(http.StatusOK).JSON(h.controller.Check(ctx.Context()))
+    })
 }
 ```
 
@@ -2041,7 +2034,13 @@ items.POST("", middleware.GinHandler(func(c *gin.Context) error {
 // GOOD — validation is a middleware in WithMiddlewares; the handler reads the already-validated DTO
 items.Post("").
     WithMiddlewares(i.scope.Validate(scopeItemsWrite), i.payload.Validate("ITM-01400", dto.CreateItem{})).
-    Handle(i.create)
+    Handle(func(ctx adapter.MiddlewareContext) error {
+        response, err := i.controller.Create(ctx.Context(), *ctx.Locals("CreateItem").(*dto.CreateItem))
+        if err != nil {
+            return err
+        }
+        return ctx.Status(http.StatusCreated).JSON(response)
+    })
 ```
 
 ---
@@ -2071,7 +2070,13 @@ items := []routeDefinition{
 // GOOD — the scope and validations are plain middlewares, passed in run order; the handler goes to Handle
 items.Post("").
     WithMiddlewares(i.scope.Validate(scopeItemsWrite), i.payload.Validate("ITM-01400", dto.CreateItem{})).
-    Handle(i.create)
+    Handle(func(ctx adapter.MiddlewareContext) error {
+        response, err := i.controller.Create(ctx.Context(), *ctx.Locals("CreateItem").(*dto.CreateItem))
+        if err != nil {
+            return err
+        }
+        return ctx.Status(http.StatusCreated).JSON(response)
+    })
 ```
 
 The binding finds the requirement on the scope middleware itself (`adapter.ScopeMiddleware`), so no route carries a
@@ -2083,10 +2088,10 @@ separate requirement value and the infra router never receives the scope validat
 
 ```go
 // BAD — registers /v1/items/; /v1/items then answers 301 (RedirectTrailingSlash)
-items.Post("/").WithMiddlewares(...).Handle(i.create)
+items.Post("/").WithMiddlewares(...).Handle(func(ctx adapter.MiddlewareContext) error { ... })
 
 // GOOD
-items.Post("").WithMiddlewares(...).Handle(i.create)
+items.Post("").WithMiddlewares(...).Handle(func(ctx adapter.MiddlewareContext) error { ... })
 ```
 
 ---
@@ -2100,7 +2105,9 @@ items.Get("/:id").WithMiddlewares(i.scope.Validate(scopeItemsRead))
 // GOOD — the handler is mandatory and always last
 items.Get("/:id").
     WithMiddlewares(i.scope.Validate(scopeItemsRead), i.path.Validate("ITM-02400", vartype.UUID, "id")).
-    Handle(i.get)
+    Handle(func(ctx adapter.MiddlewareContext) error {
+        return getItem(ctx, i.controller)
+    })
 ```
 
 ---
@@ -2110,13 +2117,13 @@ items.Get("/:id").
 When creating or reviewing router infrastructure, verify every item:
 
 - [ ] Framework context wrapped in custom context implementing `adapter.MiddlewareContext`
-- [ ] `GinMiddleware()` adapter converts `adapter.Middleware` → `gin.HandlerFunc`; route handlers are neutral `adapter.Handler` methods bound with `GinMiddleware()`
+- [ ] `GinMiddleware()` adapter converts `adapter.Middleware` → `gin.HandlerFunc`; route handlers are neutral `adapter.Handler` closures bound with `GinMiddleware()`
 - [ ] Integration layer has ZERO framework imports (no HTTP framework packages)
 - [ ] Groups and their middlewares declared only in `internal/integration/entrypoint/route/router.go` (`func (r *router) Register(app adapter.Router)`)
 - [ ] Routes declared in `internal/integration/entrypoint/route/`, one declaration per controller and group (struct with its deps, constructor returning `Routes`, `Register` receiving only the router it lives on), no framework import
 - [ ] Each route reads verb → path → `WithMiddlewares(...)` in run order → `Handle(handler)`; every route ends in `Handle`; a sub-group's root path is `""`, never `"/"`
-- [ ] Handlers are named methods (`i.create`, `i.get`, …); a handler shared by two declarations is a package function (`getItem(ctx, controller)`)
-- [ ] Infra router only builds the engine and calls `r.routes.Register(r.bind(app))` — no groups, no routes, no authentication
+- [ ] Route handlers are inline closures inside `Handle(...)` (architecture principle 12); a handler shared by two declarations is a package function (`getItem(ctx, controller)`) called from each closure
+- [ ] Infra router only builds the engine and calls `r.routes.Register(...)` with the bound `adapter.Router` (`r.bind(app)` when the worker also binds public-only routes, the literal otherwise) — no groups, no routes, no authentication
 - [ ] `/v1` runs the authentication group middleware; authenticated routes pass `i.scope.Validate(scope[, tags...])` first in `WithMiddlewares`; public and internal routes take no scope
 - [ ] Validation via middlewares built from injected validators (payload, path; query once a route needs it), passed after the scope
 - [ ] Validated data accessed via `ctx.Locals()` in route handlers

@@ -52,12 +52,31 @@ func TestFeatures(t *testing.T) {
 	defer filesystem.Cleanup()
 	api := mock.NewApiServer()
 	defer api.Close()
-	if err := pinModuleCache(); err != nil {
-		t.Fatal(err)
+	if os.Getenv("GOMODCACHE") == "" {
+		out, err := exec.Command("go", "env", "GOMODCACHE").Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Setenv("GOMODCACHE", strings.TrimSpace(string(out))); err != nil {
+			t.Fatal(err)
+		}
 	}
-	binaryPath, binaryErr = buildBinary(repo)
+	var binaryDirectory string
+	binaryDirectory, binaryErr = os.MkdirTemp("", "initializr-bdd-bin-")
 	if binaryErr == nil {
-		defer os.RemoveAll(filepath.Dir(binaryPath))
+		defer os.RemoveAll(binaryDirectory)
+		output := filepath.Join(binaryDirectory, "initializr")
+		args := []string{"build", "-o", output}
+		if coverPkgs := os.Getenv("INITIALIZR_COVER_PKGS"); coverPkgs != "" {
+			args = append(args, "-cover", "-coverpkg="+coverPkgs)
+		}
+		cmd := exec.Command("go", append(args, "./cmd/initializr")...)
+		cmd.Dir = repo
+		if out, err := cmd.CombinedOutput(); err != nil {
+			binaryErr = &buildError{output: string(out), err: err}
+		} else {
+			binaryPath = output
+		}
 	}
 
 	suite := godog.TestSuite{
@@ -78,37 +97,6 @@ func TestFeatures(t *testing.T) {
 	}
 }
 
-func buildBinary(repo string) (string, error) {
-	directory, err := os.MkdirTemp("", "initializr-bdd-bin-")
-	if err != nil {
-		return "", err
-	}
-	output := filepath.Join(directory, "initializr")
-	args := []string{"build", "-o", output}
-	if coverPkgs := os.Getenv("INITIALIZR_COVER_PKGS"); coverPkgs != "" {
-		args = append(args, "-cover", "-coverpkg="+coverPkgs)
-	}
-	args = append(args, "./cmd/initializr")
-	cmd := exec.Command("go", args...)
-	cmd.Dir = repo
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		return "", &buildError{output: string(out), err: err}
-	}
-	return output, nil
-}
-
-func pinModuleCache() error {
-	if os.Getenv("GOMODCACHE") != "" {
-		return nil
-	}
-	out, err := exec.Command("go", "env", "GOMODCACHE").Output()
-	if err != nil {
-		return err
-	}
-	return os.Setenv("GOMODCACHE", strings.TrimSpace(string(out)))
-}
-
 type buildError struct {
 	output string
 	err    error
@@ -126,11 +114,20 @@ func InitializeScenario(ctx *godog.ScenarioContext, repo string, filesystem *moc
 	}
 
 	ctx.Before(func(ctx context.Context, sc *godog.Scenario) (context.Context, error) {
-		return ctx, test.before()
+		test.env = make(map[string]string)
+		test.saved = make(map[string]string)
+		test.result = nil
+		test.response = ""
+		test.comparison = nil
+		test.api.Reset()
+		return ctx, test.filesystem.Reset()
 	})
 
 	ctx.After(func(ctx context.Context, sc *godog.Scenario, err error) (context.Context, error) {
-		test.stopLeftoverMcpServer()
+		if test.mcp != nil {
+			_, _ = test.mcp.stop()
+			test.mcp = nil
+		}
 		return ctx, nil
 	})
 
@@ -145,14 +142,4 @@ func InitializeScenario(ctx *godog.ScenarioContext, repo string, filesystem *moc
 	registerThenTermSteps(ctx, test)
 	registerThenCompareSteps(ctx, test)
 	registerThenApiSteps(ctx, test)
-}
-
-func (t *testUtils) before() error {
-	t.env = make(map[string]string)
-	t.saved = make(map[string]string)
-	t.result = nil
-	t.response = ""
-	t.comparison = nil
-	t.api.Reset()
-	return t.filesystem.Reset()
 }

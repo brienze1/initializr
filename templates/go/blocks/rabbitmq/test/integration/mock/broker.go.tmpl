@@ -128,18 +128,6 @@ type subscription struct {
 	maxRetries int
 }
 
-func (b *Broker) subscribe(name string, subscribed *subscription) {
-	b.mutex.Lock()
-	defer b.mutex.Unlock()
-	b.subscriptions[name] = subscribed
-}
-
-func (b *Broker) unsubscribe(name string) {
-	b.mutex.Lock()
-	defer b.mutex.Unlock()
-	delete(b.subscriptions, name)
-}
-
 func (b *Broker) status(name string) string {
 	b.mutex.Lock()
 	defer b.mutex.Unlock()
@@ -197,7 +185,8 @@ func NewBrokerConsumer[T any](
 
 func (c *brokerConsumer[T]) Start(ctx context.Context, handler func(ctx context.Context, msg message.Message[T]) error) error {
 	ctx = context.WithoutCancel(ctx)
-	c.broker.subscribe(c.name, &subscription{maxRetries: c.maxRetries, handle: func(delivered BrokerMessage) outcome {
+	c.broker.mutex.Lock()
+	c.broker.subscriptions[c.name] = &subscription{maxRetries: c.maxRetries, handle: func(delivered BrokerMessage) outcome {
 		var payload T
 		if err := json.Unmarshal([]byte(delivered.Body), &payload); err != nil {
 			return deadLetter
@@ -207,12 +196,15 @@ func (c *brokerConsumer[T]) Start(ctx context.Context, handler func(ctx context.
 			handler,
 			message.Message[T]{Type: delivered.Type, Payload: payload, Attributes: delivered.Attributes},
 		)
-	}})
+	}}
+	c.broker.mutex.Unlock()
 	return nil
 }
 
 func (c *brokerConsumer[T]) Stop(context.Context) error {
-	c.broker.unsubscribe(c.name)
+	c.broker.mutex.Lock()
+	delete(c.broker.subscriptions, c.name)
+	c.broker.mutex.Unlock()
 	return nil
 }
 

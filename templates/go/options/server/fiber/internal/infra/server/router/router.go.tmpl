@@ -5,7 +5,9 @@ import (
 	"github.com/gofiber/fiber/v2/middleware/recover"
 
 	"[[.Module]]/internal/infra/server/middleware"
+[[- if or (has "worker") (eq (option "deploy") "lambda-cloudformation")]]
 	"[[.Module]]/internal/integration/adapter"
+[[- end]]
 	integrationMiddleware "[[.Module]]/internal/integration/entrypoint/middleware"
 	"[[.Module]]/internal/integration/entrypoint/route"
 [[- if has "worker"]]
@@ -70,9 +72,21 @@ func (r *router) Route() *fiber.App {
 	}
 [[- end]]
 
+[[- if has "worker"]]
 	r.routes.Register(r.bind(app))
+[[- else]]
+	r.routes.Register(&fiberRoutes{
+		router: app,
+		native: r.native.Route,
+		groups: map[string][]fiber.Handler{
+			"/v1":          r.native.Authenticated,
+			"/internal/v1": r.native.Internal,
+		},
+	})
+[[- end]]
 	return app
 }
+[[- if has "worker"]]
 
 func (r *router) bind(app fiber.Router) adapter.Router {
 	return &fiberRoutes{
@@ -84,3 +98,4 @@ func (r *router) bind(app fiber.Router) adapter.Router {
 		},
 	}
 }
+[[- end]]

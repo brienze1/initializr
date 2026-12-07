@@ -14,18 +14,6 @@ type attachmentRecord struct {
 	Size        int64     `json:"size"`
 }
 
-func newAttachmentRecord(attachment *entity.Attachment) *attachmentRecord {
-	if attachment == nil {
-		return nil
-	}
-	return &attachmentRecord{
-		FileName:    attachment.FileName,
-		ContentType: attachment.ContentType,
-		Size:        attachment.Size,
-		UploadedAt:  attachment.UploadedAt.UTC(),
-	}
-}
-
 func (a *attachmentRecord) toEntity() *entity.Attachment {
 	if a == nil {
 		return nil

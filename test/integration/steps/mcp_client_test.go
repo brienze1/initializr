@@ -30,24 +30,6 @@ type mcpMessage struct {
 	ID json.RawMessage `json:"id"`
 }
 
-func startMcpSession(cmd *exec.Cmd) (*mcpSession, error) {
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		return nil, err
-	}
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, err
-	}
-	session := &mcpSession{cmd: cmd, stdin: stdin, lines: make(chan string), stdout: &strings.Builder{}, stderr: &bytes.Buffer{}}
-	cmd.Stderr = session.stderr
-	if err := cmd.Start(); err != nil {
-		return nil, err
-	}
-	go session.readLines(stdout)
-	return session, nil
-}
-
 func (m *mcpSession) readLines(stdout io.Reader) {
 	scanner := bufio.NewScanner(stdout)
 	scanner.Buffer(make([]byte, 0, 1024*1024), 64*1024*1024)
@@ -81,10 +63,6 @@ func (m *mcpSession) request(method string, params any) (string, error) {
 	}
 }
 
-func (m *mcpSession) notify(method string) error {
-	return m.send(map[string]any{"jsonrpc": "2.0", "method": method})
-}
-
 func (m *mcpSession) send(message map[string]any) error {
 	encoded, err := json.Marshal(message)
 	if err != nil {
@@ -96,9 +74,20 @@ func (m *mcpSession) send(message map[string]any) error {
 
 func (m *mcpSession) stop() (*commandResult, error) {
 	_ = m.stdin.Close()
-	for line := range m.drain() {
-		m.stdout.WriteString(line + "\n")
-	}
+	func() {
+		timeout := time.After(mcpStopTimeout)
+		for {
+			select {
+			case line, open := <-m.lines:
+				if !open {
+					return
+				}
+				m.stdout.WriteString(line + "\n")
+			case <-timeout:
+				return
+			}
+		}
+	}()
 	done := make(chan error, 1)
 	go func() { done <- m.cmd.Wait() }()
 	var err error
@@ -117,24 +106,4 @@ func (m *mcpSession) stop() (*commandResult, error) {
 		exitCode = exitErr.ExitCode()
 	}
 	return &commandResult{exitCode: exitCode, stdout: m.stdout.String(), stderr: m.stderr.String()}, nil
-}
-
-func (m *mcpSession) drain() <-chan string {
-	drained := make(chan string)
-	go func() {
-		defer close(drained)
-		timeout := time.After(mcpStopTimeout)
-		for {
-			select {
-			case line, open := <-m.lines:
-				if !open {
-					return
-				}
-				drained <- line
-			case <-timeout:
-				return
-			}
-		}
-	}()
-	return drained
 }

@@ -129,7 +129,6 @@
 ./internal/integration/entrypoint/controller/error_handler.go
 ./internal/integration/entrypoint/controller/health.go
 ./internal/integration/entrypoint/controller/item.go
-./internal/integration/entrypoint/controller/panic.go
 ./internal/integration/entrypoint/dto/create_item.go
 ./internal/integration/entrypoint/dto/health.go
 ./internal/integration/entrypoint/dto/item.go
@@ -189,6 +188,7 @@
 ./test/integration/steps/then_response_steps_test.go
 ./test/integration/steps/when_http_steps_test.go
 ./test/unit/application/lock_first_test.go
+./test/unit/architecture/single_use_test.go
 ./test/unit/domain/item_test.go
 ./test/unit/pkg/errs_test.go
 ./test/unit/pkg/lifecycle_test.go

@@ -1,45 +1,16 @@
+[[- if has "worker" -]]
 package rabbitmq
 
 import (
 	amqp "github.com/rabbitmq/amqp091-go"
 )
-[[- if has "worker"]]
 
 const (
 	retrySuffix      = ".retry"
 	deadLetterSuffix = ".dlq"
 )
-[[- end]]
 
 func declareExchange(channel *amqp.Channel, name string) error {
 	return channel.ExchangeDeclare(name, amqp.ExchangeTopic, true, false, false, false, nil)
-}
-[[- if has "worker"]]
-
-func declareQueue(channel *amqp.Channel, config ConsumerConfig) error {
-	if err := declareExchange(channel, config.Queue); err != nil {
-		return err
-	}
-	queues := []struct {
-		arguments amqp.Table
-		name      string
-	}{
-		{name: config.Queue, arguments: amqp.Table{"x-dead-letter-exchange": "", "x-dead-letter-routing-key": config.Queue + deadLetterSuffix}},
-		{
-			name: config.Queue + retrySuffix,
-			arguments: amqp.Table{
-				"x-message-ttl":             config.RetryDelay.Milliseconds(),
-				"x-dead-letter-exchange":    "",
-				"x-dead-letter-routing-key": config.Queue,
-			},
-		},
-		{name: config.Queue + deadLetterSuffix},
-	}
-	for _, queue := range queues {
-		if _, err := channel.QueueDeclare(queue.name, true, false, false, false, queue.arguments); err != nil {
-			return err
-		}
-	}
-	return channel.QueueBind(config.Queue, "#", config.Queue, false, nil)
 }
 [[- end]]

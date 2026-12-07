@@ -2,10 +2,12 @@ package controller
 
 import (
 	"context"
+	"fmt"
 
 	appAdapter "[[.Module]]/internal/application/adapter"
 	"[[.Module]]/internal/integration/adapter"
 	"[[.Module]]/internal/integration/entrypoint/dto"
+	"[[.Module]]/pkg/errs"
 	"[[.Module]]/pkg/logger"
 )
 
@@ -106,7 +108,8 @@ func (i *item) Delete(ctx context.Context, id string) (err error) {
 
 func (i *item) recoverAndHandle(ctx context.Context, input any, err *error) {
 	if recovered := recover(); recovered != nil {
-		*err = handlePanic(ctx, input, recovered)
+		*err = errs.PanicError(fmt.Sprint("recovered panic: ", recovered))
+		logger.Error(ctx, *err, "Panic occurred", input)
 	}
 	if *err != nil {
 		*err = i.errorHandler.Handle(ctx, *err, input)

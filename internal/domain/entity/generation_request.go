@@ -93,8 +93,18 @@ func (g *GenerationRequest) Validate(catalog Catalog, moduleIsValid bool) []Fiel
 	if !languageFound {
 		fieldErrors = append(fieldErrors, FieldError{Field: FieldLanguage, Message: "unknown language \"" + g.Language + "\""})
 	}
-	fieldErrors = append(fieldErrors, g.validateName()...)
-	fieldErrors = append(fieldErrors, g.validateModule(moduleIsValid)...)
+	switch {
+	case g.Name.IsEmpty():
+		fieldErrors = append(fieldErrors, FieldError{Field: FieldName, Message: "required"})
+	case !g.Name.IsValid():
+		fieldErrors = append(fieldErrors, FieldError{Field: FieldName, Message: "must be 3-50 lowercase letters, digits or dashes, starting with a letter and not ending with a dash"})
+	}
+	switch {
+	case g.Module.IsEmpty():
+		fieldErrors = append(fieldErrors, FieldError{Field: FieldModule, Message: "required"})
+	case !moduleIsValid:
+		fieldErrors = append(fieldErrors, FieldError{Field: FieldModule, Message: "\"" + g.Module.Value + "\" is not a valid Go module path"})
+	}
 	if !languageFound {
 		return fieldErrors
 	}
@@ -102,9 +112,28 @@ func (g *GenerationRequest) Validate(catalog Catalog, moduleIsValid bool) []Fiel
 		fieldErrors = append(fieldErrors, g.validateBlock(language, FieldEntrypoint, entrypoint, true)...)
 	}
 	for _, integration := range g.Integrations {
-		fieldErrors = append(fieldErrors, g.validateIntegration(language, ParseBlockInstance(integration))...)
+		instance := ParseBlockInstance(integration)
+		if blockErrors := g.validateBlock(language, FieldWith, instance.Block, false); len(blockErrors) > 0 {
+			fieldErrors = append(fieldErrors, blockErrors...)
+			continue
+		}
+		block, _ := language.FindBlock(instance.Block)
+		switch {
+		case instance.Named && !block.Instances:
+			fieldErrors = append(fieldErrors, FieldError{Field: FieldWith, Message: "block \"" + instance.Block + "\" does not take an instance name"})
+		case !instance.HasValidName():
+			fieldErrors = append(fieldErrors, FieldError{Field: FieldWith, Message: "invalid instance name \"" + instance.Name + "\": use 1-20 lowercase letters or digits, starting with a letter"})
+		}
 	}
-	fieldErrors = append(fieldErrors, g.validateRuntime(language)...)
+	if runtime := g.RuntimeBlockId(); runtime != "" {
+		block, found := language.FindBlock(runtime)
+		switch {
+		case !found || !block.IsRuntime():
+			fieldErrors = append(fieldErrors, FieldError{Field: FieldRuntime, Message: "unknown runtime \"" + runtime + "\": use one of " + strings.Join(language.RuntimeIds(), ", ")})
+		case !block.IsAvailable():
+			fieldErrors = append(fieldErrors, FieldError{Field: FieldRuntime, Message: "block \"" + runtime + "\" is planned and not available yet"})
+		}
+	}
 	if len(fieldErrors) > 0 {
 		return fieldErrors
 	}
@@ -114,7 +143,23 @@ func (g *GenerationRequest) Validate(catalog Catalog, moduleIsValid bool) []Fiel
 	if fieldErrors := g.validateInstances(language); len(fieldErrors) > 0 {
 		return fieldErrors
 	}
-	return g.validateOptions(language)
+	names := make([]string, 0, len(g.Options))
+	for name := range g.Options {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		option, found := g.findOption(language, name)
+		switch {
+		case !found:
+			fieldErrors = append(fieldErrors, FieldError{Field: name, Message: "option \"" + name + "\" is not offered by the selected blocks"})
+		case option.PerInstance:
+			fieldErrors = append(fieldErrors, g.validateInstanceOption(language, option)...)
+		case !option.Allows(g.Options[name]):
+			fieldErrors = append(fieldErrors, FieldError{Field: name, Message: "unknown " + name + " \"" + g.Options[name] + "\": use one of " + option.ValuesText()})
+		}
+	}
+	return fieldErrors
 }
 
 func (g *GenerationRequest) validateRequires(language Language) []FieldError {
@@ -137,21 +182,6 @@ func (g *GenerationRequest) validateRequires(language Language) []FieldError {
 	return nil
 }
 
-func (g *GenerationRequest) validateRuntime(language Language) []FieldError {
-	runtime := g.RuntimeBlockId()
-	if runtime == "" {
-		return nil
-	}
-	block, found := language.FindBlock(runtime)
-	switch {
-	case !found || !block.IsRuntime():
-		return []FieldError{{Field: FieldRuntime, Message: "unknown runtime \"" + runtime + "\": use one of " + strings.Join(language.RuntimeIds(), ", ")}}
-	case !block.IsAvailable():
-		return []FieldError{{Field: FieldRuntime, Message: "block \"" + runtime + "\" is planned and not available yet"}}
-	}
-	return nil
-}
-
 func (g *GenerationRequest) selects(id string) bool {
 	if runtime := g.RuntimeBlockId(); runtime != "" && runtime == id {
 		return true
@@ -166,13 +196,6 @@ func (g *GenerationRequest) selectsAll(ids []string) bool {
 		}
 	}
 	return true
-}
-
-func (g *GenerationRequest) sortEntrypoints(language Language) {
-	slices.SortStableFunc(g.Entrypoints, func(a, b string) int {
-		return language.BlockIndex(a) - language.BlockIndex(b)
-	})
-	g.Entrypoint = strings.Join(g.Entrypoints, entrypointSeparator)
 }
 
 func (g *GenerationRequest) families(language Language) []string {
@@ -229,7 +252,10 @@ func (g *GenerationRequest) InstanceOption(name, instance string) string {
 
 func (g *GenerationRequest) ResolveOptions(language Language) {
 	g.ensureEntrypoints()
-	g.sortEntrypoints(language)
+	slices.SortStableFunc(g.Entrypoints, func(a, b string) int {
+		return language.BlockIndex(a) - language.BlockIndex(b)
+	})
+	g.Entrypoint = strings.Join(g.Entrypoints, entrypointSeparator)
 	options := map[string]string{}
 	owners := map[string]string{}
 	neutral := []string{}
@@ -330,27 +356,6 @@ func (g *GenerationRequest) HasIntegration(id string) bool {
 	return slices.Contains(g.Integrations, id)
 }
 
-func (g *GenerationRequest) validateOptions(language Language) []FieldError {
-	names := make([]string, 0, len(g.Options))
-	for name := range g.Options {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	fieldErrors := []FieldError{}
-	for _, name := range names {
-		option, found := g.findOption(language, name)
-		switch {
-		case !found:
-			fieldErrors = append(fieldErrors, FieldError{Field: name, Message: "option \"" + name + "\" is not offered by the selected blocks"})
-		case option.PerInstance:
-			fieldErrors = append(fieldErrors, g.validateInstanceOption(language, option)...)
-		case !option.Allows(g.Options[name]):
-			fieldErrors = append(fieldErrors, FieldError{Field: name, Message: "unknown " + name + " \"" + g.Options[name] + "\": use one of " + option.ValuesText()})
-		}
-	}
-	return fieldErrors
-}
-
 func (g *GenerationRequest) validateInstanceOption(language Language, option BlockOption) []FieldError {
 	shared, perInstance := splitInstanceValues(g.Options[option.Name])
 	names := []string{}
@@ -376,20 +381,6 @@ func (g *GenerationRequest) validateInstanceOption(language Language, option Blo
 		if !slices.Contains(names, name) {
 			return []FieldError{{Field: option.Name, Message: "no instance named \"" + name + "\" offers " + option.Name}}
 		}
-	}
-	return nil
-}
-
-func (g *GenerationRequest) validateIntegration(language Language, instance BlockInstance) []FieldError {
-	if fieldErrors := g.validateBlock(language, FieldWith, instance.Block, false); len(fieldErrors) > 0 {
-		return fieldErrors
-	}
-	block, _ := language.FindBlock(instance.Block)
-	switch {
-	case instance.Named && !block.Instances:
-		return []FieldError{{Field: FieldWith, Message: "block \"" + instance.Block + "\" does not take an instance name"}}
-	case !instance.HasValidName():
-		return []FieldError{{Field: FieldWith, Message: "invalid instance name \"" + instance.Name + "\": use 1-20 lowercase letters or digits, starting with a letter"}}
 	}
 	return nil
 }
@@ -433,26 +424,6 @@ func (g *GenerationRequest) selectedBlocks(language Language) []Block {
 		}
 	}
 	return blocks
-}
-
-func (g *GenerationRequest) validateName() []FieldError {
-	if g.Name.IsEmpty() {
-		return []FieldError{{Field: FieldName, Message: "required"}}
-	}
-	if !g.Name.IsValid() {
-		return []FieldError{{Field: FieldName, Message: "must be 3-50 lowercase letters, digits or dashes, starting with a letter and not ending with a dash"}}
-	}
-	return nil
-}
-
-func (g *GenerationRequest) validateModule(moduleIsValid bool) []FieldError {
-	if g.Module.IsEmpty() {
-		return []FieldError{{Field: FieldModule, Message: "required"}}
-	}
-	if !moduleIsValid {
-		return []FieldError{{Field: FieldModule, Message: "\"" + g.Module.Value + "\" is not a valid Go module path"}}
-	}
-	return nil
 }
 
 func (g *GenerationRequest) validateBlock(language Language, field, id string, entrypoint bool) []FieldError {

@@ -26,7 +26,12 @@ func NewModulePersistence() adapter.ModulePersistence {
 func (m *modulePersistence) Tidy(ctx context.Context, target entity.TargetState) []entity.Warning {
 	logger.Debug(ctx, "Started", map[string]any{"target": target.Path})
 
-	snapshot := readModuleFiles(target.Path)
+	snapshot := map[string][]byte{}
+	for _, name := range []string{"go.mod", "go.sum"} {
+		if content, err := os.ReadFile(filepath.Join(target.Path, name)); err == nil {
+			snapshot[name] = content
+		}
+	}
 	timeoutCtx, cancel := context.WithTimeout(ctx, tidyTimeout)
 	defer cancel()
 	var stderr bytes.Buffer
@@ -41,31 +46,18 @@ func (m *modulePersistence) Tidy(ctx context.Context, target entity.TargetState)
 	if restoreErr := writeModuleFiles(target.Path, snapshot); restoreErr != nil {
 		logger.Error(ctx, restoreErr, "failed to restore the locked module files", map[string]any{"target": target.Path})
 	}
-	warning := entity.TidyWarning(target.Path, tidyFailureReason(timeoutCtx, err, stderr.String()))
+	reason := err.Error()
+	lines := strings.Split(strings.TrimSpace(stderr.String()), "\n")
+	if last := strings.TrimSpace(lines[len(lines)-1]); last != "" {
+		reason = last
+	}
+	if errors.Is(timeoutCtx.Err(), context.DeadlineExceeded) {
+		reason = "timed out after " + tidyTimeout.String()
+	}
+	warning := entity.TidyWarning(target.Path, reason)
 
 	logger.Debug(ctx, "Finished", map[string]any{"target": target.Path, "tidied": false}, warning)
 	return []entity.Warning{warning}
-}
-
-func tidyFailureReason(ctx context.Context, err error, stderr string) string {
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return "timed out after " + tidyTimeout.String()
-	}
-	lines := strings.Split(strings.TrimSpace(stderr), "\n")
-	if last := strings.TrimSpace(lines[len(lines)-1]); last != "" {
-		return last
-	}
-	return err.Error()
-}
-
-func readModuleFiles(directory string) map[string][]byte {
-	snapshot := map[string][]byte{}
-	for _, name := range []string{"go.mod", "go.sum"} {
-		if content, err := os.ReadFile(filepath.Join(directory, name)); err == nil {
-			snapshot[name] = content
-		}
-	}
-	return snapshot
 }
 
 func writeModuleFiles(directory string, snapshot map[string][]byte) error {

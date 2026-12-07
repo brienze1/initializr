@@ -78,25 +78,28 @@ func NewItemName(name, itemId string) ItemName {
 }
 
 func (i *Item) ToEntity() entity.Item {
+[[- if has "s3"]]
+	item := entity.Item{
+[[- else]]
 	return entity.Item{
+[[- end]]
 		Id:          i.Id,
 		Name:        i.Name,
 		Description: i.Description,
 		CreatedAt:   i.CreatedAt.UTC(),
 		UpdatedAt:   i.UpdatedAt.UTC(),
 		Version:     i.Version,
-[[- if has "s3"]]
-		Attachment:  i.Attachment.toEntity(),
-[[- end]]
 	}
-}
 [[- if has "s3"]]
-
-func (i *ItemAttachment) toEntity() *entity.Attachment {
-	if i == nil {
-		return nil
+	if i.Attachment != nil {
+		item.Attachment = &entity.Attachment{
+			FileName:    i.Attachment.FileName,
+			ContentType: i.Attachment.ContentType,
+			Size:        i.Attachment.Size,
+			UploadedAt:  i.Attachment.UploadedAt.UTC(),
+		}
 	}
-	return &entity.Attachment{FileName: i.FileName, ContentType: i.ContentType, Size: i.Size, UploadedAt: i.UploadedAt.UTC()}
-}
+	return item
 [[- end]]
+}
 [[- end]]

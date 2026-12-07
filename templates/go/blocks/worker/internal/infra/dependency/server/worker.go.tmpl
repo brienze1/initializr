@@ -31,7 +31,17 @@ func GetWorker() *worker.Worker {
 					),
 				},
 [[- end]]
-				[]worker.Job{countItemsJob()},
+				[]worker.Job{
+					{
+						Name:       worker.CountItemsJob,
+						Schedule:   properties.Properties().Jobs.CountItems.Schedule,
+						Run:        entrypoint.GetCountItemsJob().Run,
+[[- if has "redis"]]
+						LockTtl:    properties.Properties().Jobs.CountItems.LockTtl,
+						FailClosed: func() bool { return properties.Properties().Jobs.CountItems.OnLockError == worker.FailClosed },
+[[- end]]
+					},
+				},
 [[- if has "redis"]]
 				integration.GetJobLock(),
 [[- end]]
@@ -39,17 +49,4 @@ func GetWorker() *worker.Worker {
 		})
 	}
 	return workerInstance
-}
-
-func countItemsJob() worker.Job {
-	job := properties.Properties().Jobs.CountItems
-	return worker.Job{
-		Name:       worker.CountItemsJob,
-		Schedule:   job.Schedule,
-		Run:        entrypoint.GetCountItemsJob().Run,
-[[- if has "redis"]]
-		LockTtl:    job.LockTtl,
-		FailClosed: func() bool { return properties.Properties().Jobs.CountItems.OnLockError == worker.FailClosed },
-[[- end]]
-	}
 }

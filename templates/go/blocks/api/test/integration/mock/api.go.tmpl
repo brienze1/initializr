@@ -26,7 +26,24 @@ type ApiMock struct {
 
 func NewApiServer() *ApiMock {
 	m := &ApiMock{}
-	m.server = httptest.NewServer(http.HandlerFunc(m.handler))
+	m.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		m.mu.Lock()
+		countKey := r.Method + ":" + r.URL.Path
+		m.callCount[countKey]++
+		index := m.callCount[countKey]
+		m.bodies[fmt.Sprintf("%s:%d", countKey, index)] = body
+		response, found := m.defaultResponse[countKey]
+		m.mu.Unlock()
+		if !found {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		time.Sleep(response.delay)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(response.statusCode)
+		_, _ = w.Write(response.body)
+	}))
 	m.Start()
 	return m
 }
@@ -61,23 +78,4 @@ func (m *ApiMock) GetCallCount(method, path string) int {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	return m.callCount[method+":"+path]
-}
-
-func (m *ApiMock) handler(w http.ResponseWriter, r *http.Request) {
-	body, _ := io.ReadAll(r.Body)
-	m.mu.Lock()
-	countKey := r.Method + ":" + r.URL.Path
-	m.callCount[countKey]++
-	index := m.callCount[countKey]
-	m.bodies[fmt.Sprintf("%s:%d", countKey, index)] = body
-	response, found := m.defaultResponse[countKey]
-	m.mu.Unlock()
-	if !found {
-		w.WriteHeader(http.StatusNotFound)
-		return
-	}
-	time.Sleep(response.delay)
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(response.statusCode)
-	_, _ = w.Write(response.body)
 }

@@ -170,12 +170,41 @@ func (i *itemPersistence) Update(ctx context.Context, item entity.Item) error {
 		ReturnValuesOnConditionCheckFailure: types.ReturnValuesOnConditionCheckFailureAllOld,
 	}
 	if current.Name == item.Name {
-		err = i.updateItem(ctx, update)
+		_, err = i.client.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+			TableName:                           update.TableName,
+			Key:                                 update.Key,
+			UpdateExpression:                    update.UpdateExpression,
+			ConditionExpression:                 update.ConditionExpression,
+			ExpressionAttributeNames:            update.ExpressionAttributeNames,
+			ExpressionAttributeValues:           update.ExpressionAttributeValues,
+			ReturnValuesOnConditionCheckFailure: update.ReturnValuesOnConditionCheckFailure,
+		})
+		var failed *types.ConditionalCheckFailedException
+		if errors.As(err, &failed) {
+			return staleOrMissing(failed.Item)
+		}
+		if err != nil {
+			return errs.DynamoDbError(err)
+		}
 	} else {
-		err = i.rename(ctx, update, current.Name, item)
-	}
-	if err != nil {
-		return err
+		guard, err := attributevalue.MarshalMap(model.NewItemName(item.Name, item.Id))
+		if err != nil {
+			return errs.DynamoDbError(err)
+		}
+		_, err = i.client.TransactWriteItems(ctx, &dynamodb.TransactWriteItemsInput{TransactItems: []types.TransactWriteItem{
+			{Update: update},
+			{Delete: &types.Delete{TableName: &i.table, Key: key("ITEMNAME#"+current.Name, "ITEMNAME")}},
+			{Put: &types.Put{TableName: &i.table, Item: guard, ConditionExpression: awssdk.String("attribute_not_exists(PK)")}},
+		}})
+		reasons, cancelled := cancellationReasons(err)
+		switch {
+		case cancelled && conditionFailed(reasons, 0):
+			return staleOrMissing(reasons[0].Item)
+		case cancelled && conditionFailed(reasons, 2):
+			return errs.ConflictError("item name already exists", "ITM-13409")
+		case err != nil:
+			return errs.DynamoDbError(err)
+		}
 	}
 [[- if has "redis"]]
 	i.evict(ctx, item.Id)
@@ -202,7 +231,9 @@ func (i *itemPersistence) Delete(ctx context.Context, id string) error {
 			Key:                                 key("ITEM#"+id, "ITEM"),
 			ConditionExpression:                 awssdk.String("attribute_exists(PK) AND #version = :expected"),
 			ExpressionAttributeNames:            map[string]string{"#version": "version"},
-			ExpressionAttributeValues:           map[string]types.AttributeValue{":expected": numberValue(current.Version)},
+			ExpressionAttributeValues: map[string]types.AttributeValue{
+				":expected": &types.AttributeValueMemberN{Value: strconv.FormatInt(current.Version, 10)},
+			},
 			ReturnValuesOnConditionCheckFailure: types.ReturnValuesOnConditionCheckFailureAllOld,
 		}},
 		{Delete: &types.Delete{TableName: &i.table, Key: key("ITEMNAME#"+current.Name, "ITEMNAME")}},
@@ -238,47 +269,6 @@ func (i *itemPersistence) get(ctx context.Context, id string, record *model.Item
 	return true, nil
 }
 
-func (i *itemPersistence) updateItem(ctx context.Context, update *types.Update) error {
-	_, err := i.client.UpdateItem(ctx, &dynamodb.UpdateItemInput{
-		TableName:                           update.TableName,
-		Key:                                 update.Key,
-		UpdateExpression:                    update.UpdateExpression,
-		ConditionExpression:                 update.ConditionExpression,
-		ExpressionAttributeNames:            update.ExpressionAttributeNames,
-		ExpressionAttributeValues:           update.ExpressionAttributeValues,
-		ReturnValuesOnConditionCheckFailure: update.ReturnValuesOnConditionCheckFailure,
-	})
-	var failed *types.ConditionalCheckFailedException
-	if errors.As(err, &failed) {
-		return staleOrMissing(failed.Item)
-	}
-	if err != nil {
-		return errs.DynamoDbError(err)
-	}
-	return nil
-}
-
-func (i *itemPersistence) rename(ctx context.Context, update *types.Update, oldName string, item entity.Item) error {
-	guard, err := attributevalue.MarshalMap(model.NewItemName(item.Name, item.Id))
-	if err != nil {
-		return errs.DynamoDbError(err)
-	}
-	_, err = i.client.TransactWriteItems(ctx, &dynamodb.TransactWriteItemsInput{TransactItems: []types.TransactWriteItem{
-		{Update: update},
-		{Delete: &types.Delete{TableName: &i.table, Key: key("ITEMNAME#"+oldName, "ITEMNAME")}},
-		{Put: &types.Put{TableName: &i.table, Item: guard, ConditionExpression: awssdk.String("attribute_not_exists(PK)")}},
-	}})
-	reasons, cancelled := cancellationReasons(err)
-	switch {
-	case cancelled && conditionFailed(reasons, 0):
-		return staleOrMissing(reasons[0].Item)
-	case cancelled && conditionFailed(reasons, 2):
-		return errs.ConflictError("item name already exists", "ITM-13409")
-	case err != nil:
-		return errs.DynamoDbError(err)
-	}
-	return nil
-}
 [[- if has "redis"]]
 
 func (i *itemPersistence) evict(ctx context.Context, id string) {
@@ -313,9 +303,5 @@ func key(pk, sk string) map[string]types.AttributeValue {
 
 func stringValue(value string) types.AttributeValue {
 	return &types.AttributeValueMemberS{Value: value}
-}
-
-func numberValue(value int64) types.AttributeValue {
-	return &types.AttributeValueMemberN{Value: strconv.FormatInt(value, 10)}
 }
 [[- end]]

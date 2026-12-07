@@ -1,12 +1,14 @@
 package route
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 
 	"github.com/brienze1/initializr/internal/integration/adapter"
 	"github.com/brienze1/initializr/internal/integration/entrypoint/dto"
 	"github.com/brienze1/initializr/internal/integration/entrypoint/enums/inputkind"
+	"github.com/brienze1/initializr/pkg/errs"
 )
 
 const generatePayloadErrorCode = "INIT-05400"
@@ -39,9 +41,26 @@ func Generate(controller adapter.GenerateController) Command {
 		AgentNote:   "Same as `initializr new`; errors carry the CLI error contract so the call can be corrected and retried",
 		Inputs:      generateInputs,
 		Handle: func(ctx context.Context, arguments json.RawMessage) (any, error) {
-			request, err := decodeArguments[dto.GenerateRequest](arguments, generateInputs, generatePayloadErrorCode)
-			if err != nil {
+			var request dto.GenerateRequest
+			trimmed := bytes.TrimSpace(arguments)
+			if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+				return controller.Handle(ctx, request)
+			}
+			fields := map[string]json.RawMessage{}
+			if err := json.Unmarshal(trimmed, &fields); err != nil {
+				return nil, errs.BadRequestError(err.Error(), generatePayloadErrorCode)
+			}
+			if err := mergeOptions(fields, generateInputs, generatePayloadErrorCode); err != nil {
 				return nil, err
+			}
+			merged, err := json.Marshal(fields)
+			if err != nil {
+				return nil, errs.BadRequestError(err.Error(), generatePayloadErrorCode)
+			}
+			decoder := json.NewDecoder(bytes.NewReader(merged))
+			decoder.DisallowUnknownFields()
+			if err := decoder.Decode(&request); err != nil {
+				return nil, errs.BadRequestError(err.Error(), generatePayloadErrorCode)
 			}
 			return controller.Handle(ctx, request)
 		},

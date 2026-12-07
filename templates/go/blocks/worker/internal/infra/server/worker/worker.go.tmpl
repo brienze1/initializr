@@ -7,8 +7,9 @@ import (
 [[- end]]
 	"fmt"
 	"slices"
-[[- if and (has "otel") (has "rabbitmq" "lambda")]]
 
+	"github.com/robfig/cron/v3"
+[[- if and (has "otel") (has "rabbitmq" "lambda")]]
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -61,7 +62,17 @@ type Worker struct {
 }
 
 func New(status StatusRecorder[[if has "rabbitmq"]], consumers []Consumer[[end]], jobs []Job[[if has "redis"]], lock adapter.JobLock[[end]]) *Worker {
-	return &Worker{status: status[[if has "rabbitmq"]], consumers: consumers[[end]], scheduler: newScheduler(status, jobs[[if has "redis"]], lock[[end]])}
+	byName := make(map[string]Job, len(jobs))
+	for _, job := range jobs {
+		byName[job.Name] = job
+	}
+	return &Worker{
+		status: status,
+[[- if has "rabbitmq"]]
+		consumers: consumers,
+[[- end]]
+		scheduler: &scheduler{status: status, jobs: byName[[if has "redis"]], lock: lock[[end]]},
+	}
 }
 
 func Validate() error {
@@ -69,7 +80,12 @@ func Validate() error {
 	if !slices.Contains([]string{ModeApi, ModeWorker, ModeAll[[if has "lambda"]], ModeLambda[[end]]}, mode) {
 		return fmt.Errorf("invalid RUN_MODE %q: use api, worker[[if has "lambda"]], all or lambda[[else]] or all[[end]]", mode)
 	}
-	return validateSchedules()
+	for name, schedule := range map[string]string{CountItemsJob: properties.Properties().Jobs.CountItems.Schedule} {
+		if _, err := cron.ParseStandard(schedule); err != nil {
+			return fmt.Errorf("invalid schedule %q for job %q", schedule, name)
+		}
+	}
+	return nil
 }
 
 func Runs(mode string) bool {
@@ -84,12 +100,28 @@ func (w *Worker) Start(ctx context.Context) error {
 		}
 		w.status.TrackConsumer(consumer.name, consumer.status)
 	}
-	lifecycle.GetRegistry().Register("consumers", w.stopConsumers)
+	lifecycle.GetRegistry().Register("consumers", func(ctx context.Context) error {
+		failures := make([]error, 0, len(w.consumers))
+		for _, consumer := range w.consumers {
+			failures = append(failures, consumer.stop(ctx))
+		}
+		return errors.Join(failures...)
+	})
 [[- end]]
 	if err := w.scheduler.start(ctx); err != nil {
 		return err
 	}
-	lifecycle.GetRegistry().Register("jobs", w.scheduler.stop)
+	lifecycle.GetRegistry().Register("jobs", func(ctx context.Context) error {
+		if w.scheduler.cron == nil {
+			return nil
+		}
+		select {
+		case <-w.scheduler.cron.Stop().Done():
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	})
 	return nil
 }
 
@@ -119,12 +151,4 @@ func Traced[T any](
 }
 [[- end]]
 [[- if has "rabbitmq"]]
-
-func (w *Worker) stopConsumers(ctx context.Context) error {
-	failures := make([]error, 0, len(w.consumers))
-	for _, consumer := range w.consumers {
-		failures = append(failures, consumer.stop(ctx))
-	}
-	return errors.Join(failures...)
-}
 [[- end]]

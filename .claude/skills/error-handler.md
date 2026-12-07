@@ -47,7 +47,8 @@ The controller itself uses a `defer` block to catch panics and route all errors 
 // Inside a controller — defer delegates errors to error handler
 defer func(ctx context.Context, event any) {
     if recovered := recover(); recovered != nil {
-        err = handlePanic(ctx, event, recovered)
+        err = errs.PanicError(fmt.Sprint("recovered panic: ", recovered))
+        logger.Error(ctx, err, "Panic occurred", event)
     }
     if err != nil {
         err = h.errorHandler.Handle(ctx, err, event)

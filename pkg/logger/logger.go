@@ -48,7 +48,16 @@ func Debug(ctx context.Context, message string, metadata ...any) {
 }
 
 func write(_ context.Context, messageLevel level, levelName, message, exception string, metadata []any) {
-	if configuredLevel() < messageLevel {
+	configured := levelOff
+	switch strings.ToUpper(os.Getenv("LOG_LEVEL")) {
+	case "ERROR":
+		configured = levelError
+	case "INFO":
+		configured = levelInfo
+	case "DEBUG", "TRACE":
+		configured = levelDebug
+	}
+	if configured < messageLevel {
 		return
 	}
 	encoded, err := json.Marshal(logPattern{
@@ -64,17 +73,4 @@ func write(_ context.Context, messageLevel level, levelName, message, exception 
 	outputMutex.Lock()
 	defer outputMutex.Unlock()
 	_, _ = output.Write(append(encoded, '\n'))
-}
-
-func configuredLevel() level {
-	switch strings.ToUpper(os.Getenv("LOG_LEVEL")) {
-	case "ERROR":
-		return levelError
-	case "INFO":
-		return levelInfo
-	case "DEBUG", "TRACE":
-		return levelDebug
-	default:
-		return levelOff
-	}
 }

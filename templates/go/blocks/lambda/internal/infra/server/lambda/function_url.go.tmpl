@@ -5,33 +5,28 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"mime"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/aws/aws-lambda-go/events"
 )
+
+var textMediaTypes = []string{"application/json", "application/xml", "application/javascript"}
 
 func (h *Handler) serveFunctionUrl(ctx context.Context, payload json.RawMessage) (events.LambdaFunctionURLResponse, error) {
 	var event events.LambdaFunctionURLRequest
 	if err := json.Unmarshal(payload, &event); err != nil {
 		return events.LambdaFunctionURLResponse{}, errUnsupportedEvent
 	}
-	request, err := newRequest(ctx, event)
-	if err != nil {
-		return events.LambdaFunctionURLResponse{}, err
-	}
-	writer := newResponseWriter()
-	h.http.ServeHTTP(writer, request)
-	return writer.functionUrlResponse(), nil
-}
-
-func newRequest(ctx context.Context, event events.LambdaFunctionURLRequest) (*http.Request, error) {
 	body := []byte(event.Body)
 	if event.IsBase64Encoded {
 		decoded, err := base64.StdEncoding.DecodeString(event.Body)
 		if err != nil {
-			return nil, err
+			return events.LambdaFunctionURLResponse{}, err
 		}
 		body = decoded
 	}
@@ -41,7 +36,7 @@ func newRequest(ctx context.Context, event events.LambdaFunctionURLRequest) (*ht
 	}
 	request, err := http.NewRequestWithContext(ctx, event.RequestContext.HTTP.Method, target, bytes.NewReader(body))
 	if err != nil {
-		return nil, err
+		return events.LambdaFunctionURLResponse{}, err
 	}
 	for name, value := range event.Headers {
 		request.Header.Set(name, value)
@@ -52,5 +47,35 @@ func newRequest(ctx context.Context, event events.LambdaFunctionURLRequest) (*ht
 	request.Host = request.Header.Get("Host")
 	request.RequestURI = target
 	request.RemoteAddr = net.JoinHostPort(event.RequestContext.HTTP.SourceIP, "0")
-	return request, nil
+
+	writer := &responseWriter{header: http.Header{}}
+	h.http.ServeHTTP(writer, request)
+
+	response := events.LambdaFunctionURLResponse{StatusCode: writer.status, Headers: map[string]string{}, Cookies: []string{}}
+	if response.StatusCode == 0 {
+		response.StatusCode = http.StatusOK
+	}
+	for name, values := range writer.header {
+		if name == "Set-Cookie" {
+			response.Cookies = append(response.Cookies, values...)
+			continue
+		}
+		response.Headers[name] = strings.Join(values, ", ")
+	}
+	responseBody := writer.body.Bytes()
+	isText := utf8.Valid(responseBody)
+	if contentType := writer.header.Get("Content-Type"); contentType != "" {
+		mediaType, _, err := mime.ParseMediaType(contentType)
+		isText = err == nil && (strings.HasPrefix(mediaType, "text/") ||
+			strings.HasSuffix(mediaType, "+json") ||
+			strings.HasSuffix(mediaType, "+xml") ||
+			slices.Contains(textMediaTypes, mediaType))
+	}
+	if isText {
+		response.Body = string(responseBody)
+		return response, nil
+	}
+	response.Body = base64.StdEncoding.EncodeToString(responseBody)
+	response.IsBase64Encoded = true
+	return response, nil
 }

@@ -8,12 +8,9 @@ type FieldError struct {
 }
 
 func NewFieldError(detail errs.ErrorDetails) FieldError {
-	return FieldError{Field: detail.Attribute, Message: firstMessage(detail.Messages)}
-}
-
-func firstMessage(messages []string) string {
-	if len(messages) == 0 {
-		return ""
+	fieldError := FieldError{Field: detail.Attribute}
+	if len(detail.Messages) > 0 {
+		fieldError.Message = detail.Messages[0]
 	}
-	return messages[0]
+	return fieldError
 }

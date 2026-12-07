@@ -1,0 +1,482 @@
+package architecture_test
+
+import (
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+)
+
+func TestSingleUse(t *testing.T) {
+	root := filepath.Join("..", "..", "..")
+	fset := token.NewFileSet()
+	packages := map[string][]*ast.File{}
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			name := entry.Name()
+			if path != root && (name == "vendor" || name == "testdata" || name == "templates" || strings.HasPrefix(name, ".")) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, ".go") {
+			return nil
+		}
+		file, err := parser.ParseFile(fset, path, nil, 0)
+		if err != nil {
+			return err
+		}
+		key := filepath.Dir(path) + "|" + strings.TrimSuffix(file.Name.Name, "_test")
+		packages[key] = append(packages[key], file)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walk the module: %v", err)
+	}
+	for _, violation := range singleUseViolations(fset, packages) {
+		relative, err := filepath.Rel(root, violation.Filename)
+		if err != nil {
+			t.Fatalf("relative path of %s: %v", violation.Filename, err)
+		}
+		t.Errorf(
+			"%s:%d: %s is called from one place; write it inline (architecture.md principle 12)",
+			filepath.ToSlash(relative),
+			violation.Line,
+			violation.Name,
+		)
+	}
+}
+
+func TestSingleUseDetector(t *testing.T) {
+	cases := []struct {
+		name    string
+		sources []string
+		want    int
+	}{
+		{
+			name:    "one caller",
+			sources: []string{"package p\nfunc Run() { helper() }\nfunc helper() {}"},
+			want:    1,
+		},
+		{
+			name:    "one method caller",
+			sources: []string{"package p\ntype s struct{}\nfunc (v s) Run() { v.helper() }\nfunc (v s) helper() {}"},
+			want:    1,
+		},
+		{
+			name:    "one value use",
+			sources: []string{"package p\nfunc Run(register func(func())) { register(helper) }\nfunc helper() {}"},
+			want:    1,
+		},
+		{
+			name:    "two callers",
+			sources: []string{"package p\nfunc Run() { helper() }\nfunc Again() { helper() }\nfunc helper() {}"},
+			want:    0,
+		},
+		{
+			name:    "callers across production and test files",
+			sources: []string{"package p\nfunc Run() { helper() }\nfunc helper() {}", "package p_test\nfunc Again() { helper() }"},
+			want:    0,
+		},
+		{
+			name:    "no caller",
+			sources: []string{"package p\nfunc helper() {}"},
+			want:    0,
+		},
+		{
+			name:    "exported function",
+			sources: []string{"package p\nfunc Run() { Helper() }\nfunc Helper() {}"},
+			want:    0,
+		},
+		{
+			name:    "main and init",
+			sources: []string{"package main\nfunc init() {}\nfunc main() {}"},
+			want:    0,
+		},
+		{
+			name:    "started with go",
+			sources: []string{"package p\nfunc Run() { go helper() }\nfunc helper() {}"},
+			want:    0,
+		},
+		{
+			name:    "deferred",
+			sources: []string{"package p\nfunc Run() { defer helper() }\nfunc helper() {}"},
+			want:    0,
+		},
+		{
+			name:    "body recovers",
+			sources: []string{"package p\nfunc Run() { helper() }\nfunc helper() { _ = recover() }"},
+			want:    0,
+		},
+		{
+			name:    "body only defers",
+			sources: []string{"package p\nimport \"sync\"\nvar m sync.Mutex\nfunc Run() { helper() }\nfunc helper() { m.Lock(); defer m.Unlock() }"},
+			want:    1,
+		},
+		{
+			name:    "method of a package interface",
+			sources: []string{"package p\ntype stopper interface{ stop() }\ntype s struct{}\nfunc Run(v s) { v.stop() }\nfunc (s) stop() {}"},
+			want:    0,
+		},
+		{
+			name:    "table literal",
+			sources: []string{"package p\nvar table = map[string]func(){\"a\": first, \"b\": second}\nfunc first() {}\nfunc second() {}"},
+			want:    0,
+		},
+		{
+			name:    "lone element of a literal",
+			sources: []string{"package p\nvar table = []func(){first}\nfunc first() {}"},
+			want:    1,
+		},
+		{
+			name: "call inside a struct literal",
+			sources: []string{
+				"package p\ntype job struct{ name string }\nfunc Run() []job { return []job{newJob()} }\nfunc newJob() job { return job{} }",
+			},
+			want: 1,
+		},
+		{
+			name: "values passed to the same callee",
+			sources: []string{
+				"package p\ntype c struct{}\nfunc (c) Step(string, any) {}\nfunc Register(x c) { x.Step(\"a\", first)\n x.Step(\"b\", second) }\nfunc first() {}\nfunc second() {}",
+			},
+			want: 0,
+		},
+		{
+			name: "values passed to the same callee in different functions",
+			sources: []string{
+				"package p\ntype c struct{}\nfunc (c) Step(string, any) {}\nfunc A(x c) { x.Step(\"a\", first) }\nfunc B(x c) { x.Step(\"b\", second) }\nfunc first() {}\nfunc second() {}",
+			},
+			want: 0,
+		},
+		{
+			name: "route handlers passed to Handle",
+			sources: []string{
+				"package p\ntype r struct{}\nfunc (r) Handle(func() error) {}\ntype s struct{}\nfunc (v s) Register(x r) { x.Handle(v.first)\n x.Handle(v.second) }\nfunc (s) first() error { return nil }\nfunc (s) second() error { return nil }",
+			},
+			want: 2,
+		},
+		{
+			name: "registration list",
+			sources: []string{
+				"package p\ntype c struct{}\nfunc Init(x c, y int) {\n registerA(x, y)\n registerB(x, y)\n}\nfunc registerA(c, int) {}\nfunc registerB(c, int) {}",
+			},
+			want: 0,
+		},
+		{
+			name: "calls with different arguments",
+			sources: []string{
+				"package p\ntype c struct{}\nfunc Init(x c, y int) {\n registerA(x, y)\n registerB(y, x)\n}\nfunc registerA(c, int) {}\nfunc registerB(int, c) {}",
+			},
+			want: 2,
+		},
+		{
+			name: "switch cases",
+			sources: []string{
+				"package p\nfunc Run(kind int) {\n switch kind {\n case 1:\n  first()\n case 2:\n  second()\n }\n}\nfunc first() {}\nfunc second() {}",
+			},
+			want: 0,
+		},
+		{
+			name: "switch cases calling methods",
+			sources: []string{
+				"package p\ntype s struct{ a, b bool }\nfunc (v s) Run() {\n switch {\n case v.first():\n case v.second():\n }\n}\nfunc (v s) first() bool { return v.a }\nfunc (v s) second() bool { return v.b }",
+			},
+			want: 0,
+		},
+		{
+			name:    "lone switch case",
+			sources: []string{"package p\nfunc Run(kind int) {\n switch kind {\n case 1:\n  first()\n }\n}\nfunc first() {}"},
+			want:    1,
+		},
+		{
+			name: "three levels deep",
+			sources: []string{
+				"package p\nfunc Run(items []int) {\n for range items {\n  if len(items) > 1 {\n   helper(items)\n  }\n }\n}\nfunc helper(items []int) {\n if len(items) > 2 {\n  return\n }\n}",
+			},
+			want: 0,
+		},
+		{
+			name: "two levels deep",
+			sources: []string{
+				"package p\nfunc Run(items []int) {\n if len(items) > 1 {\n  helper(items)\n }\n}\nfunc helper(items []int) {\n if len(items) > 2 {\n  return\n }\n}",
+			},
+			want: 1,
+		},
+		{
+			name: "function literals do not count as nesting",
+			sources: []string{
+				"package p\nfunc Run(do func(func())) {\n do(func() {\n  if true {\n   helper()\n  }\n })\n}\nfunc helper() {\n if true {\n  return\n }\n}",
+			},
+			want: 1,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			fset := token.NewFileSet()
+			packages := map[string][]*ast.File{}
+			for index, source := range c.sources {
+				file, err := parser.ParseFile(fset, fmt.Sprintf("case_%d.go", index), source, 0)
+				if err != nil {
+					t.Fatalf("parse %q: %v", c.name, err)
+				}
+				packages["case"] = append(packages["case"], file)
+			}
+			if got := singleUseViolations(fset, packages); len(got) != c.want {
+				t.Fatalf("%s: got %d violations %v, want %d", c.name, len(got), got, c.want)
+			}
+		})
+	}
+}
+
+type violation struct {
+	Name string
+	token.Position
+}
+
+func singleUseViolations(fset *token.FileSet, packages map[string][]*ast.File) []violation {
+	var violations []violation
+	for _, files := range packages {
+		declarations := map[string]*ast.FuncDecl{}
+		interfaceMethods := map[string]bool{}
+		for _, file := range files {
+			for _, declaration := range file.Decls {
+				switch typed := declaration.(type) {
+				case *ast.FuncDecl:
+					if name := typed.Name.Name; !typed.Name.IsExported() && name != "main" && name != "init" && name != "_" {
+						declarations[name] = typed
+					}
+				case *ast.GenDecl:
+					for _, spec := range typed.Specs {
+						if typeSpec, ok := spec.(*ast.TypeSpec); ok {
+							if methods, ok := typeSpec.Type.(*ast.InterfaceType); ok {
+								for _, method := range methods.Methods.List {
+									for _, name := range method.Names {
+										interfaceMethods[name.Name] = true
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+		references := map[string][][]ast.Node{}
+		valueCallees := map[string]map[string]bool{}
+		for _, file := range files {
+			var ancestors []ast.Node
+			ast.Inspect(file, func(node ast.Node) bool {
+				if node == nil {
+					ancestors = ancestors[:len(ancestors)-1]
+					return true
+				}
+				identifier, isIdentifier := node.(*ast.Ident)
+				if isIdentifier && declarations[identifier.Name] != nil && len(ancestors) > 0 {
+					parent := ancestors[len(ancestors)-1]
+					declared, isDeclaration := parent.(*ast.FuncDecl)
+					selector, isSelector := parent.(*ast.SelectorExpr)
+					if !(isDeclaration && declared.Name == identifier) && !(isSelector && selector.X == identifier) {
+						path := append([]ast.Node{}, ancestors...)
+						references[identifier.Name] = append(references[identifier.Name], path)
+						expression := ast.Node(identifier)
+						owner := len(path) - 1
+						if isSelector {
+							expression = selector
+							owner--
+						}
+						if call, ok := path[max(owner, 0)].(*ast.CallExpr); ok && owner >= 0 && call.Fun != expression {
+							callee := ""
+							switch function := call.Fun.(type) {
+							case *ast.Ident:
+								callee = function.Name
+							case *ast.SelectorExpr:
+								callee = function.Sel.Name
+							}
+							if valueCallees[callee] == nil {
+								valueCallees[callee] = map[string]bool{}
+							}
+							valueCallees[callee][identifier.Name] = true
+						}
+					}
+				}
+				ancestors = append(ancestors, node)
+				return true
+			})
+		}
+		for name, declaration := range declarations {
+			if len(references[name]) != 1 || interfaceMethods[name] {
+				continue
+			}
+			path := references[name][0]
+			expression := path[len(path)-1]
+			owner := len(path) - 1
+			if selector, ok := expression.(*ast.SelectorExpr); ok && selector.Sel.Name == name {
+				owner--
+			} else {
+				expression = nil
+			}
+			var ownerNode ast.Node
+			if owner >= 0 {
+				ownerNode = path[owner]
+			}
+			isExpression := func(node ast.Expr) bool {
+				if expression != nil {
+					return node == expression
+				}
+				identifier, ok := node.(*ast.Ident)
+				return ok && identifier.Name == name
+			}
+			call, isCall := ownerNode.(*ast.CallExpr)
+			calledHere := isCall && isExpression(call.Fun)
+			exempt := false
+			if calledHere && owner > 0 {
+				switch statement := path[owner-1].(type) {
+				case *ast.GoStmt:
+					exempt = statement.Call == call
+				case *ast.DeferStmt:
+					exempt = statement.Call == call
+				}
+			}
+			ast.Inspect(declaration.Body, func(node ast.Node) bool {
+				if recovered, ok := node.(*ast.CallExpr); ok {
+					if identifier, ok := recovered.Fun.(*ast.Ident); ok && identifier.Name == "recover" {
+						exempt = true
+					}
+				}
+				return !exempt
+			})
+			literalOwner := ownerNode
+			if pair, ok := ownerNode.(*ast.KeyValueExpr); ok && isExpression(pair.Value) && owner > 0 {
+				literalOwner = path[owner-1]
+			}
+			if literal, ok := literalOwner.(*ast.CompositeLit); ok && !exempt {
+				for _, element := range literal.Elts {
+					if pair, ok := element.(*ast.KeyValueExpr); ok {
+						element = pair.Value
+					}
+					sibling := ""
+					switch value := element.(type) {
+					case *ast.Ident:
+						sibling = value.Name
+					case *ast.SelectorExpr:
+						sibling = value.Sel.Name
+					}
+					if sibling != name && declarations[sibling] != nil {
+						exempt = true
+					}
+				}
+			}
+			if isCall && !calledHere && !exempt {
+				callee := ""
+				switch function := call.Fun.(type) {
+				case *ast.Ident:
+					callee = function.Name
+				case *ast.SelectorExpr:
+					callee = function.Sel.Name
+				}
+				exempt = callee != "Handle" && len(valueCallees[callee]) >= 2
+			}
+			if calledHere && owner > 1 && !exempt && len(call.Args) > 0 {
+				if statement, ok := path[owner-1].(*ast.ExprStmt); ok {
+					if block, ok := path[owner-2].(*ast.BlockStmt); ok {
+						for _, other := range block.List {
+							otherStatement, ok := other.(*ast.ExprStmt)
+							if !ok || otherStatement == statement {
+								continue
+							}
+							otherCall, ok := otherStatement.X.(*ast.CallExpr)
+							if !ok || len(otherCall.Args) != len(call.Args) {
+								continue
+							}
+							function, ok := otherCall.Fun.(*ast.Ident)
+							if !ok || function.Name == name || declarations[function.Name] == nil {
+								continue
+							}
+							same := true
+							for index, argument := range call.Args {
+								left, leftOk := argument.(*ast.Ident)
+								right, rightOk := otherCall.Args[index].(*ast.Ident)
+								same = same && leftOk && rightOk && left.Name == right.Name
+							}
+							exempt = exempt || same
+						}
+					}
+				}
+			}
+			for index := len(path) - 1; index >= 2 && !exempt; index-- {
+				clause, ok := path[index].(*ast.CaseClause)
+				if !ok {
+					continue
+				}
+				switch path[index-2].(type) {
+				case *ast.SwitchStmt, *ast.TypeSwitchStmt:
+					for _, other := range path[index-1].(*ast.BlockStmt).List {
+						if other == clause {
+							continue
+						}
+						ast.Inspect(other, func(node ast.Node) bool {
+							if otherCall, ok := node.(*ast.CallExpr); ok {
+								callee := ""
+								switch function := otherCall.Fun.(type) {
+								case *ast.Ident:
+									callee = function.Name
+								case *ast.SelectorExpr:
+									callee = function.Sel.Name
+								}
+								exempt = exempt || (callee != name && declarations[callee] != nil && len(references[callee]) == 1)
+							}
+							return !exempt
+						})
+					}
+				}
+				break
+			}
+			site := 0
+			for _, node := range path {
+				switch node.(type) {
+				case *ast.FuncDecl:
+					site = 0
+				case *ast.IfStmt, *ast.ForStmt, *ast.RangeStmt, *ast.SwitchStmt, *ast.TypeSwitchStmt, *ast.SelectStmt:
+					site++
+				}
+			}
+			body := 0
+			var measure func(node ast.Node, depth int)
+			measure = func(node ast.Node, depth int) {
+				ast.Inspect(node, func(child ast.Node) bool {
+					if child == node {
+						return true
+					}
+					switch child.(type) {
+					case *ast.FuncLit:
+						return false
+					case *ast.IfStmt, *ast.ForStmt, *ast.RangeStmt, *ast.SwitchStmt, *ast.TypeSwitchStmt, *ast.SelectStmt:
+						body = max(body, depth+1)
+						measure(child, depth+1)
+						return false
+					}
+					return true
+				})
+			}
+			measure(declaration.Body, 0)
+			if !exempt && site+body < 3 {
+				violations = append(violations, violation{Name: name, Position: fset.Position(declaration.Pos())})
+			}
+		}
+	}
+	sort.Slice(violations, func(left, right int) bool {
+		if violations[left].Filename != violations[right].Filename {
+			return violations[left].Filename < violations[right].Filename
+		}
+		return violations[left].Line < violations[right].Line
+	})
+	return violations
+}

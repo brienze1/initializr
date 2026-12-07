@@ -167,9 +167,37 @@ func (d *DynamoDb) Query(_ context.Context, params *dynamodb.QueryInput, _ ...fu
 		}
 		partition, sorting = indexPartitionKey, indexSortKey
 	}
-	matches, err := keyCondition(aws(params.KeyConditionExpression), newExpression(params.ExpressionAttributeNames, params.ExpressionAttributeValues))
-	if err != nil {
-		return nil, err
+	condition := aws(params.KeyConditionExpression)
+	names := newExpression(params.ExpressionAttributeNames, params.ExpressionAttributeValues)
+	unsupported := errors.New("unsupported expression: " + condition)
+	keyPartition, keySorting, _ := strings.Cut(condition, " AND ")
+	_, pkPlaceholder, pkFound := strings.Cut(keyPartition, " = ")
+	pkValue, pkKnown := names.values[strings.TrimSpace(pkPlaceholder)]
+	if !pkFound || !pkKnown {
+		return nil, unsupported
+	}
+	pk := stringOf(pkValue)
+	keySorting = strings.TrimSpace(keySorting)
+	var matches func(rowPk, rowSk string, hasPk, hasSk bool) bool
+	switch {
+	case keySorting == "":
+		matches = func(rowPk, _ string, hasPk, _ bool) bool { return hasPk && rowPk == pk }
+	case strings.HasPrefix(keySorting, "begins_with(") && strings.HasSuffix(keySorting, ")"):
+		_, placeholder, skFound := strings.Cut(strings.TrimSuffix(strings.TrimPrefix(keySorting, "begins_with("), ")"), ",")
+		prefix, skKnown := names.values[strings.TrimSpace(placeholder)]
+		if !skFound || !skKnown {
+			return nil, unsupported
+		}
+		matches = func(rowPk, rowSk string, hasPk, hasSk bool) bool {
+			return hasPk && hasSk && rowPk == pk && strings.HasPrefix(rowSk, stringOf(prefix))
+		}
+	default:
+		_, placeholder, skFound := strings.Cut(keySorting, " = ")
+		sk, skKnown := names.values[strings.TrimSpace(placeholder)]
+		if !skFound || !skKnown {
+			return nil, unsupported
+		}
+		matches = func(rowPk, rowSk string, hasPk, hasSk bool) bool { return hasPk && hasSk && rowPk == pk && rowSk == stringOf(sk) }
 	}
 	var found []row
 	for _, stored := range d.rows {
@@ -380,38 +408,6 @@ func (d *DynamoDb) update(key string, itemKey row, update *string, names express
 		updated[names.name(strings.TrimSpace(attribute))] = value
 	}
 	return updated, nil
-}
-
-func keyCondition(condition string, names expression) (func(pk, sk string, hasPk, hasSk bool) bool, error) {
-	unsupported := errors.New("unsupported expression: " + condition)
-	partition, sorting, _ := strings.Cut(condition, " AND ")
-	_, pkPlaceholder, found := strings.Cut(partition, " = ")
-	pkValue, known := names.values[strings.TrimSpace(pkPlaceholder)]
-	if !found || !known {
-		return nil, unsupported
-	}
-	pk := stringOf(pkValue)
-	sorting = strings.TrimSpace(sorting)
-	switch {
-	case sorting == "":
-		return func(rowPk, _ string, hasPk, _ bool) bool { return hasPk && rowPk == pk }, nil
-	case strings.HasPrefix(sorting, "begins_with(") && strings.HasSuffix(sorting, ")"):
-		_, placeholder, found := strings.Cut(strings.TrimSuffix(strings.TrimPrefix(sorting, "begins_with("), ")"), ",")
-		prefix, known := names.values[strings.TrimSpace(placeholder)]
-		if !found || !known {
-			return nil, unsupported
-		}
-		return func(rowPk, rowSk string, hasPk, hasSk bool) bool {
-			return hasPk && hasSk && rowPk == pk && strings.HasPrefix(rowSk, stringOf(prefix))
-		}, nil
-	default:
-		_, placeholder, found := strings.Cut(sorting, " = ")
-		sk, known := names.values[strings.TrimSpace(placeholder)]
-		if !found || !known {
-			return nil, unsupported
-		}
-		return func(rowPk, rowSk string, hasPk, hasSk bool) bool { return hasPk && hasSk && rowPk == pk && rowSk == stringOf(sk) }, nil
-	}
 }
 
 func newExpression(names map[string]string, values map[string]types.AttributeValue) expression {

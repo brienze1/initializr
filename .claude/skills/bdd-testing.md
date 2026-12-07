@@ -6,7 +6,7 @@ version: 1.0.0
 
 # BDD Testing — Golang Clean Architecture
 
-BDD scenarios are the main test suite. Unit tests are allowed only for domain logic, pkg/ helpers and the shipped lock-first check — see
+BDD scenarios are the main test suite. Unit tests are allowed only for domain logic, pkg/ helpers and the shipped lock-first check and single-use check — see
 `unit-testing.md`.
 
 BDD (Behavior-Driven Development) tests are integration tests that verify the application end-to-end using Gherkin feature files and Godog step definitions. All external dependencies are mocked at the outermost layer (databases, APIs, queues, storage) — never mock inner layers (persistence, services, use cases).

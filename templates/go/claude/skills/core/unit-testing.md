@@ -24,6 +24,9 @@ Unit tests MAY cover:
 - The lock-first check, `test/unit/application/lock_first_test.go` — shipped with the repository; a static check of
   the application layer's source (`persistence.md` Rule 14). It is the only unit test outside domain and `pkg/`;
   never add another test under `test/unit/application/`.
+- The single-use check, `test/unit/architecture/single_use_test.go` — shipped with the repository; a static check of
+  the whole module that fails on a private function or method called from exactly one place (architecture principle
+  12). Never add another test under `test/unit/architecture/`.
 
 Unit tests MUST NOT cover services, controllers, persistence, webservices, publishers, routers or factories. Those
 are exercised end to end by BDD scenarios. A unit test that needs a mock of an inner layer is in the wrong place —
@@ -36,6 +39,8 @@ test/
 └── unit/
     ├── application/      ← package application_test — lock_first_test.go only (shipped)
     │   └── lock_first_test.go
+    ├── architecture/     ← package architecture_test — single_use_test.go only (shipped)
+    │   └── single_use_test.go
     ├── domain/           ← package domain_test — tests for internal/domain/**
     │   └── item_test.go
     └── pkg/              ← package pkg_test — tests for pkg/**
@@ -78,7 +83,8 @@ func TestProjectNameIssuePrefix(t *testing.T) {
 
 Unit tests never touch the network, a database, the filesystem outside `t.TempDir()`, or environment variables of the
 running process. If the subject needs any of those, it is not a unit — cover it with a scenario. The lock-first check
-is the one exception: it reads `internal/application/` source files, read-only.
+is the one exception: it reads `internal/application/` source files, read-only. The single-use check reads the
+module's Go source files, read-only, the same way.
 
 ### Rule 5: Running
 
@@ -90,7 +96,7 @@ is the one exception: it reads `internal/application/` source files, read-only.
 ## Quick Reference Checklist
 
 - [ ] Subject is domain logic, a plain-function use case, a `pkg/` helper, or the shipped lock-first check
-- [ ] File lives in `test/unit/domain/` or `test/unit/pkg/` (or is the shipped `test/unit/application/lock_first_test.go`) with a `_test` package
+- [ ] File lives in `test/unit/domain/` or `test/unit/pkg/` (or is the shipped `test/unit/application/lock_first_test.go` or `test/unit/architecture/single_use_test.go`) with a `_test` package
 - [ ] Standard `testing` only, table-driven where inputs vary
 - [ ] No I/O, no mocks of inner layers
 - [ ] Time controlled through `timeutils` and restored

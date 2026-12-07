@@ -117,7 +117,7 @@ func (s *s3Helper) Copy(ctx context.Context, bucket, sourceKey, destinationKey s
 	input := &s3.CopyObjectInput{
 		Bucket:     aws.String(bucket),
 		Key:        aws.String(destinationKey),
-		CopySource: aws.String(copySource(bucket, sourceKey)),
+		CopySource: aws.String(strings.ReplaceAll(url.PathEscape(bucket+"/"+sourceKey), "%2F", "/")),
 	}
 	if _, err := s.clients.Client.CopyObject(ctx, input); err != nil {
 		s.logger.Error(ctx, err, "s3 copy failed", map[string]any{"bucket": bucket, "source": sourceKey, "destination": destinationKey})
@@ -146,8 +146,4 @@ func presignedRequest(request *v4.PresignedHTTPRequest) PresignedRequest {
 		headers[http.CanonicalHeaderKey(name)] = values[0]
 	}
 	return PresignedRequest{Url: request.URL, Method: request.Method, Headers: headers}
-}
-
-func copySource(bucket, key string) string {
-	return strings.ReplaceAll(url.PathEscape(bucket+"/"+key), "%2F", "/")
 }

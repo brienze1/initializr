@@ -9,6 +9,6 @@ func registerGivenNativeHttpSteps(ctx *godog.ScenarioContext, test *testUtils) {
 }
 
 func (t *testUtils) theNativeHttpExampleIsEnabled() error {
-	t.nativeArmed.Store(true)
+	nativeArmed.Store(true)
 	return nil
 }

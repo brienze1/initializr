@@ -19,16 +19,28 @@ type itemRecord struct {
 }
 
 func newItemRecord(item entity.Item) itemRecord {
+[[- if has "s3"]]
+	record := itemRecord{
+[[- else]]
 	return itemRecord{
+[[- end]]
 		Id:          item.Id,
 		Name:        item.Name,
 		Description: item.Description,
 		CreatedAt:   item.CreatedAt.UTC(),
 		UpdatedAt:   item.UpdatedAt.UTC(),
-[[- if has "s3"]]
-		Attachment:  newAttachmentRecord(item.Attachment),
-[[- end]]
 	}
+[[- if has "s3"]]
+	if item.Attachment != nil {
+		record.Attachment = &attachmentRecord{
+			FileName:    item.Attachment.FileName,
+			ContentType: item.Attachment.ContentType,
+			Size:        item.Attachment.Size,
+			UploadedAt:  item.Attachment.UploadedAt.UTC(),
+		}
+	}
+	return record
+[[- end]]
 }
 
 func (i *itemRecord) toEntity() entity.Item {

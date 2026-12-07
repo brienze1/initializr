@@ -32,8 +32,8 @@ Feature: Messaging ports, the rabbitmq block and sqs on the same port
     Then the exit code should be 0
     And the stdout JSON field "result.integrations.0" should be "rabbitmq"
     And the file "out/pkg/rabbitmq/connection.go" should exist
-    And the file "out/pkg/rabbitmq/topology.go" should exist
-    And the file "out/pkg/rabbitmq/publisher.go" should exist
+    And the path "out/pkg/rabbitmq/topology.go" should not exist
+    And the file "out/pkg/rabbitmq/publisher.go" should contain "channel.ExchangeDeclare(exchange, amqp.ExchangeTopic, true, false, false, false, nil)"
     And the path "out/pkg/rabbitmq/consumer.go" should not exist
     And the file "out/internal/integration/publisher/rabbitmq.go" should contain "func NewRabbitmqPublisher[T any]"
     And the file "out/internal/infra/dependency/database/rabbitmq.go" should contain "func GetRabbitmq() rabbitmq.Connection"

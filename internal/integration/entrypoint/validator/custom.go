@@ -41,14 +41,11 @@ func (c *customValidator) Struct(code string, s any) error {
 	}
 	details := make([]errs.ErrorDetails, 0, len(validationErrors))
 	for _, fieldError := range validationErrors {
-		details = append(details, errs.ErrorDetails{Attribute: fieldError.Field(), Messages: []string{messageFor(fieldError)}})
+		message := "failed the " + fieldError.Tag() + " rule"
+		if fieldError.Tag() == "required" {
+			message = "required"
+		}
+		details = append(details, errs.ErrorDetails{Attribute: fieldError.Field(), Messages: []string{message}})
 	}
 	return errs.BadRequestError(details[0].Messages[0], code, details...)
-}
-
-func messageFor(fieldError validator.FieldError) string {
-	if fieldError.Tag() == "required" {
-		return "required"
-	}
-	return "failed the " + fieldError.Tag() + " rule"
 }

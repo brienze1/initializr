@@ -30,7 +30,29 @@ func NewApiServer() *ApiMock {
 	apiOnce.Do(func() {
 		apiInstance = &ApiMock{}
 		apiInstance.Reset()
-		apiInstance.server = httptest.NewServer(http.HandlerFunc(apiInstance.handler))
+		apiInstance.server = httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+			body, _ := io.ReadAll(request.Body)
+			apiInstance.mu.Lock()
+			countKey := request.Method + ":" + request.URL.Path
+			apiInstance.callCount[countKey]++
+			apiInstance.methods[request.Method]++
+			key := requestKey(apiInstance.callCount[countKey], request.Method, request.URL.Path)
+			headers := make(map[string]string, len(request.Header))
+			for name, values := range request.Header {
+				headers[http.CanonicalHeaderKey(name)] = values[0]
+			}
+			apiInstance.headers[key] = headers
+			apiInstance.bodies[key] = body
+			response, found := apiInstance.responses[key]
+			apiInstance.mu.Unlock()
+
+			if !found {
+				response = apiResponse{statusCode: http.StatusNotImplemented, body: []byte(`{"message":"no mocked response for ` + key + `"}`)}
+			}
+			writer.Header().Set("Content-Type", "application/json")
+			writer.WriteHeader(response.statusCode)
+			_, _ = writer.Write(response.body)
+		}))
 	})
 	return apiInstance
 }
@@ -83,30 +105,6 @@ func (m *ApiMock) GetMethodCount(method string) int {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	return m.methods[method]
-}
-
-func (m *ApiMock) handler(writer http.ResponseWriter, request *http.Request) {
-	body, _ := io.ReadAll(request.Body)
-	m.mu.Lock()
-	countKey := request.Method + ":" + request.URL.Path
-	m.callCount[countKey]++
-	m.methods[request.Method]++
-	key := requestKey(m.callCount[countKey], request.Method, request.URL.Path)
-	headers := make(map[string]string, len(request.Header))
-	for name, values := range request.Header {
-		headers[http.CanonicalHeaderKey(name)] = values[0]
-	}
-	m.headers[key] = headers
-	m.bodies[key] = body
-	response, found := m.responses[key]
-	m.mu.Unlock()
-
-	if !found {
-		response = apiResponse{statusCode: http.StatusNotImplemented, body: []byte(`{"message":"no mocked response for ` + key + `"}`)}
-	}
-	writer.Header().Set("Content-Type", "application/json")
-	writer.WriteHeader(response.statusCode)
-	_, _ = writer.Write(response.body)
 }
 
 func requestKey(index int, method, path string) string {

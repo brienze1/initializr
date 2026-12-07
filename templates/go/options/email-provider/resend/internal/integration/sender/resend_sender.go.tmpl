@@ -24,21 +24,11 @@ func (s *resendSender) Send(ctx context.Context, msg email.Message) error {
 	if err := msg.Validate(); err != nil {
 		return err
 	}
-	if err := s.helper.Send(ctx, s.resendEmail(msg)); err != nil {
-		logger.Error(ctx, email.ErrSendFailed, "email send failed", msg.LogMetadata())
-		return email.ErrSendFailed
-	}
-
-	logger.Debug(ctx, "Finished", msg.LogMetadata())
-	return nil
-}
-
-func (s *resendSender) resendEmail(msg email.Message) resend.Email {
 	tags := make([]resend.Tag, 0, len(msg.Tags))
 	for _, tag := range msg.Tags {
 		tags = append(tags, resend.Tag{Name: tag.Name, Value: tag.Value})
 	}
-	return resend.Email{
+	if err := s.helper.Send(ctx, resend.Email{
 		From:    s.from,
 		To:      msg.To,
 		ReplyTo: msg.ReplyTo,
@@ -46,5 +36,11 @@ func (s *resendSender) resendEmail(msg email.Message) resend.Email {
 		Text:    msg.Text,
 		Html:    msg.Html,
 		Tags:    tags,
+	}); err != nil {
+		logger.Error(ctx, email.ErrSendFailed, "email send failed", msg.LogMetadata())
+		return email.ErrSendFailed
 	}
+
+	logger.Debug(ctx, "Finished", msg.LogMetadata())
+	return nil
 }

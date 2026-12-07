@@ -29,7 +29,17 @@ func NewJwks() *Jwks {
 	jwksOnce.Do(func() {
 		jwksInstance = &Jwks{keys: map[string]jwk.Key{}}
 		for _, name := range []string{"rsa", "rotated", "forged"} {
-			jwksInstance.keys[name] = newRsaKey(name)
+			private, err := rsa.GenerateKey(rand.Reader, 2048)
+			if err != nil {
+				panic("failed to generate rsa key: " + err.Error())
+			}
+			key, err := jwk.FromRaw(private)
+			if err != nil {
+				panic("failed to wrap rsa key: " + err.Error())
+			}
+			_ = key.Set(jwk.KeyIDKey, name)
+			_ = key.Set(jwk.AlgorithmKey, jwa.RS256)
+			jwksInstance.keys[name] = key
 		}
 	})
 	return jwksInstance
@@ -86,18 +96,4 @@ func (j *Jwks) Sign(keyName string, claims []byte) (string, error) {
 	}
 	signed, err := jwt.Sign(token, jwt.WithKey(jwa.RS256, key))
 	return string(signed), err
-}
-
-func newRsaKey(name string) jwk.Key {
-	private, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		panic("failed to generate rsa key: " + err.Error())
-	}
-	key, err := jwk.FromRaw(private)
-	if err != nil {
-		panic("failed to wrap rsa key: " + err.Error())
-	}
-	_ = key.Set(jwk.KeyIDKey, name)
-	_ = key.Set(jwk.AlgorithmKey, jwa.RS256)
-	return key
 }

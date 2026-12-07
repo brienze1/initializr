@@ -44,7 +44,60 @@ type S3 struct {
 
 func NewS3(now func() time.Time) *S3 {
 	fake := &S3{objects: make(map[string]s3Object), now: now}
-	fake.server = httptest.NewServer(http.HandlerFunc(fake.serve))
+	fake.server = httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		query := request.URL.Query()
+		disposition := query.Get(s3DispositionParameter)
+		contentType := ""
+		allowed := map[string]bool{s3ExpiresParameter: true, s3SignatureParameter: true}
+		switch request.Method {
+		case http.MethodPut:
+			contentType = request.Header.Get("Content-Type")
+		case http.MethodGet:
+			allowed[s3DispositionParameter] = true
+		default:
+			writer.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		for name, values := range query {
+			if !allowed[name] || len(values) != 1 {
+				writer.WriteHeader(http.StatusForbidden)
+				return
+			}
+		}
+		expires := query.Get(s3ExpiresParameter)
+		expected := s3Signature(request.Method, request.URL.Path, expires, contentType, disposition)
+		unix, err := strconv.ParseInt(expires, 10, 64)
+		if !hmac.Equal([]byte(expected), []byte(query.Get(s3SignatureParameter))) || err != nil || fake.now().Unix() > unix {
+			writer.WriteHeader(http.StatusForbidden)
+			return
+		}
+		key := strings.TrimPrefix(request.URL.Path, "/")
+		if request.Method == http.MethodPut {
+			body, err := io.ReadAll(request.Body)
+			if err != nil {
+				writer.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			fake.mu.Lock()
+			fake.objects[key] = s3Object{ContentType: contentType, Body: body}
+			fake.mu.Unlock()
+			writer.WriteHeader(http.StatusOK)
+			return
+		}
+		fake.mu.RLock()
+		object, found := fake.objects[key]
+		fake.mu.RUnlock()
+		if !found {
+			writer.WriteHeader(http.StatusNotFound)
+			return
+		}
+		writer.Header().Set("Content-Type", object.ContentType)
+		if disposition != "" {
+			writer.Header().Set("Content-Disposition", disposition)
+		}
+		writer.WriteHeader(http.StatusOK)
+		_, _ = writer.Write(object.Body)
+	}))
 	return fake
 }
 
@@ -183,65 +236,6 @@ func (s *S3) presign(method, bucket, key, contentType, disposition string, optFn
 	}
 	query.Set(s3SignatureParameter, s3Signature(method, path, expires, contentType, disposition))
 	return &v4.PresignedHTTPRequest{URL: s.server.URL + (&url.URL{Path: path}).EscapedPath() + "?" + query.Encode(), Method: method}
-}
-
-func (s *S3) serve(writer http.ResponseWriter, request *http.Request) {
-	query := request.URL.Query()
-	disposition := query.Get(s3DispositionParameter)
-	contentType := ""
-	allowed := map[string]bool{s3ExpiresParameter: true, s3SignatureParameter: true}
-	switch request.Method {
-	case http.MethodPut:
-		contentType = request.Header.Get("Content-Type")
-	case http.MethodGet:
-		allowed[s3DispositionParameter] = true
-	default:
-		writer.WriteHeader(http.StatusMethodNotAllowed)
-		return
-	}
-	for name, values := range query {
-		if !allowed[name] || len(values) != 1 {
-			writer.WriteHeader(http.StatusForbidden)
-			return
-		}
-	}
-	expires := query.Get(s3ExpiresParameter)
-	expected := s3Signature(request.Method, request.URL.Path, expires, contentType, disposition)
-	if !hmac.Equal([]byte(expected), []byte(query.Get(s3SignatureParameter))) || s.expired(expires) {
-		writer.WriteHeader(http.StatusForbidden)
-		return
-	}
-	key := strings.TrimPrefix(request.URL.Path, "/")
-	if request.Method == http.MethodPut {
-		body, err := io.ReadAll(request.Body)
-		if err != nil {
-			writer.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		s.mu.Lock()
-		s.objects[key] = s3Object{ContentType: contentType, Body: body}
-		s.mu.Unlock()
-		writer.WriteHeader(http.StatusOK)
-		return
-	}
-	s.mu.RLock()
-	object, found := s.objects[key]
-	s.mu.RUnlock()
-	if !found {
-		writer.WriteHeader(http.StatusNotFound)
-		return
-	}
-	writer.Header().Set("Content-Type", object.ContentType)
-	if disposition != "" {
-		writer.Header().Set("Content-Disposition", disposition)
-	}
-	writer.WriteHeader(http.StatusOK)
-	_, _ = writer.Write(object.Body)
-}
-
-func (s *S3) expired(expires string) bool {
-	unix, err := strconv.ParseInt(expires, 10, 64)
-	return err != nil || s.now().Unix() > unix
 }
 
 func s3Signature(method, path, expires, contentType, disposition string) string {

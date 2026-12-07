@@ -36,7 +36,25 @@ func (j *jwkWebservice) ListJwk(ctx context.Context, refresh bool) ([]byte, erro
 		return j.keys, nil
 	}
 
-	keys, err := j.fetch(ctx)
+	keys, err := func() ([]byte, error) {
+		request, err := http.NewRequestWithContext(ctx, http.MethodGet, properties.Properties().Auth.JwksUrl, nil)
+		if err != nil {
+			return nil, errs.ServerError("key set unavailable", "JWK-01503", http.StatusServiceUnavailable)
+		}
+		response, err := j.client.Do(ctx, request)
+		if err != nil {
+			return nil, errs.ServerError("key set unavailable", "JWK-02503", http.StatusServiceUnavailable)
+		}
+		defer response.Body.Close()
+		if response.StatusCode != http.StatusOK {
+			return nil, errs.ServerError("key set unavailable", "JWK-03503", http.StatusServiceUnavailable)
+		}
+		body, err := io.ReadAll(response.Body)
+		if err != nil {
+			return nil, errs.ServerError("key set unavailable", "JWK-04503", http.StatusServiceUnavailable)
+		}
+		return body, nil
+	}()
 	if err != nil {
 		return nil, err
 	}
@@ -44,24 +62,4 @@ func (j *jwkWebservice) ListJwk(ctx context.Context, refresh bool) ([]byte, erro
 
 	logger.Debug(ctx, "Finished", map[string]any{"cached": false})
 	return keys, nil
-}
-
-func (j *jwkWebservice) fetch(ctx context.Context) ([]byte, error) {
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, properties.Properties().Auth.JwksUrl, nil)
-	if err != nil {
-		return nil, errs.ServerError("key set unavailable", "JWK-01503", http.StatusServiceUnavailable)
-	}
-	response, err := j.client.Do(ctx, request)
-	if err != nil {
-		return nil, errs.ServerError("key set unavailable", "JWK-02503", http.StatusServiceUnavailable)
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return nil, errs.ServerError("key set unavailable", "JWK-03503", http.StatusServiceUnavailable)
-	}
-	body, err := io.ReadAll(response.Body)
-	if err != nil {
-		return nil, errs.ServerError("key set unavailable", "JWK-04503", http.StatusServiceUnavailable)
-	}
-	return body, nil
 }
