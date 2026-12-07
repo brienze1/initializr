@@ -19,7 +19,7 @@ In a generated repo with s3:
   `SetS3` is the test hook.
 - `pkg/aws/s3.go` wraps the SDK in a neutral `S3HelperAdapter` (presign put/get, head, copy, delete).
 - `internal/integration/persistence/attachment.go` implements the five storage use cases on top of the helper, behind
-  `adapter.AttachmentStorage`.
+  `adapter.AttachmentPersistence`.
 - Domain gains `Attachment`, `AttachmentPolicy`, `AttachmentUpload`, `AttachmentDownload`, `StoredObject` and
   `Item.Attachment`; application gains three services (request upload, confirm, download) and the delete-item service
   deletes the object first.
@@ -138,7 +138,7 @@ templates/go/blocks/api/internal/integration/entrypoint/validator/custom.go.tmpl
 **Integration·Out** (`persistence.md`, `models.md`, `dtos.md`, `adapters.md`; publisher dto per `publishers.md`)
 
 ```text
-templates/go/blocks/s3/internal/integration/adapter/attachment_storage.go.tmpl     (new)
+templates/go/blocks/s3/internal/integration/adapter/attachment_persistence.go.tmpl     (new)
 templates/go/blocks/s3/internal/integration/persistence/attachment.go.tmpl         (new)
 templates/go/base/internal/integration/persistence/memory/item_record.go.tmpl      (edit)
 templates/go/blocks/sql/internal/integration/persistence/model/item.go.tmpl        (edit)
@@ -150,8 +150,12 @@ templates/go/blocks/messaging/internal/integration/publisher/dto/item_payload.go
 
 ```text
 templates/go/blocks/s3/internal/infra/dependency/database/s3.go.tmpl                          (new)
-templates/go/blocks/s3/internal/infra/dependency/integration/attachment_storage.go.tmpl       (new)
-templates/go/blocks/s3/internal/infra/dependency/application/{request_attachment_upload,confirm_attachment,get_attachment_download,attachment_policy}.go.tmpl (new)
+templates/go/blocks/s3/internal/infra/dependency/integration/attachment_persistence.go.tmpl       (new)
+templates/go/blocks/s3/internal/infra/dependency/application/{request_attachment_upload,confirm_attachment,get_attachment_download}.go.tmpl (new)
+templates/go/blocks/s3/internal/infra/dependency/integration/attachment_validator.go.tmpl (new)
+templates/go/blocks/s3/internal/integration/validator/attachment.go.tmpl                (new)
+templates/go/blocks/s3/internal/application/usecase/validate_attachment.go.tmpl          (new)
+templates/go/blocks/s3/internal/integration/adapter/attachment_validator.go.tmpl         (new)
 templates/go/blocks/s3/internal/infra/dependency/entrypoint/item_attachment_controller.go.tmpl (new)
 templates/go/base/internal/infra/dependency/application/delete_item.go.tmpl                   (edit)
 templates/go/base/internal/infra/properties/properties.go.tmpl                                (edit: Aws for sqs|s3, Attachments)
@@ -235,7 +239,7 @@ blocks did; no new folder kind in the generated architecture (research R1).
   the controller follows `controllers.md`, except that `RequestUpload` and `Download` log `Finished` with
   `map[string]any{"id": id, "upload_id": …, "expires_at": …}` (never the DTO, which holds the URL — FR-024); `Confirm`
   logs the item DTO as usual.
-- **Integration·Out**: `NewAttachmentStorage` gets the bucket as a string; it never logs URLs. Memory record and SQL
+- **Integration·Out**: `NewAttachmentPersistence` gets the bucket as a string; it never logs URLs. Memory record and SQL
   model map nil ⇄ no attachment.
 - **Infrastructure**: properties parse `ATTACHMENTS_MAX_SIZE` with `strconv.ParseInt` and `S3_USE_PATH_STYLE` with
   `strconv.ParseBool`, falling back to defaults; `strconv` import condition extends to s3; `AllowedContentTypes` splits

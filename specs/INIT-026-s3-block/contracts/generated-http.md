@@ -36,14 +36,14 @@ Error bodies use the existing error shape (`error.code`, `error.message`, …). 
 
 - Errors: 400 `ATT-07400` / `ATT-08400`, 404 item not found, 404 `ATT-02404` (nothing staged), 400 `ATT-01400`
   (staged type not allowed; staged object deleted), 400 `ATT-03400` (too large; staged object deleted), 500
-  `STO-02500` (head/copy), 500 `STO-03500` (delete).
+  `STO-02500` (head), 500 `STO-05500` (copy), 500 `STO-03500` (delete).
 - Events (sqs/rabbitmq): publishes `item.updated` whose payload carries `attachment`.
 
 ## `GET /v1/items/{id}/attachment/download-url`
 
 - Scope: `items:read`. Middlewares: scope, path (`ATT-09400`).
 - 200: `{"url": "http://…/<bucket>/items/<id>/attachment?…", "expires_at": "…"}`.
-- Errors: 400 `ATT-09400`, 404 item not found, 404 `ATT-04404` (no attachment), 500 `STO-01500`.
+- Errors: 400 `ATT-09400`, 404 item not found, 404 `ATT-04404` (no attachment), 500 `STO-04500`.
 
 ## Changed existing responses
 

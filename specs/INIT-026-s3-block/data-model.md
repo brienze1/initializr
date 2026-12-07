@@ -26,9 +26,10 @@ Methods / functions:
 | Field | Type | Default (from properties) |
 |---|---|---|
 | `AllowedContentTypes` | `[]string` | `application/pdf,image/png,image/jpeg,text/plain` |
-| `UploadUrlTtl` | `time.Duration` | `5m` |
-| `DownloadUrlTtl` | `time.Duration` | `1m` |
 | `MaxSize` | `int64` | `10485760` |
+
+Built inline by the attachment validator from `properties.Properties().Attachments` (properties are never injected,
+`properties.md` Rule 4). The URL TTLs are read inline by the storage adapter, not carried by the policy.
 
 Methods: `AllowsContentType(contentType string) bool` (exact, case-sensitive match of the whole value), `AllowsSize(size int64) bool` (`size <= MaxSize`).
 
@@ -58,11 +59,12 @@ Methods: `AllowsContentType(contentType string) bool` (exact, case-sensitive mat
 
 | File | Interface | Method |
 |---|---|---|
-| `presign_attachment_upload.go` | `PresignAttachmentUpload` | `PresignUpload(ctx, itemId, contentType string, expires time.Duration) (entity.AttachmentUpload, error)` |
+| `presign_attachment_upload.go` | `PresignAttachmentUpload` | `PresignUpload(ctx, itemId, contentType string) (entity.AttachmentUpload, error)` |
 | `find_stored_object.go` | `FindStoredObject` | `FindStoredObject(ctx, key string) (entity.StoredObject, error)` — not found → `errs.NotFoundError(…, "ATT-02404")` |
 | `copy_stored_object.go` | `CopyStoredObject` | `CopyStoredObject(ctx, sourceKey, destinationKey string) error` |
 | `delete_stored_object.go` | `DeleteStoredObject` | `DeleteStoredObject(ctx, key string) error` |
-| `presign_attachment_download.go` | `PresignAttachmentDownload` | `PresignDownload(ctx, key, contentDisposition string, expires time.Duration) (entity.AttachmentDownload, error)` |
+| `presign_attachment_download.go` | `PresignAttachmentDownload` | `PresignDownload(ctx, key, contentDisposition string) (entity.AttachmentDownload, error)` |
+| `validate_attachment.go` | `ValidateAttachment` | `ValidateContentType(ctx, contentType)`, `ValidateStoredObject(ctx, object)`, `ValidateAttached(ctx, item)` — implemented by `internal/integration/validator/attachment.go` (adapter `AttachmentValidator`), raising `ATT-01400` / `ATT-03400` / `ATT-04404` |
 
 `PresignUpload` generates the upload id (UUID) and the staging key through `entity.AttachmentStagingKey`, sets
 `Method`, `Headers` and `ExpiresAt` (`timeutils.Now().Add(expires)`).
@@ -71,18 +73,19 @@ Methods: `AllowsContentType(contentType string) bool` (exact, case-sensitive mat
 
 | Service adapter | Method | Steps |
 |---|---|---|
-| `RequestAttachmentUploadService` | `Request(ctx, itemId, contentType string) (entity.AttachmentUpload, error)` | FindById → policy.AllowsContentType (`ATT-01400`) → PresignUpload(policy.UploadUrlTtl) |
-| `ConfirmAttachmentService` | `Confirm(ctx, itemId, uploadId, fileName string) (entity.Item, error)` | FindById → FindStoredObject(staging) → reject type (`ATT-01400`) / size (`ATT-03400`) after DeleteStoredObject(staging) → CopyStoredObject(staging, final) → item.Attach → UpdateItem → (events) publish `item.updated` → DeleteStoredObject(staging), whose failure is logged with `logger.Error` and not returned (spec FR-010) |
-| `GetAttachmentDownloadService` | `Get(ctx, itemId string) (entity.AttachmentDownload, error)` | FindById → no attachment `ATT-04404` → PresignDownload(final key, ContentDisposition, policy.DownloadUrlTtl) |
+| `RequestAttachmentUploadService` | `Request(ctx, itemId, contentType string) (entity.AttachmentUpload, error)` | FindById → ValidateContentType (`ATT-01400`) → PresignUpload |
+| `ConfirmAttachmentService` | `Confirm(ctx, itemId, uploadId, fileName string) (entity.Item, error)` | FindById → FindStoredObject(staging) → ValidateStoredObject rejects type (`ATT-01400`) / size (`ATT-03400`) after DeleteStoredObject(staging) → CopyStoredObject(staging, final) → item.Attach → UpdateItem → (events) publish `item.updated` → DeleteStoredObject(staging), whose failure is logged with `logger.Error` and not returned (spec FR-010) |
+| `GetAttachmentDownloadService` | `Get(ctx, itemId string) (entity.AttachmentDownload, error)` | FindById → ValidateAttached (`ATT-04404`) → PresignDownload(final key, ContentDisposition) |
 | `DeleteItemService` (existing) | `Delete` | s3 only: after FindById, when `HasAttachment` → DeleteStoredObject(final) before the item delete |
 
 `DeleteItemService` always loads the item with s3 (as it already does with events).
 
 ## Integration — `internal/integration/`
 
-- `adapter/attachment_storage.go`: `AttachmentStorage` embeds the five use-case interfaces.
-- `persistence/attachment.go`: `NewAttachmentStorage(s3 aws.S3HelperAdapter, bucket string) adapter.AttachmentStorage`;
-  maps `aws.ErrObjectNotFound` → `ATT-02404`, other failures → `STO-01500/02500/03500` (R6).
+- `adapter/attachment_persistence.go`: `AttachmentPersistence` embeds the five use-case interfaces.
+- `persistence/attachment.go`: `NewAttachmentPersistence(s3 aws.S3HelperAdapter) adapter.AttachmentPersistence`; reads the bucket and
+  the URL TTLs inline from `properties.Properties().Attachments`;
+  maps `aws.ErrObjectNotFound` → `ATT-02404`, other failures → `STO-01500` (upload presign), `STO-02500` (head), `STO-03500` (delete), `STO-04500` (download presign), `STO-05500` (copy) (R6).
 - `persistence/memory/item_record.go`: `Attachment *attachmentRecord \`json:"attachment,omitempty"\``
   (`file_name`, `content_type`, `size`, `uploaded_at`).
 - `persistence/model/item.go` (SQL): `AttachmentFileName *string`, `AttachmentContentType *string`,

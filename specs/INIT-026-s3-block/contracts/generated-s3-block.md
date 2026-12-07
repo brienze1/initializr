@@ -69,15 +69,16 @@ Logs keys and bucket at Debug; never URLs or bodies. `Head` maps `*types.NotFoun
   `"failed to load aws config: "+err.Error()` on error.
 - `SetS3(clients aws.S3Clients)` — `s3Once.Do(func() {})`, assigns.
 
-Integration getter `internal/infra/dependency/integration/attachment_storage.go`:
-`GetAttachmentStorage() adapter.AttachmentStorage` →
-`persistence.NewAttachmentStorage(aws.S3(database.GetS3(), logger.LoggerWrapper()), properties.Properties().Attachments.Bucket)`.
+Integration getter `internal/infra/dependency/integration/attachment_persistence.go`:
+`GetAttachmentPersistence() adapter.AttachmentPersistence` →
+`persistence.NewAttachmentPersistence(aws.S3(database.GetS3(), logger.LoggerWrapper()))` (the adapter reads the bucket and TTLs
+inline from properties); `attachment_validator.go`: `validator.NewAttachmentValidator()`.
 
 Application getters (`internal/infra/dependency/application/`): `request_attachment_upload.go`,
 `confirm_attachment.go`, `get_attachment_download.go` each pass `integration.GetItemPersistence()` /
-`integration.GetAttachmentStorage()` / (events) `integration.GetItemPublisher()` and an `entity.AttachmentPolicy`
-built by `attachmentPolicy()` from `properties.Properties().Attachments` (`attachment_policy.go`);
-`delete_item.go` passes `integration.GetAttachmentStorage()` with s3.
+`integration.GetAttachmentPersistence()` / `integration.GetAttachmentValidator()` / (events)
+`integration.GetItemPublisher()`;
+`delete_item.go` passes `integration.GetAttachmentPersistence()` with s3.
 
 Entrypoint: `internal/infra/dependency/entrypoint/item_attachment_controller.go`
 (`GetItemAttachmentController()`); route registration of `route.ItemAttachment(...)` in the server wiring next to
@@ -121,6 +122,8 @@ Harness (`step_definitions_test.go`, s3 only): field `s3 *mock.S3`; `mock.NewS3(
 | | `the storage should not contain the object "<key>"` |
 | | `the storage object "<key>" should have the content "<body>"` |
 | | `the response body should be "<body>"` |
+| | `the response field "<path>" should not exist` |
+| | `the response header "<name>" should contain "<value>"` |
 
 All arguments interpolate saved values (`{{name}}`) with the existing helper. Upload/download store status, headers
 and the raw body in `t.response`, so `the status returned should be N` and `the response header "H" should be "V"`
@@ -132,7 +135,7 @@ Tags `@all @items_attachments`; Background as `items_events.feature` (jwt scopes
 http-client validation stub). Scenarios (one tag each): `@attachments_upload_confirm`, `@attachments_replace`,
 `@attachments_download`, `@attachments_download_none`, `@attachments_content_type_rejected`,
 `@attachments_upload_wrong_content_type`, `@attachments_upload_expired`, `@attachments_upload_tampered`,
-`@attachments_confirm_missing`, `@attachments_confirm_other_item`, `@attachments_confirm_too_large`,
+`@attachments_download_expired`, `@attachments_confirm_wrong_type`, `@attachments_confirm_missing`, `@attachments_confirm_other_item`, `@attachments_confirm_too_large`,
 `@attachments_invalid_file_name` (outline), `@attachments_invalid_ids` (outline), `@attachments_unknown_item`,
 `@attachments_storage_unavailable`, `@attachments_confirm_cleanup_failure`, `@attachments_delete_item`, `@attachments_delete_item_storage_failure`,
 `@attachments_delete_item_without_attachment`.

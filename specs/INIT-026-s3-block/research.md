@@ -6,7 +6,7 @@ No open item remains.
 ## R1 — Where the storage adapter lives
 
 - **Decision**: `internal/integration/persistence/attachment.go` (implementation) behind
-  `internal/integration/adapter/attachment_storage.go` (integration adapter embedding the use-case interfaces); the S3
+  `internal/integration/adapter/attachment_persistence.go` (integration adapter embedding the use-case interfaces); the S3
   calls go through a neutral helper in `pkg/aws/s3.go`, exactly like the sqs publisher goes through
   `pkg/aws/sqs.go` (`aws.SqsHelperAdapter`).
 - **Rationale**: `architecture.md`'s location table has no storage folder; object storage is persistence of item files
@@ -60,8 +60,9 @@ No open item remains.
 - **Decision** (task owner): staging + confirm, one attachment per item. Keys come from domain functions:
   `uploads/{itemId}/{uploadId}` and `items/{itemId}/attachment`. The upload id is a random (v4) UUID (`uuid.NewString()`) generated in the integration
   adapter (`uuid` is allowed only in the integration layer, see `import-allowlist.txt`) and returned in the upload
-  ticket. Policy (allowed content types, max size, TTLs) is a domain value `entity.AttachmentPolicy` built from
-  properties in the service getters and passed to the services — the application layer never reads properties.
+  ticket. Policy (allowed content types, max size) is a domain value `entity.AttachmentPolicy` with the rules; the
+  attachment validator (integration) builds it inline from properties and the storage adapter reads the bucket and the
+  URL TTLs inline — properties are never injected (`properties.md` Rule 4) and the application layer never reads them.
 - **Rationale**: Head, Copy and Delete are all exercised (deadcode); keys never contain user input; the item id in the
   staging key binds an upload to its item.
 
@@ -72,18 +73,24 @@ No open item remains.
 
   | Code | Status | Raised by | When |
   |---|---|---|---|
-  | `ATT-01400` | 400 | service | content type not in the allowed list (upload-url, confirm) |
+  | `ATT-01400` | 400 | attachment validator | content type not in the allowed list (upload-url, confirm) |
   | `ATT-02404` | 404 | persistence (`FindStoredObject`) | staged object absent at confirm |
-  | `ATT-03400` | 400 | service | staged object larger than the maximum |
-  | `ATT-04404` | 404 | service | item has no attachment (download-url) |
+  | `ATT-03400` | 400 | attachment validator | staged object larger than the maximum |
+  | `ATT-04404` | 404 | attachment validator | item has no attachment (download-url) |
   | `ATT-05400` | 400 | route path validator | item id not a UUID (upload-url) |
   | `ATT-06400` | 400 | route payload validator | upload-url payload invalid |
   | `ATT-07400` | 400 | route path validator | item id not a UUID (confirm) |
   | `ATT-08400` | 400 | route payload validator | confirm payload invalid (upload id not UUID, bad file name) |
   | `ATT-09400` | 400 | route path validator | item id not a UUID (download-url) |
-  | `STO-01500` | 500 | persistence | presign failed |
-  | `STO-02500` | 500 | persistence | head or copy failed (other than not found) |
+  | `STO-01500` | 500 | persistence | upload presign failed |
+  | `STO-02500` | 500 | persistence | head failed (other than not found) |
   | `STO-03500` | 500 | persistence | delete failed |
+  | `STO-04500` | 500 | persistence | download presign failed |
+  | `STO-05500` | 500 | persistence | copy failed |
+
+  The services never create coded errors (`services.md` Rule 7): the rule checks go through `usecase.ValidateAttachment`,
+  implemented by `internal/integration/validator/attachment.go`, which calls the `entity.AttachmentPolicy` rules and
+  `Item.HasAttachment`.
 
   An unknown item keeps the existing item not-found code of `FindItem` (`ITM-07404` in memory, the SQL equivalent).
   When a rejected staged object cannot be deleted, the delete failure (`STO-03500`) is returned.
