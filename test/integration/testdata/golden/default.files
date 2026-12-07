@@ -100,7 +100,6 @@
 ./internal/infra/dependency/entrypoint/health_controller.go
 ./internal/infra/dependency/entrypoint/internal_authentication.go
 ./internal/infra/dependency/entrypoint/item_controller.go
-./internal/infra/dependency/entrypoint/path_validator.go
 ./internal/infra/dependency/entrypoint/payload_validator.go
 ./internal/infra/dependency/entrypoint/scope_validator.go
 ./internal/infra/dependency/http/client.go
@@ -122,7 +121,6 @@
 ./internal/integration/adapter/jwk_webservice.go
 ./internal/integration/adapter/middleware.go
 ./internal/integration/adapter/middleware_context.go
-./internal/integration/adapter/path_validator.go
 ./internal/integration/adapter/payload_validator.go
 ./internal/integration/adapter/router.go
 ./internal/integration/adapter/scope_validator.go
@@ -135,17 +133,15 @@
 ./internal/integration/entrypoint/dto/items.go
 ./internal/integration/entrypoint/dto/route_requirement.go
 ./internal/integration/entrypoint/dto/update_item.go
-./internal/integration/entrypoint/enums/var_type.go
-./internal/integration/entrypoint/enums/vartype/value.go
 ./internal/integration/entrypoint/middleware/api_key.go
 ./internal/integration/entrypoint/middleware/authentication.go
 ./internal/integration/entrypoint/middleware/context_from_locals.go
 ./internal/integration/entrypoint/middleware/cors.go
 ./internal/integration/entrypoint/middleware/error_handler.go
-./internal/integration/entrypoint/middleware/path_validator.go
 ./internal/integration/entrypoint/middleware/payload_validator.go
 ./internal/integration/entrypoint/middleware/scope_validator.go
 ./internal/integration/entrypoint/middleware/trace.go
+./internal/integration/entrypoint/pathvar/var.go
 ./internal/integration/entrypoint/route/health.go
 ./internal/integration/entrypoint/route/item.go
 ./internal/integration/entrypoint/route/item_internal.go
@@ -167,6 +163,7 @@
 ./pkg/memorystore/store.go
 ./pkg/timeutils/config.go
 ./pkg/timeutils/time.go
+./pkg/varkind/kind.go
 ./scripts/check-imports.awk
 ./specs/.gitkeep
 ./test/integration/features/health/health.feature
@@ -192,3 +189,4 @@
 ./test/unit/domain/item_test.go
 ./test/unit/pkg/errs_test.go
 ./test/unit/pkg/lifecycle_test.go
+./test/unit/pkg/varkind_test.go

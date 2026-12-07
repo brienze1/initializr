@@ -3,11 +3,13 @@ package adapter
 import (
 	"context"
 
+	"github.com/google/uuid"
+
 	"[[.Module]]/internal/integration/entrypoint/dto"
 )
 
 type ItemAttachmentController interface {
-	RequestUpload(ctx context.Context, id string, request dto.CreateAttachmentUpload) (*dto.AttachmentUpload, error)
-	Confirm(ctx context.Context, id string, request dto.ConfirmAttachment) (*dto.Item, error)
-	Download(ctx context.Context, id string) (*dto.AttachmentDownload, error)
+	RequestUpload(ctx context.Context, id uuid.UUID, request dto.CreateAttachmentUpload) (*dto.AttachmentUpload, error)
+	Confirm(ctx context.Context, id uuid.UUID, request dto.ConfirmAttachment) (*dto.Item, error)
+	Download(ctx context.Context, id uuid.UUID) (*dto.AttachmentDownload, error)
 }

@@ -88,7 +88,7 @@ Feature: Generated APIs declare readable routes once, outside framework code
     And the file "out/internal/integration/entrypoint/route/item.go" should contain the text
     """
     items.Get("/:id").
-    		WithMiddlewares(i.scope.Validate(scopeItemsRead), i.path.Validate("ITM-02400", vartype.UUID, "id")).
+    		WithMiddlewares(i.scope.Validate(scopeItemsRead), itemId.Validate("ITM-02400")).
     		Handle(func(ctx adapter.MiddlewareContext) error {
     			return getItem(ctx, i.controller)
     		})
@@ -98,7 +98,7 @@ Feature: Generated APIs declare readable routes once, outside framework code
     items.Put("/:id").
     		WithMiddlewares(
     			i.scope.Validate(scopeItemsWrite),
-    			i.path.Validate("ITM-03400", vartype.UUID, "id"),
+    			itemId.Validate("ITM-03400"),
     			i.payload.Validate("ITM-04400", dto.UpdateItem{}),
     		).
     		Handle(func(ctx adapter.MiddlewareContext) error {
@@ -110,11 +110,16 @@ Feature: Generated APIs declare readable routes once, outside framework code
     And the file "out/internal/integration/entrypoint/route/item.go" should contain the text
     """
     items.Delete("/:id").
-    		WithMiddlewares(i.scope.Validate(scopeItemsWrite, "step-up"), i.path.Validate("ITM-05400", vartype.UUID, "id")).
+    		WithMiddlewares(i.scope.Validate(scopeItemsWrite, "step-up"), itemId.Validate("ITM-05400")).
     		Handle(func(ctx adapter.MiddlewareContext) error {
-    			if err := i.controller.Delete(ctx.Context(), ctx.Locals("id").(string)); err != nil {
+    			if err := i.controller.Delete(ctx.Context(), itemId.Get(ctx)); err != nil {
     """
     And the file "out/internal/integration/entrypoint/route/item.go" should contain "func getItem(ctx adapter.MiddlewareContext, controller adapter.ItemController) error"
+    And the file "out/internal/integration/entrypoint/route/item.go" should contain the text
+    """
+    var itemId = pathvar.New(varkind.UUID, "id")
+    """
+    And the file "out/internal/integration/entrypoint/route/item.go" should contain "controller.Get(ctx.Context(), itemId.Get(ctx))"
     And the file "out/internal/integration/entrypoint/route/item_internal.go" should contain the text
     """
     items := internal.Group("/items")
@@ -122,7 +127,7 @@ Feature: Generated APIs declare readable routes once, outside framework code
     And the file "out/internal/integration/entrypoint/route/item_internal.go" should contain the text
     """
     items.Get("/:id").
-    		WithMiddlewares(i.path.Validate("ITM-06400", vartype.UUID, "id")).
+    		WithMiddlewares(itemId.Validate("ITM-06400")).
     		Handle(func(ctx adapter.MiddlewareContext) error {
     			return getItem(ctx, i.controller)
     		})

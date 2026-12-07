@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/google/uuid"
+
 	appAdapter "[[.Module]]/internal/application/adapter"
 	"[[.Module]]/internal/integration/adapter"
 	"[[.Module]]/internal/integration/entrypoint/dto"
@@ -52,11 +54,11 @@ func (i *item) Create(ctx context.Context, request dto.CreateItem) (response *dt
 	return &result, nil
 }
 
-func (i *item) Get(ctx context.Context, id string) (response *dto.Item, err error) {
-	logger.Info(ctx, "Started", map[string]any{"id": id})
-	defer i.recoverAndHandle(ctx, id, &err)
+func (i *item) Get(ctx context.Context, id uuid.UUID) (response *dto.Item, err error) {
+	logger.Info(ctx, "Started", map[string]any{"id": id.String()})
+	defer i.recoverAndHandle(ctx, id.String(), &err)
 
-	found, err := i.getItem.Get(ctx, id)
+	found, err := i.getItem.Get(ctx, id.String())
 	if err != nil {
 		return nil, err
 	}
@@ -80,11 +82,11 @@ func (i *item) List(ctx context.Context) (response *dto.Items, err error) {
 	return &result, nil
 }
 
-func (i *item) Update(ctx context.Context, id string, request dto.UpdateItem) (response *dto.Item, err error) {
-	logger.Info(ctx, "Started", map[string]any{"id": id}, request)
+func (i *item) Update(ctx context.Context, id uuid.UUID, request dto.UpdateItem) (response *dto.Item, err error) {
+	logger.Info(ctx, "Started", map[string]any{"id": id.String()}, request)
 	defer i.recoverAndHandle(ctx, request, &err)
 
-	updated, err := i.updateItem.Update(ctx, id, request.Name, request.Description)
+	updated, err := i.updateItem.Update(ctx, id.String(), request.Name, request.Description)
 	if err != nil {
 		return nil, err
 	}
@@ -94,15 +96,15 @@ func (i *item) Update(ctx context.Context, id string, request dto.UpdateItem) (r
 	return &result, nil
 }
 
-func (i *item) Delete(ctx context.Context, id string) (err error) {
-	logger.Info(ctx, "Started", map[string]any{"id": id})
-	defer i.recoverAndHandle(ctx, id, &err)
+func (i *item) Delete(ctx context.Context, id uuid.UUID) (err error) {
+	logger.Info(ctx, "Started", map[string]any{"id": id.String()})
+	defer i.recoverAndHandle(ctx, id.String(), &err)
 
-	if err = i.deleteItem.Delete(ctx, id); err != nil {
+	if err = i.deleteItem.Delete(ctx, id.String()); err != nil {
 		return err
 	}
 
-	logger.Info(ctx, "Finished", map[string]any{"id": id})
+	logger.Info(ctx, "Finished", map[string]any{"id": id.String()})
 	return nil
 }
 

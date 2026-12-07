@@ -5,7 +5,8 @@ import (
 
 	"[[.Module]]/internal/integration/adapter"
 	"[[.Module]]/internal/integration/entrypoint/dto"
-	"[[.Module]]/internal/integration/entrypoint/enums/vartype"
+	"[[.Module]]/internal/integration/entrypoint/pathvar"
+	"[[.Module]]/pkg/varkind"
 )
 
 const (
@@ -13,15 +14,16 @@ const (
 	scopeItemsWrite = "items:write"
 )
 
+var itemId = pathvar.New(varkind.UUID, "id")
+
 type item struct {
 	controller adapter.ItemController
 	scope      adapter.ScopeValidator
 	payload    adapter.PayloadValidator
-	path       adapter.PathValidator
 }
 
-func Item(controller adapter.ItemController, scope adapter.ScopeValidator, payload adapter.PayloadValidator, path adapter.PathValidator) Routes {
-	return &item{controller: controller, scope: scope, payload: payload, path: path}
+func Item(controller adapter.ItemController, scope adapter.ScopeValidator, payload adapter.PayloadValidator) Routes {
+	return &item{controller: controller, scope: scope, payload: payload}
 }
 
 func (i *item) Register(v1 adapter.Router) {
@@ -48,7 +50,7 @@ func (i *item) Register(v1 adapter.Router) {
 		})
 
 	items.Get("/:id").
-		WithMiddlewares(i.scope.Validate(scopeItemsRead), i.path.Validate("ITM-02400", vartype.UUID, "id")).
+		WithMiddlewares(i.scope.Validate(scopeItemsRead), itemId.Validate("ITM-02400")).
 		Handle(func(ctx adapter.MiddlewareContext) error {
 			return getItem(ctx, i.controller)
 		})
@@ -56,11 +58,11 @@ func (i *item) Register(v1 adapter.Router) {
 	items.Put("/:id").
 		WithMiddlewares(
 			i.scope.Validate(scopeItemsWrite),
-			i.path.Validate("ITM-03400", vartype.UUID, "id"),
+			itemId.Validate("ITM-03400"),
 			i.payload.Validate("ITM-04400", dto.UpdateItem{}),
 		).
 		Handle(func(ctx adapter.MiddlewareContext) error {
-			response, err := i.controller.Update(ctx.Context(), ctx.Locals("id").(string), *ctx.Locals("UpdateItem").(*dto.UpdateItem))
+			response, err := i.controller.Update(ctx.Context(), itemId.Get(ctx), *ctx.Locals("UpdateItem").(*dto.UpdateItem))
 			if err != nil {
 				return err
 			}
@@ -68,9 +70,9 @@ func (i *item) Register(v1 adapter.Router) {
 		})
 
 	items.Delete("/:id").
-		WithMiddlewares(i.scope.Validate(scopeItemsWrite, "step-up"), i.path.Validate("ITM-05400", vartype.UUID, "id")).
+		WithMiddlewares(i.scope.Validate(scopeItemsWrite, "step-up"), itemId.Validate("ITM-05400")).
 		Handle(func(ctx adapter.MiddlewareContext) error {
-			if err := i.controller.Delete(ctx.Context(), ctx.Locals("id").(string)); err != nil {
+			if err := i.controller.Delete(ctx.Context(), itemId.Get(ctx)); err != nil {
 				return err
 			}
 			return ctx.SendStatus(http.StatusNoContent)
@@ -78,7 +80,7 @@ func (i *item) Register(v1 adapter.Router) {
 }
 
 func getItem(ctx adapter.MiddlewareContext, controller adapter.ItemController) error {
-	response, err := controller.Get(ctx.Context(), ctx.Locals("id").(string))
+	response, err := controller.Get(ctx.Context(), itemId.Get(ctx))
 	if err != nil {
 		return err
 	}

@@ -30,17 +30,15 @@ func GetApp() *fiber.App {
 						entrypoint.GetItemController(),
 						entrypoint.GetScopeValidator(),
 						entrypoint.GetPayloadValidator(),
-						entrypoint.GetPathValidator(),
 					),
 [[- if has "s3"]]
 					route.ItemAttachment(
 						entrypoint.GetItemAttachmentController(),
 						entrypoint.GetScopeValidator(),
 						entrypoint.GetPayloadValidator(),
-						entrypoint.GetPathValidator(),
 					),
 [[- end]]
-					route.ItemInternal(entrypoint.GetItemController(), entrypoint.GetPathValidator()),
+					route.ItemInternal(entrypoint.GetItemController()),
 					middleware.NewTraceMiddleware(),
 					middleware.NewErrorHandlerMiddleware(entrypoint.GetErrorHandler()),
 					entrypoint.GetAuthentication(),

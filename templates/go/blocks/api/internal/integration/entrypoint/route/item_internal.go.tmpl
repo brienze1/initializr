@@ -1,24 +1,20 @@
 package route
 
-import (
-	"[[.Module]]/internal/integration/adapter"
-	"[[.Module]]/internal/integration/entrypoint/enums/vartype"
-)
+import "[[.Module]]/internal/integration/adapter"
 
 type itemInternal struct {
 	controller adapter.ItemController
-	path       adapter.PathValidator
 }
 
-func ItemInternal(controller adapter.ItemController, path adapter.PathValidator) Routes {
-	return &itemInternal{controller: controller, path: path}
+func ItemInternal(controller adapter.ItemController) Routes {
+	return &itemInternal{controller: controller}
 }
 
 func (i *itemInternal) Register(internal adapter.Router) {
 	items := internal.Group("/items")
 
 	items.Get("/:id").
-		WithMiddlewares(i.path.Validate("ITM-06400", vartype.UUID, "id")).
+		WithMiddlewares(itemId.Validate("ITM-06400")).
 		Handle(func(ctx adapter.MiddlewareContext) error {
 			return getItem(ctx, i.controller)
 		})

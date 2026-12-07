@@ -51,13 +51,15 @@ The controller implements an integration adapter (e.g., `adapter.Handler`) and t
 #### HTTP routes are declared next to the controllers, framework-free
 
 An HTTP controller's routes are declared once in `internal/integration/entrypoint/route/`, one file per controller and
-router (`route/item.go` → `func Item(controller, scope, payload, path) Routes`, `route/item_internal.go` →
-`func ItemInternal(controller, path) Routes`). The declaration holds its dependencies and implements
+router (`route/item.go` → `func Item(controller, scope, payload) Routes`, `route/item_internal.go` →
+`func ItemInternal(controller) Routes`). The declaration holds its dependencies and implements
 `Register(router adapter.Router)`. It receives only the router it lives on, built with its group middleware (token
 authentication on `/v1`, the API key on `/internal/v1`) by the integration router `route/router.go`. Each route reads
-verb → path → `WithMiddlewares(...)` in run order (the scope from `scope.Validate(scope, tags...)`, then the path and
-payload validations with their error codes) → `Handle(handler)`. A route is registered only by `Handle`. Handlers are
-inline closures inside `Handle(...)` that read validated values from `adapter.MiddlewareContext`, call the typed
+verb → path → `WithMiddlewares(...)` in run order (the scope from `scope.Validate(scope, tags...)`, then the path variables —
+declared once with `pathvar.New(varkind.<Kind>, name)` and validated with `Validate(code)` — and the payload
+validation, each with its error code) → `Handle(handler)`. A route is registered only by `Handle`. Handlers are
+inline closures inside `Handle(...)` that read path variables typed with their declaration's `Get(ctx)` and the
+payload from `adapter.MiddlewareContext`, call the typed
 controller method with `ctx.Context()` and answer with `ctx.Status(...).JSON(...)`. The controller files themselves never change for
 routing (see `rest-router.md`, Rule 4).
 
@@ -66,9 +68,9 @@ func (i *item) Register(v1 adapter.Router) {
     items := v1.Group("/items")
 
     items.Get("/:id").
-        WithMiddlewares(i.scope.Validate(scopeItemsRead), i.path.Validate("ITM-02400", vartype.UUID, "id")).
+        WithMiddlewares(i.scope.Validate(scopeItemsRead), itemId.Validate("ITM-02400")).
         Handle(func(ctx adapter.MiddlewareContext) error {
-            response, err := i.controller.Get(ctx.Context(), ctx.Locals("id").(string))
+            response, err := i.controller.Get(ctx.Context(), itemId.Get(ctx))
             if err != nil {
                 return err
             }
@@ -76,6 +78,12 @@ func (i *item) Register(v1 adapter.Router) {
         })
 }
 ```
+
+A controller that receives a path variable takes the typed value the route read (`Get(ctx context.Context, id uuid.UUID)`),
+never a raw path string, and converts it only where the application service needs another type (`id.String()`). The
+kinds and the declaration are described in `rest-router.md` (Path variables). Review findings: a controller
+that parses a path string; a route that reads a path variable with `ctx.Locals(<path var>).(T)` or `ctx.PathParam`
+instead of its declaration's `Get(ctx)`; `Get` on a variable the route never validated.
 
 > **Note:** Comments in code examples throughout this skill are for teaching purposes only. In actual code, follow the comments skill — no inline comments inside function bodies (see `comments.md`).
 
@@ -612,6 +620,7 @@ When creating or reviewing a controller, verify every item:
 - [ ] Ends with `logger.Info(ctx, "Finished", ...)` with raw output
 - [ ] Validates input DTOs before processing
 - [ ] Converts DTOs to domain entities via `ToEntity()` before calling services
+- [ ] A path id arrives typed (`uuid.UUID`, `uint64`, …) from the route's `pathvar` declaration — no controller that parses a path string
 - [ ] Calls services/use cases through application adapter interfaces only
 - [ ] Panic recovery is handled via `defer`
 - [ ] No private function or method called from exactly one place: it is written inline at its caller (architecture principle 12)

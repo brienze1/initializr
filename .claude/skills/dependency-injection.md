@@ -138,7 +138,9 @@ Setters are ONLY for factories that wrap **external infrastructure dependencies*
 
 `GetApp()` also composes the route declarations: it builds the integration router `route.Router(...)` from each
 controller's declaration and the middlewares of the groups, all from the entrypoint getters, and passes it to the
-framework router. Route declarations are values, not singletons, so they have no getter of their own. The native
+framework router. Route declarations are values, not singletons, so they have no getter of their own. Path variables
+(`pathvar.New(varkind.<Kind>, name)`) are package-level declarations in the route file with no getter and no injected validator,
+so nothing is wired for them here. The native
 group handlers of `GetNativeHttp()` never reach the integration router: the framework router attaches them itself.
 
 ```go
@@ -149,9 +151,8 @@ router.FiberRouter(
             entrypoint.GetItemController(),
             entrypoint.GetScopeValidator(),
             entrypoint.GetPayloadValidator(),
-            entrypoint.GetPathValidator(),
         ),
-        route.ItemInternal(entrypoint.GetItemController(), entrypoint.GetPathValidator()),
+        route.ItemInternal(entrypoint.GetItemController()),
         middleware.NewTraceMiddleware(),
         middleware.NewErrorHandlerMiddleware(entrypoint.GetErrorHandler()),
         entrypoint.GetAuthentication(),
