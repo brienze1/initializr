@@ -6,11 +6,12 @@ import (
 )
 
 type BlockOption struct {
-	Name        string
-	Description string
-	Default     string
-	Values      []string
-	PerInstance bool
+	Name              string
+	Description       string
+	Default           string
+	Values            []string
+	PerInstance       bool
+	DependencyNeutral bool
 }
 
 func (b BlockOption) Allows(value string) bool {

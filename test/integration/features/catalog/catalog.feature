@@ -134,4 +134,6 @@ Feature: List the catalog of languages and blocks
     And the stdout JSON field "result.languages.0.blocks.14.id" should be "lambda"
     And the stdout JSON array "result.languages.0.blocks.14.requires" should have 1 items
     And the stdout JSON array "result.languages.0.blocks.14.requires" should contain "api"
-    And the stdout JSON array "result.languages.0.blocks.14.options" should have 0 items
+    And the stdout JSON array "result.languages.0.blocks.14.options" should have 1 items
+    And the stdout JSON field "result.languages.0.blocks.14.options.0.name" should be "deploy"
+    And the stdout JSON field "result.languages.0.blocks.14.options.0.default" should be "none"

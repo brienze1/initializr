@@ -32,8 +32,9 @@ type block struct {
 }
 
 type option struct {
-	Name   string   `json:"name"`
-	Values []string `json:"values"`
+	Name              string   `json:"name"`
+	Values            []string `json:"values"`
+	DependencyNeutral bool     `json:"dependencyNeutral"`
 }
 
 type atom struct {
@@ -338,7 +339,7 @@ type assignment struct {
 }
 
 func optionAssignments(block block) []assignment {
-	options := slices.Clone(block.Options)
+	options := slices.DeleteFunc(slices.Clone(block.Options), func(candidate option) bool { return candidate.DependencyNeutral })
 	slices.SortFunc(options, func(a, b option) int { return strings.Compare(a.Name, b.Name) })
 	assignments := []assignment{{key: block.Id}}
 	for _, option := range options {

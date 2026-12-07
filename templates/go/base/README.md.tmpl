@@ -65,6 +65,27 @@ Build the deployable with `make build-lambda` (`bin/bootstrap`, `CGO_ENABLED=0 G
 and set `RUN_MODE=lambda` in the function's environment. Leave `AWS_ENDPOINT_URL` unset there so AWS clients reach the
 real regional endpoints.
 [[- end]]
+[[- if eq (option "deploy") "lambda-cloudformation"]]
+
+### Deploy with CloudFormation
+
+`make image` builds the container image (`Dockerfile`: a static `arm64` binary on a `scratch` base with only the CA
+bundle, running as a non-root user). Push it to a container registry, then deploy
+`cloudformation/template/cloudformation.yml` with the parameter file of the environment
+(`cloudformation/parameters/dev.json` or `prod.json`; secrets are left empty there, pass them at deploy time):
+
+```sh
+make image
+aws cloudformation deploy --stack-name [[.Name]]-dev --template-file cloudformation/template/cloudformation.yml \
+  --parameter-overrides file://cloudformation/parameters/dev.json --capabilities CAPABILITY_IAM
+```
+
+The stack holds the function, its public Function URL, a least-privilege role and a log group kept for 7 days[[if has "sqs" "worker"]],
+plus the queues of the selected blocks with their dead-letter queues[[end]]. `make validate` lints the template with `cfn-lint`
+(installed into `.tools/` by `make setup`). Behind a CDN, set `ORIGIN_SECRET` so the function rejects requests that do not
+carry the CDN's secret header. `.claude/skills/deploy-lambda-cloudformation.md` covers the details, including how
+to re-import a retained table or bucket after a stack is recreated.
+[[- end]]
 [[- if has "sqs" "rabbitmq"]]
 
 If an event cannot be published after a change was stored, the request fails with 500 and the change stays stored.
@@ -87,6 +108,9 @@ All configuration comes from environment variables; `.env.example` lists them wi
 | `LOG_LEVEL` | `INFO` | `OFF`, `ERROR`, `INFO` or `DEBUG` |
 | `SHUTDOWN_TIMEOUT` | `10s` | on SIGTERM/SIGINT, how long the service waits for in-flight requests before it closes its connections |
 | `INTERNAL_API_KEY_HEADER` / `INTERNAL_API_KEY` | `X-Api-Key` / empty | header and key the internal route group requires (empty key: every internal call is rejected) |
+[[- if eq (option "deploy") "lambda-cloudformation"]]
+| `ORIGIN_SECRET_HEADER` / `ORIGIN_SECRET` | `X-Origin-Secret` / empty | header and secret every request must carry when the secret is set (a CDN in front of the Function URL sends it); empty disables the check |
+[[- end]]
 [[- if eq (option "auth") "jwt"]]
 | `JWKS_URL` | `http://localhost:9000/.well-known/jwks.json` | where the JSON Web Key Set of your identity provider is served |
 | `JWT_ISSUER` / `JWT_AUDIENCE` | empty | when set, tokens must carry this `iss` / `aud` |

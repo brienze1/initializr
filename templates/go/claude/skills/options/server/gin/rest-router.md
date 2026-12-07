@@ -150,7 +150,7 @@ func (g *ginCtx) JSON(data any, cType ...string) error {
     if len(cType) > 0 {
         g.ctx.Header("Content-Type", cType[0])
     }
-    g.ctx.JSON(g.status, data)
+    g.ctx.AbortWithStatusJSON(g.status, data)
     return nil
 }
 

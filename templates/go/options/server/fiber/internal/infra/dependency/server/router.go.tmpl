@@ -39,6 +39,9 @@ func GetApp() *fiber.App {
 					entrypoint.GetInternalAuthentication(),
 				),
 				GetNativeHttp(),
+[[- if eq (option "deploy") "lambda-cloudformation"]]
+				entrypoint.GetOriginSecret(),
+[[- end]]
 [[- if has "worker"]]
 				properties.Properties().Application.RunMode != worker.ModeWorker,
 [[- end]]

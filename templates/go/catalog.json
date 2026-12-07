@@ -222,7 +222,18 @@
         "worker"
       ],
       "description": "Runs the service on AWS Lambda: Function URL requests, and with worker SQS events and scheduled jobs, from one binary selected by RUN_MODE=lambda",
-      "options": [],
+      "options": [
+        {
+          "name": "deploy",
+          "description": "Deploy artifacts: a scratch container image and a CloudFormation stack with retained data resources",
+          "default": "none",
+          "values": [
+            "none",
+            "lambda-cloudformation"
+          ],
+          "dependencyNeutral": true
+        }
+      ],
       "skills": [
         "lambda.md"
       ]

@@ -1,0 +1,10 @@
+.git
+.claude
+.tools
+specs
+test
+cloudformation
+coverage.out
+coverage.html
+.env
+server

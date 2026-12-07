@@ -1,0 +1,46 @@
+[
+  {"ParameterKey": "ImageUri", "ParameterValue": "<account-id>.dkr.ecr.<region>.amazonaws.com/[[.Name]]:<tag>"},
+  {"ParameterKey": "FunctionName", "ParameterValue": "[[.Name]]-dev"},
+  {"ParameterKey": "MemorySize", "ParameterValue": "512"},
+  {"ParameterKey": "LogLevel", "ParameterValue": "DEBUG"},
+  {"ParameterKey": "InternalApiKeyHeader", "ParameterValue": "X-Api-Key"},
+  {"ParameterKey": "InternalApiKey", "ParameterValue": ""},
+  {"ParameterKey": "OriginSecretHeader", "ParameterValue": "X-Origin-Secret"},
+  {"ParameterKey": "OriginSecret", "ParameterValue": ""},
+[[- if eq (option "auth") "jwt"]]
+  {"ParameterKey": "JwksUrl", "ParameterValue": ""},
+  {"ParameterKey": "JwtIssuer", "ParameterValue": ""},
+  {"ParameterKey": "JwtAudience", "ParameterValue": ""},
+  {"ParameterKey": "JwksCacheTtl", "ParameterValue": "10m"},
+[[- end]]
+[[- range .Databases]]
+  {"ParameterKey": "[[.Title]]DbHost", "ParameterValue": ""},
+  {"ParameterKey": "[[.Title]]DbPort", "ParameterValue": "[[if eq .Kind "mysql"]]3306[[else]]5432[[end]]"},
+  {"ParameterKey": "[[.Title]]DbUser", "ParameterValue": ""},
+  {"ParameterKey": "[[.Title]]DbPassword", "ParameterValue": ""},
+  {"ParameterKey": "[[.Title]]DbName", "ParameterValue": "[[$.Name]]"},
+  {"ParameterKey": "[[.Title]]DbParams", "ParameterValue": ""},
+[[- end]]
+[[- if has "redis"]]
+  {"ParameterKey": "RedisAddr", "ParameterValue": ""},
+[[- end]]
+[[- if has "rabbitmq"]]
+  {"ParameterKey": "RabbitmqUrl", "ParameterValue": ""},
+[[- end]]
+[[- if has "http-client"]]
+  {"ParameterKey": "OutboundApiUrl", "ParameterValue": ""},
+  {"ParameterKey": "OutboundApiTimeout", "ParameterValue": "2s"},
+[[- end]]
+[[- if has "otel"]]
+  {"ParameterKey": "OtelExporterOtlpEndpoint", "ParameterValue": ""},
+  {"ParameterKey": "DeploymentEnvironment", "ParameterValue": "dev"},
+[[- end]]
+[[- if has "sqs"]]
+  {"ParameterKey": "ItemsEventsQueueName", "ParameterValue": "[[.Name]]-dev-items-events"},
+[[- end]]
+[[- if has "worker"]]
+  {"ParameterKey": "ItemsCommandsQueueName", "ParameterValue": "[[.Name]]-dev-items-commands"},
+  {"ParameterKey": "BatchSize", "ParameterValue": "10"},
+[[- end]]
+  {"ParameterKey": "Timeout", "ParameterValue": "15"}
+]

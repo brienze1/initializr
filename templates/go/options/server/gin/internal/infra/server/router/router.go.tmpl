@@ -17,6 +17,9 @@ import (
 
 type router struct {
 	routes    route.Routes
+[[- if eq (option "deploy") "lambda-cloudformation"]]
+	originSecret adapter.Middleware
+[[- end]]
 	native    NativeHttp
 [[- if has "worker"]]
 	servesApi bool
@@ -26,6 +29,9 @@ type router struct {
 func GinRouter(
 	routes route.Routes,
 	native NativeHttp,
+[[- if eq (option "deploy") "lambda-cloudformation"]]
+	originSecret adapter.Middleware,
+[[- end]]
 [[- if has "worker"]]
 	servesApi bool,
 [[- end]]
@@ -33,6 +39,9 @@ func GinRouter(
 	return &router{
 		routes:    routes,
 		native:    native,
+[[- if eq (option "deploy") "lambda-cloudformation"]]
+		originSecret: originSecret,
+[[- end]]
 [[- if has "worker"]]
 		servesApi: servesApi,
 [[- end]]
@@ -49,6 +58,9 @@ func (r *router) Route() http.Handler {
 	}
 	app.Use(r.native.Global...)
 	app.Use(middleware.UnhandledErrors())
+[[- if eq (option "deploy") "lambda-cloudformation"]]
+	app.Use(middleware.GinMiddleware(r.originSecret))
+[[- end]]
 	app.Use(middleware.GinMiddleware(integrationMiddleware.NewCorsMiddleware()))
 [[- if has "worker"]]
 
