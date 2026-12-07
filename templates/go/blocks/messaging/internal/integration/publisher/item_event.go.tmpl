@@ -1,3 +1,4 @@
+[[- if has "sqs" "rabbitmq" -]]
 package publisher
 
 import (
@@ -33,3 +34,4 @@ func (i *itemPublisher) Publish(ctx context.Context, eventType enums.ItemEventTy
 	logger.Debug(ctx, "Finished", map[string]any{"type": eventType}, item)
 	return nil
 }
+[[ end -]]

@@ -1,0 +1,9 @@
+[[- if has "lambda" -]]
+package server
+
+import "net/http"
+
+func GetHttpHandler() http.Handler {
+	return GetApp()
+}
+[[ end -]]

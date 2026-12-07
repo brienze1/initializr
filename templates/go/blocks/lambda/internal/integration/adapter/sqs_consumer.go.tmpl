@@ -1,0 +1,15 @@
+[[- if has "worker" -]]
+package adapter
+
+import (
+	"context"
+
+	"github.com/aws/aws-lambda-go/events"
+
+	"[[.Module]]/internal/integration/message"
+)
+
+type SqsConsumer[T any] interface {
+	Consume(ctx context.Context, records []events.SQSMessage, handler func(ctx context.Context, msg message.Message[T]) error) []string
+}
+[[ end -]]

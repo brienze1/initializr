@@ -1,0 +1,43 @@
+[[- if has "worker" -]]
+#language: en
+#utf-8
+
+@all @run_mode_lambda @lambda_scheduled_jobs
+Feature: Scheduled invocations run a job through the job runner
+[[- if eq (option "auth") "jwt"]]
+
+  Background:
+    Given the header contains a token with the scopes "items:read items:write"
+[[- end]]
+
+  @lambda_scheduled_jobs_succeeded
+  Scenario: A scheduled invocation runs the job and records its outcome
+    When the function receives the following event
+      """
+      {"job": "count-items"}
+      """
+    Then the function invocation should succeed
+    When the function receives a "GET" request to "/health"
+    Then the response field "jobs" should have the key "count-items" equal to "succeeded"
+
+  @lambda_scheduled_jobs_unknown
+  Scenario: An unknown job fails the invocation
+    When the function receives the following event
+      """
+      {"job": "rebuild-index"}
+      """
+    Then the function invocation should fail with "unknown job"
+[[- if has "redis"]]
+
+  @lambda_scheduled_jobs_lock_held
+  Scenario: A job whose lock is held by another invocation is skipped
+    Given the job lock "count-items" is held
+    When the function receives the following event
+      """
+      {"job": "count-items"}
+      """
+    Then the function invocation should succeed
+    When the function receives a "GET" request to "/health"
+    Then the response field "jobs" should have the key "count-items" equal to "skipped"
+[[- end]]
+[[ end -]]

@@ -36,6 +36,8 @@ type properties struct {
 [[- if has "rabbitmq"]]
 	Rabbitmq    *rabbitmq
 	Messaging   *messaging
+[[- else if and (has "lambda") (has "worker")]]
+	Messaging   *messaging
 [[- end]]
 [[- if has "worker"]]
 	Jobs        *jobs
@@ -56,7 +58,7 @@ type properties struct {
 type application struct {
 	Port            string
 	ServiceName     string
-[[- if has "worker"]]
+[[- if has "worker" "lambda"]]
 	RunMode         string
 [[- end]]
 	ShutdownTimeout time.Duration
@@ -110,6 +112,12 @@ type aws struct {
 type outbound struct {
 	Url     string
 	Timeout time.Duration
+}
+[[- end]]
+[[- if and (has "lambda") (has "worker") (not (has "rabbitmq"))]]
+
+type messaging struct {
+	ItemsCommandsQueue string
 }
 [[- end]]
 [[- if has "rabbitmq"]]
@@ -191,6 +199,8 @@ func Properties() *properties {
 			ServiceName:     getEnv("SERVICE_NAME", "[[.Name]]"),
 [[- if has "worker"]]
 			RunMode:         getEnv("RUN_MODE", "all"),
+[[- else if has "lambda"]]
+			RunMode:         getEnv("RUN_MODE", "api"),
 [[- end]]
 			ShutdownTimeout: parseDuration(os.Getenv("SHUTDOWN_TIMEOUT"), 10*time.Second),
 		},
@@ -217,7 +227,7 @@ func Properties() *properties {
 [[- if has "sqs"]]
 		Aws: &aws{
 			Region:        getEnv("AWS_REGION", "us-east-1"),
-			EndpointUrl:   getEnv("AWS_ENDPOINT_URL", "http://localhost:9324"),
+			EndpointUrl:   getEnv("AWS_ENDPOINT_URL", "[[if not (has "lambda")]]http://localhost:9324[[end]]"),
 			ItemsQueueUrl: getEnv("ITEMS_QUEUE_URL", "http://localhost:9324/000000000000/items"),
 		},
 [[- end]]
@@ -237,6 +247,11 @@ func Properties() *properties {
 			ItemsCommandsQueue:  getEnv("ITEMS_COMMANDS_QUEUE", "items.commands"),
 			ItemsCommands:       newQueueConsumer("ITEMS_COMMANDS"),
 [[- end]]
+		},
+[[- end]]
+[[- if and (has "lambda") (has "worker") (not (has "rabbitmq"))]]
+		Messaging: &messaging{
+			ItemsCommandsQueue: getEnv("ITEMS_COMMANDS_QUEUE", "items.commands"),
 		},
 [[- end]]
 [[- if has "worker"]]

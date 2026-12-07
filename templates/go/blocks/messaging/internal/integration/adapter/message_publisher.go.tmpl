@@ -1,3 +1,4 @@
+[[- if has "sqs" "rabbitmq" -]]
 package adapter
 
 import (
@@ -10,3 +11,4 @@ type MessagePublisher[T any] interface {
 	Publish(ctx context.Context, msg message.Message[T]) error
 	PublishBatch(ctx context.Context, msgs []message.Message[T]) error
 }
+[[ end -]]

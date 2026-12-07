@@ -12,3 +12,6 @@ integration gorm.io/gorm
 [[- if and (has "otel") (has "sqs" "rabbitmq" "email")]]
 integration go.opentelemetry.io/otel
 [[- end]]
+[[- if and (has "lambda") (has "worker")]]
+integration github.com/aws/aws-lambda-go/events
+[[- end]]

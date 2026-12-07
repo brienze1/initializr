@@ -1,0 +1,23 @@
+[[- if has "worker" -]]
+package messaging
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/consumer"
+	"[[.Module]]/internal/integration/entrypoint/dto"
+)
+
+var itemCommandsSqsConsumerOnce sync.Once
+var itemCommandsSqsConsumerInstance adapter.SqsConsumer[dto.CreateItem]
+
+func GetItemCommandsSqsConsumer() adapter.SqsConsumer[dto.CreateItem] {
+	if itemCommandsSqsConsumerInstance == nil {
+		itemCommandsSqsConsumerOnce.Do(func() {
+			itemCommandsSqsConsumerInstance = consumer.NewSqsConsumer[dto.CreateItem](AttributesToContext)
+		})
+	}
+	return itemCommandsSqsConsumerInstance
+}
+[[ end -]]

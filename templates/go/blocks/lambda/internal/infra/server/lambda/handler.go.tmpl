@@ -1,0 +1,156 @@
+package lambda
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+[[- if has "worker"]]
+	"strings"
+[[- end]]
+[[- if has "worker"]]
+
+	"github.com/aws/aws-lambda-go/events"
+
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/message"
+	"[[.Module]]/pkg/logger"
+[[- else if has "otel"]]
+
+	"[[.Module]]/pkg/logger"
+[[- end]]
+)
+
+var errUnsupportedEvent = errors.New("unsupported event")
+[[- if has "worker"]]
+
+const sqsEventSource = "aws:sqs"
+
+type SqsConsumer func(ctx context.Context, records []events.SQSMessage) []string
+
+func BindSqsConsumer[T any](port adapter.SqsConsumer[T], handler func(ctx context.Context, msg message.Message[T]) error) SqsConsumer {
+	return func(ctx context.Context, records []events.SQSMessage) []string {
+		return port.Consume(ctx, records, handler)
+	}
+}
+[[- end]]
+
+type Handler struct {
+	http      http.Handler
+[[- if has "worker"]]
+	consumers map[string]SqsConsumer
+	runJob    func(ctx context.Context, name string) error
+[[- end]]
+[[- if has "otel"]]
+	flush     func(ctx context.Context) error
+[[- end]]
+}
+
+type eventShape struct {
+	RequestContext *struct {
+		Http *struct {
+			Method string `json:"method"`
+		} `json:"http"`
+	} `json:"requestContext"`
+	Job     *string `json:"job"`
+	Records []struct {
+		EventSource string `json:"eventSource"`
+	} `json:"Records"`
+}
+
+func NewHandler(
+	httpHandler http.Handler,
+[[- if has "worker"]]
+	consumers map[string]SqsConsumer,
+	runJob func(ctx context.Context, name string) error,
+[[- end]]
+[[- if has "otel"]]
+	flush func(ctx context.Context) error,
+[[- end]]
+) *Handler {
+	return &Handler{
+		http: httpHandler,
+[[- if has "worker"]]
+		consumers: consumers,
+		runJob:    runJob,
+[[- end]]
+[[- if has "otel"]]
+		flush: flush,
+[[- end]]
+	}
+}
+
+func (h *Handler) Invoke(ctx context.Context, payload json.RawMessage) (any, error) {
+[[- if has "otel"]]
+	defer h.flushTraces(ctx)
+[[- end]]
+	var shape eventShape
+	if err := json.Unmarshal(payload, &shape); err != nil {
+		return nil, errUnsupportedEvent
+	}
+	switch {
+	case shape.isFunctionUrl():
+		return h.serveFunctionUrl(ctx, payload)
+[[- if has "worker"]]
+	case shape.isSqs():
+		return h.consumeSqs(ctx, payload)
+	case shape.Job != nil:
+		return nil, h.runJob(ctx, *shape.Job)
+[[- end]]
+	}
+	return nil, errUnsupportedEvent
+}
+
+func (e eventShape) isFunctionUrl() bool {
+	return e.RequestContext != nil && e.RequestContext.Http != nil && e.RequestContext.Http.Method != ""
+}
+[[- if has "worker"]]
+
+func (e eventShape) isSqs() bool {
+	if e.Records == nil {
+		return false
+	}
+	for _, record := range e.Records {
+		if record.EventSource != sqsEventSource {
+			return false
+		}
+	}
+	return true
+}
+
+func (h *Handler) consumeSqs(ctx context.Context, payload json.RawMessage) (events.SQSEventResponse, error) {
+	var event events.SQSEvent
+	if err := json.Unmarshal(payload, &event); err != nil {
+		return events.SQSEventResponse{}, errUnsupportedEvent
+	}
+	response := events.SQSEventResponse{BatchItemFailures: []events.SQSBatchItemFailure{}}
+	for _, record := range event.Records {
+		for _, failed := range h.consume(ctx, record) {
+			response.BatchItemFailures = append(response.BatchItemFailures, events.SQSBatchItemFailure{ItemIdentifier: failed})
+		}
+	}
+	return response, nil
+}
+
+func (h *Handler) consume(ctx context.Context, record events.SQSMessage) []string {
+	queue := queueName(record.EventSourceARN)
+	consume, found := h.consumers[queue]
+	if !found {
+		logger.Error(ctx, errUnsupportedEvent, "Message from an unknown queue", map[string]any{"queue": queue, "messageId": record.MessageId})
+		return []string{record.MessageId}
+	}
+	return consume(ctx, []events.SQSMessage{record})
+}
+
+func queueName(arn string) string {
+	return arn[strings.LastIndex(arn, ":")+1:]
+}
+[[- end]]
+[[- if has "otel"]]
+
+func (h *Handler) flushTraces(ctx context.Context) {
+	if err := h.flush(ctx); err != nil {
+		logger.Error(ctx, err, "Traces were not flushed")
+	}
+}
+[[- end]]

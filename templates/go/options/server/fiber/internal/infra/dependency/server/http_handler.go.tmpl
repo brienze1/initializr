@@ -1,0 +1,13 @@
+[[- if has "lambda" -]]
+package server
+
+import (
+	"net/http"
+
+	"github.com/gofiber/fiber/v2/middleware/adaptor"
+)
+
+func GetHttpHandler() http.Handler {
+	return adaptor.FiberApp(GetApp())
+}
+[[ end -]]

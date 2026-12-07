@@ -1,0 +1,67 @@
+package server
+
+import (
+[[- if has "otel"]]
+	"context"
+[[- end]]
+	"sync"
+
+	"[[.Module]]/internal/infra/server/lambda"
+[[- if has "worker"]]
+	"[[.Module]]/internal/infra/dependency/entrypoint"
+	"[[.Module]]/internal/infra/dependency/messaging"
+	"[[.Module]]/internal/infra/properties"
+[[- end]]
+[[- if has "otel"]]
+	"[[.Module]]/internal/infra/dependency/telemetry"
+[[- end]]
+[[- if and (has "worker") (has "otel")]]
+	"[[.Module]]/internal/infra/server/worker"
+[[- end]]
+)
+
+var lambdaHandlerOnce sync.Once
+var lambdaHandlerInstance *lambda.Handler
+
+func GetLambdaHandler() *lambda.Handler {
+	if lambdaHandlerInstance == nil {
+		lambdaHandlerOnce.Do(func() {
+			lambdaHandlerInstance = lambda.NewHandler(
+				GetHttpHandler(),
+[[- if has "worker"]]
+				itemCommandsSqsConsumers(),
+				GetWorker().RunJob,
+[[- end]]
+[[- if has "otel"]]
+				flushTraces,
+[[- end]]
+			)
+		})
+	}
+	return lambdaHandlerInstance
+}
+[[- if has "worker"]]
+
+func itemCommandsSqsConsumers() map[string]lambda.SqsConsumer {
+	queue := messaging.NameResolver(properties.Properties().Messaging.ItemsCommandsQueue)
+	return map[string]lambda.SqsConsumer{
+		queue: lambda.BindSqsConsumer(
+			messaging.GetItemCommandsSqsConsumer(),
+[[- if has "otel"]]
+			worker.Traced(queue, entrypoint.GetItemConsumer().Create),
+[[- else]]
+			entrypoint.GetItemConsumer().Create,
+[[- end]]
+		),
+	}
+}
+[[- end]]
+[[- if has "otel"]]
+
+func flushTraces(ctx context.Context) error {
+	if flusher, ok := telemetry.GetTracerProvider().(interface{ ForceFlush(ctx context.Context) error }); ok {
+		return flusher.ForceFlush(ctx)
+	}
+	return nil
+}
+[[- end]]

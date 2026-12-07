@@ -1,0 +1,68 @@
+[[- if has "worker" -]]
+package consumer
+
+import (
+	"context"
+	"encoding/json"
+
+	"github.com/aws/aws-lambda-go/events"
+
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/message"
+	"[[.Module]]/pkg/errs"
+	"[[.Module]]/pkg/logger"
+)
+
+const sqsTypeAttribute = "type"
+
+type sqsConsumer[T any] struct {
+	attributesToContext func(ctx context.Context, attributes map[string]string) context.Context
+}
+
+func NewSqsConsumer[T any](
+	attributesToContext func(ctx context.Context, attributes map[string]string) context.Context,
+) adapter.SqsConsumer[T] {
+	return &sqsConsumer[T]{attributesToContext: attributesToContext}
+}
+
+func (s *sqsConsumer[T]) Consume(
+	ctx context.Context,
+	records []events.SQSMessage,
+	handler func(ctx context.Context, msg message.Message[T]) error,
+) []string {
+	failed := []string{}
+	for _, record := range records {
+		if err := s.consume(ctx, record, handler); err != nil {
+			logger.Error(ctx, err, "Message failed", map[string]any{"messageId": record.MessageId, "retryable": !errs.IsNonRetryable(err)})
+			failed = append(failed, record.MessageId)
+		}
+	}
+	return failed
+}
+
+func (s *sqsConsumer[T]) consume(
+	ctx context.Context,
+	record events.SQSMessage,
+	handler func(ctx context.Context, msg message.Message[T]) error,
+) error {
+	attributes := stringAttributes(record.MessageAttributes)
+	var payload T
+	if err := json.Unmarshal([]byte(record.Body), &payload); err != nil {
+		return errs.NonRetryableError(errs.BadRequestError("undecodable message body", "CON-03400"))
+	}
+	return handler(
+		s.attributesToContext(ctx, attributes),
+		message.Message[T]{Type: attributes[sqsTypeAttribute], Payload: payload, Attributes: attributes},
+	)
+}
+
+func stringAttributes(messageAttributes map[string]events.SQSMessageAttribute) map[string]string {
+	attributes := make(map[string]string, len(messageAttributes))
+	for name, attribute := range messageAttributes {
+		if attribute.StringValue != nil {
+			attributes[name] = *attribute.StringValue
+		}
+	}
+	return attributes
+}
+[[ end -]]

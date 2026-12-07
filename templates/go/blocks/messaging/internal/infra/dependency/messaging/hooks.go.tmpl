@@ -13,6 +13,7 @@ import "context"
 func NameResolver(name string) string {
 	return name
 }
+[[- if has "sqs" "rabbitmq"]]
 
 func ContextToAttributes(ctx context.Context) map[string]string {
 [[- if has "otel"]]
@@ -23,7 +24,8 @@ func ContextToAttributes(ctx context.Context) map[string]string {
 	return map[string]string{}
 [[- end]]
 }
-[[- if and (has "worker") (has "rabbitmq")]]
+[[- end]]
+[[- if and (has "worker") (has "rabbitmq" "lambda")]]
 
 func AttributesToContext(ctx context.Context, attributes map[string]string) context.Context {
 [[- if has "otel"]]

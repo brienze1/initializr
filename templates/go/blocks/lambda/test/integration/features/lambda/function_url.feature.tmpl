@@ -1,0 +1,84 @@
+#language: en
+#utf-8
+
+@all @run_mode_lambda @lambda_function_url
+Feature: Function URL requests reach the same routes, middlewares and controllers
+[[- if or (eq (option "auth") "jwt") (has "http-client")]]
+
+  Background:
+[[- end]]
+[[- if eq (option "auth") "jwt"]]
+    Given the header contains a token with the scopes "items:read items:write"
+[[- end]]
+[[- if has "http-client"]]
+    [[if eq (option "auth") "jwt"]]And[[else]]Given[[end]] the "POST" request to "/v1/validate-item" returns status 200 with the following response
+      """
+      {"valid": true}
+      """
+[[- end]]
+
+  @lambda_function_url_health
+  Scenario: The health check answers through a Function URL request
+    When the function receives a "GET" request to "/health"
+    Then the status returned should be 200
+    And the response should contain the field "status" equal to "ok"
+[[- if has "worker"]]
+    And the response should contain the field "mode" equal to "lambda"
+    And the response field "consumers" should be empty
+[[- end]]
+
+  @lambda_function_url_create_get
+  Scenario: An item created through a Function URL request is read back
+    When the function receives a "POST" request to "/v1/items" with the following payload
+      """
+      {"name": "Coffee", "description": "Dark roast"}
+      """
+    Then the status returned should be 201
+    And the response should contain the field "name" equal to "Coffee"
+    And the response header "Content-Type" should be "application/json[[if eq (option "server") "gin"]]; charset=utf-8[[end]]"
+    And I save the response field "id" as "item_id"
+    When the function receives a "GET" request to "/v1/items/{{item_id}}"
+    Then the status returned should be 200
+    And the response should contain the field "description" equal to "Dark roast"
+
+  @lambda_function_url_base64
+  Scenario: A base64 encoded body is decoded before it reaches the controller
+    When the function receives a "POST" request to "/v1/items" with the following base64 payload
+      """
+      {"name": "Encoded"}
+      """
+    Then the status returned should be 201
+    And the response should contain the field "name" equal to "Encoded"
+
+  @lambda_function_url_headers
+  Scenario: Request headers and cookies reach the route group middlewares
+    Given the header contains the key "X-Api-Key" with "test-internal-key"
+    And the function receives a "POST" request to "/v1/items" with the following payload
+      """
+      {"name": "Internal"}
+      """
+    And I save the response field "id" as "item_id"
+    When the function receives a "GET" request to "/internal/v1/items/{{item_id}}?expand=none" with the cookies "session=abc; theme=dark"
+    Then the status returned should be 200
+    And the response should contain the field "name" equal to "Internal"
+
+[[- if eq (option "auth") "jwt"]]
+
+  @lambda_function_url_unauthorized
+  Scenario: A request without a bearer token is rejected by the authentication middleware
+    Given the header is empty
+    When the function receives a "GET" request to "/v1/items"
+    Then the status returned should be 401
+    And the response should contain the field "error.code" equal to "AUT-01401"
+[[- end]]
+[[- if has "otel"]]
+
+  @lambda_function_url_span
+  Scenario: A Function URL request records its server span before the invocation returns
+    When the function receives a "POST" request to "/v1/items" with the following payload
+      """
+      {"name": "Traced"}
+      """
+    Then the status returned should be 201
+    And a span named "POST /v1/items" should have been recorded
+[[- end]]

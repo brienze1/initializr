@@ -1,3 +1,4 @@
+[[- if has "sqs" "rabbitmq" -]]
 package enums
 
 import "strings"
@@ -11,3 +12,4 @@ func (i ItemEventType) Equals(s string) bool {
 func (i ItemEventType) String() string {
 	return string(i)
 }
+[[ end -]]
