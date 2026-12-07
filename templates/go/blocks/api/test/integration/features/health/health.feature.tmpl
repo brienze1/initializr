@@ -10,6 +10,17 @@ Feature: Health check
     When I call "GET" "/health"
     Then the status returned should be 200
     And the response should contain the field "status" equal to "ok"
-[[- range .Databases]]
+[[- range .Instances]]
     And the response should contain the field "databases.[[.Name]]" equal to "up"
+[[- end]]
+[[- range .DynamoDbs]]
+
+  @health_dynamodb_down
+  Scenario: The health check answers 503 while the [[.Name]] DynamoDB table is unreachable
+    Given the header is empty
+    And the dynamodb "[[.Name]]" is unavailable
+    When I call "GET" "/health"
+    Then the status returned should be 503
+    And the response should contain the field "status" equal to "unavailable"
+    And the response should contain the field "databases.[[.Name]]" equal to "down"
 [[- end]]

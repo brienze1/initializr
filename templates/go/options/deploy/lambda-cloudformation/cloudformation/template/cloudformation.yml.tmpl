@@ -102,6 +102,12 @@ Parameters:
     Type: String
     AllowedPattern: "^[A-Za-z0-9_-]{1,80}$"
 [[- end]]
+[[- range .DynamoDbs]]
+  [[.Title]]TableName:
+    Type: String
+    Description: Name of the [[.Name]] DynamoDB table
+    AllowedPattern: "^[A-Za-z0-9_.-]{3,255}$"
+[[- end]]
 [[- if has "s3"]]
   AttachmentsBucketName:
     Type: String
@@ -173,6 +179,20 @@ Resources:
                   - sqs:GetQueueAttributes
                   - sqs:ChangeMessageVisibility
                 Resource: !GetAtt ItemsCommandsQueue.Arn
+[[- end]]
+[[- range .DynamoDbs]]
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:UpdateItem
+                  - dynamodb:DeleteItem
+                  - dynamodb:ConditionCheckItem
+                  - dynamodb:Query
+                  - dynamodb:DescribeTable
+                Resource:
+                  - !GetAtt [[.Title]]Table.Arn
+                  - !Sub ${[[.Title]]Table.Arn}/index/*
 [[- end]]
 [[- if has "s3"]]
               - Effect: Allow
@@ -250,6 +270,10 @@ Resources:
 [[- if has "worker"]]
           ITEMS_COMMANDS_QUEUE: !Ref ItemsCommandsQueueName
 [[- end]]
+[[- range .DynamoDbs]]
+          [[.Env]]_REGION: !Ref AWS::Region
+          [[.Env]]_TABLE: !Ref [[.Title]]Table
+[[- end]]
 [[- if has "s3"]]
           ATTACHMENTS_BUCKET: !Ref AttachmentsBucket
           ATTACHMENTS_UPLOAD_URL_TTL: !Ref AttachmentsUploadUrlTtl
@@ -323,6 +347,47 @@ Resources:
       FunctionResponseTypes:
         - ReportBatchItemFailures
 [[- end]]
+[[- range .DynamoDbs]]
+
+  [[.Title]]Table:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Ref [[.Title]]TableName
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+        - AttributeName: GSI1PK
+          AttributeType: S
+        - AttributeName: GSI1SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: GSI1
+          KeySchema:
+            - AttributeName: GSI1PK
+              KeyType: HASH
+            - AttributeName: GSI1SK
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+      DeletionProtectionEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      SSESpecification:
+        SSEEnabled: true
+[[- end]]
 [[- if has "s3"]]
 
   AttachmentsBucket:
@@ -373,6 +438,10 @@ Outputs:
 [[- if has "sqs"]]
   ItemsEventsQueueUrl:
     Value: !Ref ItemsEventsQueue
+[[- end]]
+[[- range .DynamoDbs]]
+  [[.Title]]TableName:
+    Value: !Ref [[.Title]]Table
 [[- end]]
 [[- if has "s3"]]
   AttachmentsBucketName:

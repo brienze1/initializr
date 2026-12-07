@@ -24,6 +24,7 @@ Feature: Generated repositories name no vendor beyond the modules they import
       | --with otel                                                                                           | server=fiber,auth=jwt,otel                                                      |
       | --with s3                                                                                             | server=fiber,auth=jwt,s3                                                        |
       | --server gin --auth none --with s3,sqs,otel                                                           | server=gin,auth=none,s3,sqs,otel                                                |
+      | --with dynamodb                                                                                       | server=fiber,auth=jwt,dynamodb                                                  |
       | --entrypoint api,worker --with rabbitmq                                                               | server=fiber,auth=jwt,worker,rabbitmq                                           |
       | --with email                                                                                          | server=fiber,auth=jwt,email                                                     |
       | --with email --email-provider resend                                                                  | server=fiber,auth=jwt,email,email-provider=resend                               |

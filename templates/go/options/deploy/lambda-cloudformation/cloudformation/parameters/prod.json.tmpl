@@ -21,6 +21,9 @@
   {"ParameterKey": "[[.Title]]DbName", "ParameterValue": "[[$.Name]]"},
   {"ParameterKey": "[[.Title]]DbParams", "ParameterValue": ""},
 [[- end]]
+[[- range .DynamoDbs]]
+  {"ParameterKey": "[[.Title]]TableName", "ParameterValue": "[[$.Name]]-prod-[[.Name]]"},
+[[- end]]
 [[- if has "redis"]]
   {"ParameterKey": "RedisAddr", "ParameterValue": ""},
 [[- end]]

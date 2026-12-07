@@ -1,71 +1,53 @@
 ---
-name: Mock - DynamoDB (AWS DynamoDB)
-description: Use when creating or referencing the AWS DynamoDB mock for BDD tests.
+name: Mock - DynamoDB
+description: Use when writing BDD scenarios or steps that touch DynamoDB, or when persistence needs an operation the in-memory fake does not support yet.
 version: 1.0.0
 ---
 
-# Mock: DynamoDB (AWS DynamoDB)
+# Mock: DynamoDB (in-memory fake)
 
-In-memory DynamoDB mock with table management, CRUD operations, query/scan with filtering, and batch operations.
+`test/integration/mock/dynamodb.go` is an in-memory table behind the same `aws.DynamoDbApi` interface the
+persistence uses. BDD injects one per instance through `database.Set<Name>DynamoDb` — no emulator, no container.
 
-**Location:** `test/integration/mock/dynamodb.go`
+## The fake
 
-> **Note:** Comments in code examples throughout this skill are for teaching purposes only. In actual code, follow the comments skill — no inline comments inside function bodies (see `comments.md`).
+`mock.NewDynamoDb(table)` — key schema `PK`/`SK`, one index `GSI1` (`GSI1PK`/`GSI1SK`). Every call checks
+`TableName` (another name → `ResourceNotFoundException`).
 
-```go
-package mock
+| Method | Behaviour |
+|---|---|
+| `GetItem` | row by `Key{PK,SK}`; missing → output with no `Item` |
+| `PutItem` | stores the row; honours `ConditionExpression` |
+| `UpdateItem` | applies `SET` assignments; honours `ConditionExpression`; a failed condition returns `*types.ConditionalCheckFailedException`, with the old row when `ReturnValuesOnConditionCheckFailure = ALL_OLD` |
+| `DeleteItem` | removes the row; honours `ConditionExpression` |
+| `Query` | table or `IndexName: GSI1`; `#pk = :pk` [`AND #sk = :sk` \| `AND begins_with(#sk, :prefix)`]; sorted by sort key ascending; one page |
+| `TransactWriteItems` | `Put`, `Update`, `Delete`, `ConditionCheck`; every condition is evaluated before any write; a failure returns `*types.TransactionCanceledException` with one reason per action (`ConditionalCheckFailed` or `None`) and writes nothing |
+| `DescribeTable` | `TableStatus: ACTIVE` |
+| `Reset()` | clears rows, failure and hook (called before every scenario) |
+| `Fail(message)` | every later call fails with `message` until `Reset` |
+| `BeforeNextWrite(hook)` | runs `hook` once, right before the next `UpdateItem` or `TransactWriteItems` — the competing writer |
+| `Row(pk, sk)` / `Rows()` | decoded row / row count, for assertions |
 
-import (
-    "context"
-    "sync"
-    "github.com/aws/aws-sdk-go-v2/service/dynamodb"
-    "github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
-)
+Supported condition grammar: `attribute_exists(x)`, `attribute_not_exists(x)`, `#n = :v`, joined with `AND`. Update
+grammar: `SET #a = :v, #b = :w`. Anything else fails with `unsupported expression: …` — extend the fake and this
+skill together, never work around it in persistence.
 
-type DynamoDbTable struct {
-    PartitionKey string
-    SortKey      string
-    Items        []map[string]types.AttributeValue
-}
+## Steps
 
-type DynamoDbClient struct {
-    mu     sync.RWMutex
-    tables map[string]*DynamoDbTable
-}
+| Step | Use |
+|---|---|
+| `the dynamodb "<instance>" table contains` + JSON array of attribute maps | seed rows (write the full keys) |
+| `the dynamodb "<instance>" is unavailable` | store failure |
+| `another writer updates the dynamodb "<instance>" row "<pk>" "<sk>" attribute "<name>" to "<value>" before the next write` | lost update: the other writer also bumps `version` |
+| `another writer deletes the dynamodb "<instance>" row "<pk>" "<sk>" before the next write` | row deleted under a write |
+| `the dynamodb "<instance>" table should contain <n> rows` | row count (guard rows count) |
+| `the dynamodb "<instance>" row "<pk>" "<sk>" should have "<attribute>" equal to "<value>"` | attribute value, compared as text |
+| `the dynamodb "<instance>" row "<pk>" "<sk>" should not exist` | row absent |
 
-func NewDynamoDbClient() *DynamoDbClient {
-    return &DynamoDbClient{tables: make(map[string]*DynamoDbTable)}
-}
+Steps take attribute maps and keys, never the persistence model, so they stay generic for every entity in the table.
 
-func (d *DynamoDbClient) AddTable(name, partitionKey string, sortKey ...string) {
-    sk := ""
-    if len(sortKey) > 0 { sk = sortKey[0] }
-    d.tables[name] = &DynamoDbTable{PartitionKey: partitionKey, SortKey: sk}
-}
+## Adding an operation or an index
 
-func (d *DynamoDbClient) AddItem(tableName string, item map[string]types.AttributeValue) { ... }
-func (d *DynamoDbClient) GetItem(ctx context.Context, params *dynamodb.GetItemInput, ...) (*dynamodb.GetItemOutput, error) { ... }
-func (d *DynamoDbClient) PutItem(ctx context.Context, params *dynamodb.PutItemInput, ...) (*dynamodb.PutItemOutput, error) { ... }
-func (d *DynamoDbClient) DeleteItem(ctx context.Context, params *dynamodb.DeleteItemInput, ...) (*dynamodb.DeleteItemOutput, error) { ... }
-func (d *DynamoDbClient) Query(ctx context.Context, params *dynamodb.QueryInput, ...) (*dynamodb.QueryOutput, error) { ... }
-func (d *DynamoDbClient) Scan(ctx context.Context, params *dynamodb.ScanInput, ...) (*dynamodb.ScanOutput, error) { ... }
-func (d *DynamoDbClient) BatchGetItem(ctx context.Context, params *dynamodb.BatchGetItemInput, ...) (*dynamodb.BatchGetItemOutput, error) { ... }
-
-// Inspection methods
-func (d *DynamoDbClient) GetAllItems(tableName string) []map[string]types.AttributeValue { ... }
-func (d *DynamoDbClient) GetItemCount(tableName string) int { ... }
-
-func (d *DynamoDbClient) Reset() {
-    d.mu.Lock()
-    defer d.mu.Unlock()
-    for _, table := range d.tables {
-        table.Items = nil
-    }
-}
-```
-
-**Lifecycle:** The DynamoDB mock is created once and injected once in `InitializeScenario`. The `Reset()` method clears all items from all tables between BDD scenarios (preserving table definitions). The mock instance is never recreated or re-injected — only its internal state is cleared.
-
----
-
-- [ ] Follows the comments skill — no inline comments, no unnecessary Go doc comments (see comments.md)
+1. Add the method to `aws.DynamoDbApi` only if persistence calls it.
+2. Implement it in the fake with the same semantics as the service (conditions, return values, errors).
+3. Document it in the table above, and cover it with a scenario.

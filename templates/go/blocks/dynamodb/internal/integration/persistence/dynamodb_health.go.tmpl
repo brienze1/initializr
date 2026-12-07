@@ -1,0 +1,33 @@
+package persistence
+
+import (
+	"context"
+
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
+
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/pkg/aws"
+)
+
+type DynamoDbTable struct {
+	Client aws.DynamoDbApi
+	Name   string
+}
+
+type dynamoDbHealth struct {
+	tables map[string]DynamoDbTable
+}
+
+func NewDynamoDbHealth(tables map[string]DynamoDbTable) adapter.DatabaseHealth {
+	return &dynamoDbHealth{tables: tables}
+}
+
+func (d *dynamoDbHealth) Ping(ctx context.Context) map[string]bool {
+	status := make(map[string]bool, len(d.tables))
+	for name, table := range d.tables {
+		output, err := table.Client.DescribeTable(ctx, &dynamodb.DescribeTableInput{TableName: &table.Name})
+		status[name] = err == nil && output.Table != nil && output.Table.TableStatus == types.TableStatusActive
+	}
+	return status
+}

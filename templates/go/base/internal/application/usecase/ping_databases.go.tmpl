@@ -1,0 +1,9 @@
+[[- if .Instances -]]
+package usecase
+
+import "context"
+
+type PingDatabases interface {
+	Ping(ctx context.Context) map[string]bool
+}
+[[- end]]

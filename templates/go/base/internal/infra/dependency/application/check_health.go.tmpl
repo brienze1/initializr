@@ -1,0 +1,30 @@
+[[- if .Instances -]]
+package application
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/application/adapter"
+	"[[.Module]]/internal/application/service"
+	"[[.Module]]/internal/infra/dependency/integration"
+)
+
+var checkHealthServiceOnce sync.Once
+var checkHealthServiceInstance adapter.CheckHealthService
+
+func GetCheckHealthService() adapter.CheckHealthService {
+	if checkHealthServiceInstance == nil {
+		checkHealthServiceOnce.Do(func() {
+			checkHealthServiceInstance = service.NewCheckHealthService(
+[[- if .Databases]]
+				integration.GetDatabaseHealth(),
+[[- end]]
+[[- if .DynamoDbs]]
+				integration.GetDynamoDbHealth(),
+[[- end]]
+			)
+		})
+	}
+	return checkHealthServiceInstance
+}
+[[- end]]

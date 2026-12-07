@@ -13,6 +13,7 @@ type BlockInstance struct {
 	Options map[string]string
 	Block   string
 	Name    string
+	Family  string
 	Named   bool
 }
 

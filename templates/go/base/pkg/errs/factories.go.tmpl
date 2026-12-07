@@ -21,6 +21,12 @@ func NotFoundError(description, code string) BaseError {
 	return customError{statusCode: http.StatusNotFound, message: "not found", description: description, code: code}
 }
 
+[[ if eq .ItemsStore "dynamodb" -]]
+func ConflictError(description, code string) BaseError {
+	return customError{statusCode: http.StatusConflict, message: "conflict", description: description, code: code}
+}
+
+[[ end -]]
 [[ if or (eq (option "auth") "jwt") (has "http-client") -]]
 func ServerError(description, code string, status int) BaseError {
 	return customError{statusCode: status, message: "server error", description: description, code: code}

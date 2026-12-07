@@ -15,6 +15,9 @@ type Item struct {
 	Id          string
 	Name        string
 	Description string
+[[- if eq .ItemsStore "dynamodb"]]
+	Version     int64
+[[- end]]
 }
 
 func NewItem(name, description string) Item {

@@ -56,13 +56,17 @@ require (
 [[- if has "redis"]]
 	github.com/redis/go-redis/extra/redisotel/v9 v9.24.1
 [[- end]]
-[[- if has "s3"]]
+[[- if or (has "s3") .DynamoDbs]]
 	go.opentelemetry.io/contrib/instrumentation/github.com/aws/aws-sdk-go-v2/otelaws v0.72.0
 [[- end]]
 [[- end]]
-[[- if has "sqs" "s3"]]
+[[- if or (has "sqs" "s3") .DynamoDbs]]
 	github.com/aws/aws-sdk-go-v2 v1.48.0
 	github.com/aws/aws-sdk-go-v2/config v1.33.18
+[[- end]]
+[[- if .DynamoDbs]]
+	github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue v1.21.23
+	github.com/aws/aws-sdk-go-v2/service/dynamodb v1.74.1
 [[- end]]
 [[- if has "sqs"]]
 	github.com/aws/aws-sdk-go-v2/service/sqs v1.53.0

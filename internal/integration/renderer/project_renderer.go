@@ -59,10 +59,14 @@ func (p *projectRenderer) renderSource(source source, data renderContext, output
 			return errs.InternalServerError(err, "INIT-07500", "failed to read template "+file)
 		}
 		destination := path.Join(source.destination, strings.TrimPrefix(file, source.directory+"/"))
-		if !strings.Contains(destination, "__db") {
+		instances := data.Databases
+		switch {
+		case strings.Contains(destination, "__dynamodb__"):
+			instances = data.DynamoDbs
+		case !strings.Contains(destination, "__db"):
 			return p.addFile(destination, content, data, output)
 		}
-		for _, database := range data.Databases {
+		for _, database := range instances {
 			instanceData := data
 			instanceData.Db = database
 			if err := p.addFile(database.expand(destination), content, instanceData, output); err != nil {

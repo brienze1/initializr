@@ -1,0 +1,16 @@
+[[- if .Instances -]]
+package entity
+
+type Health struct {
+	Databases map[string]bool
+}
+
+func (h Health) IsUp() bool {
+	for _, up := range h.Databases {
+		if !up {
+			return false
+		}
+	}
+	return true
+}
+[[- end]]

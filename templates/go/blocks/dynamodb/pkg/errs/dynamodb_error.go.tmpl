@@ -1,0 +1,7 @@
+[[- if eq .ItemsStore "dynamodb" -]]
+package errs
+
+func DynamoDbError(err error) BaseError {
+	return InternalServerError(err, "IS-02500", "database error")
+}
+[[- end]]

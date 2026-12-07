@@ -1,0 +1,222 @@
+[[- if eq .ItemsStore "dynamodb" -]]
+#language: en
+#utf-8
+
+@all @items_dynamodb
+Feature: Items are stored single-table in DynamoDB with version checks and unique names
+
+[[ if or (eq (option "auth") "jwt") (has "http-client") -]]
+  Background:
+[[ end -]]
+[[ if eq (option "auth") "jwt" -]]
+    Given the header contains a token with the scopes "items:read items:write"
+[[ end -]]
+[[ if has "http-client" -]]
+    [[if eq (option "auth") "jwt"]]And[[else]]Given[[end]] the "POST" request to "/v1/validate-item" returns status 200 with the following response
+      """
+      {"valid": true}
+      """
+[[ end -]]
+
+  @dynamodb_create
+  Scenario: Creating an item writes the item row and its name guard
+    When I call "POST" "/v1/items" with the following payload
+      """
+      {"name": "Stored", "description": "In the table"}
+      """
+    Then the status returned should be 201
+    And I save the response field "id" as "item_id"
+    And the dynamodb "[[.PrimaryDb.Name]]" table should contain 2 rows
+    And the dynamodb "[[.PrimaryDb.Name]]" row "ITEM#{{item_id}}" "ITEM" should have "name" equal to "Stored"
+    And the dynamodb "[[.PrimaryDb.Name]]" row "ITEM#{{item_id}}" "ITEM" should have "version" equal to "1"
+    And the dynamodb "[[.PrimaryDb.Name]]" row "ITEM#{{item_id}}" "ITEM" should have "GSI1PK" equal to "ITEM"
+    And the dynamodb "[[.PrimaryDb.Name]]" row "ITEMNAME#Stored" "ITEMNAME" should have "item_id" equal to "{{item_id}}"
+
+  @dynamodb_read_seeded
+  Scenario: Items already in the table are read
+    Given the dynamodb "[[.PrimaryDb.Name]]" table contains
+      """
+      [{"PK": "ITEM#11111111-1111-1111-1111-111111111111", "SK": "ITEM", "GSI1PK": "ITEM", "GSI1SK": "ITEM#2024-01-01T00:00:00Z#11111111-1111-1111-1111-111111111111", "id": "11111111-1111-1111-1111-111111111111", "name": "Seeded", "description": "", "created_at": "2024-01-01T00:00:00Z", "updated_at": "2024-01-01T00:00:00Z", "version": 1}]
+      """
+    When I call "GET" "/v1/items/11111111-1111-1111-1111-111111111111"
+    Then the status returned should be 200
+    And the response should contain the field "name" equal to "Seeded"
+
+  @dynamodb_list_index
+  Scenario: Items are listed newest first through the index and name guards are never listed
+    Given the dynamodb "[[.PrimaryDb.Name]]" table contains
+      """
+      [
+        {"PK": "ITEM#11111111-1111-1111-1111-111111111111", "SK": "ITEM", "GSI1PK": "ITEM", "GSI1SK": "ITEM#2024-01-01T00:00:00Z#11111111-1111-1111-1111-111111111111", "id": "11111111-1111-1111-1111-111111111111", "name": "Older", "description": "", "created_at": "2024-01-01T00:00:00Z", "updated_at": "2024-01-01T00:00:00Z", "version": 1},
+        {"PK": "ITEM#22222222-2222-2222-2222-222222222222", "SK": "ITEM", "GSI1PK": "ITEM", "GSI1SK": "ITEM#2024-02-01T00:00:00Z#22222222-2222-2222-2222-222222222222", "id": "22222222-2222-2222-2222-222222222222", "name": "Newer", "description": "", "created_at": "2024-02-01T00:00:00Z", "updated_at": "2024-02-01T00:00:00Z", "version": 1},
+        {"PK": "ITEMNAME#Older", "SK": "ITEMNAME", "item_id": "11111111-1111-1111-1111-111111111111"}
+      ]
+      """
+    When I call "GET" "/v1/items"
+    Then the status returned should be 200
+    And the response should contain the field "items" array length equal to 2
+    And the response should contain the field "items.0.name" equal to "Newer"
+    And the response should contain the field "items.1.name" equal to "Older"
+
+  @dynamodb_update
+  Scenario: Updating an item without renaming it bumps its version and keeps its guard
+    Given I call "POST" "/v1/items" with the following payload
+      """
+      {"name": "Kept", "description": "Old"}
+      """
+    And I save the response field "id" as "item_id"
+    When I call "PUT" "/v1/items/{{item_id}}" with the following payload
+      """
+      {"name": "Kept", "description": "New"}
+      """
+    Then the status returned should be 200
+    And the dynamodb "[[.PrimaryDb.Name]]" row "ITEM#{{item_id}}" "ITEM" should have "description" equal to "New"
+    And the dynamodb "[[.PrimaryDb.Name]]" row "ITEM#{{item_id}}" "ITEM" should have "version" equal to "2"
+    And the dynamodb "[[.PrimaryDb.Name]]" row "ITEMNAME#Kept" "ITEMNAME" should have "item_id" equal to "{{item_id}}"
+    And the dynamodb "[[.PrimaryDb.Name]]" table should contain 2 rows
+
+  @dynamodb_rename
+  Scenario: Renaming an item moves its name guard
+    Given I call "POST" "/v1/items" with the following payload
+      """
+      {"name": "Before"}
+      """
+    And I save the response field "id" as "item_id"
+    When I call "PUT" "/v1/items/{{item_id}}" with the following payload
+      """
+      {"name": "After"}
+      """
+    Then the status returned should be 200
+    And the dynamodb "[[.PrimaryDb.Name]]" row "ITEMNAME#After" "ITEMNAME" should have "item_id" equal to "{{item_id}}"
+    And the dynamodb "[[.PrimaryDb.Name]]" row "ITEMNAME#Before" "ITEMNAME" should not exist
+    And the dynamodb "[[.PrimaryDb.Name]]" table should contain 2 rows
+
+  @dynamodb_delete
+  Scenario: Deleting an item removes the item and its name guard
+    Given I call "POST" "/v1/items" with the following payload
+      """
+      {"name": "Doomed"}
+      """
+    And I save the response field "id" as "item_id"
+    When I call "DELETE" "/v1/items/{{item_id}}"
+    Then the status returned should be 204
+    And the dynamodb "[[.PrimaryDb.Name]]" table should contain 0 rows
+
+  @dynamodb_stale_update
+  Scenario: An update that lost a race to another writer is rejected and the other writer's change survives
+    Given I call "POST" "/v1/items" with the following payload
+      """
+      {"name": "Contested", "description": "Original"}
+      """
+    And I save the response field "id" as "item_id"
+    And another writer updates the dynamodb "[[.PrimaryDb.Name]]" row "ITEM#{{item_id}}" "ITEM" attribute "description" to "Theirs" before the next write
+    When I call "PUT" "/v1/items/{{item_id}}" with the following payload
+      """
+      {"name": "Contested", "description": "Mine"}
+      """
+    Then the status returned should be 409
+    And the response should contain the field "error.code" equal to "ITM-12409"
+    And the dynamodb "[[.PrimaryDb.Name]]" row "ITEM#{{item_id}}" "ITEM" should have "description" equal to "Theirs"
+    And the dynamodb "[[.PrimaryDb.Name]]" row "ITEM#{{item_id}}" "ITEM" should have "version" equal to "2"
+
+  @dynamodb_stale_delete
+  Scenario: A delete that lost a race to another writer is rejected and the item is kept
+    Given I call "POST" "/v1/items" with the following payload
+      """
+      {"name": "Survivor"}
+      """
+    And I save the response field "id" as "item_id"
+    And another writer updates the dynamodb "[[.PrimaryDb.Name]]" row "ITEM#{{item_id}}" "ITEM" attribute "description" to "Changed" before the next write
+    When I call "DELETE" "/v1/items/{{item_id}}"
+    Then the status returned should be 409
+    And the response should contain the field "error.code" equal to "ITM-12409"
+    And the dynamodb "[[.PrimaryDb.Name]]" row "ITEM#{{item_id}}" "ITEM" should have "description" equal to "Changed"
+    And the dynamodb "[[.PrimaryDb.Name]]" row "ITEMNAME#Survivor" "ITEMNAME" should have "item_id" equal to "{{item_id}}"
+
+  @dynamodb_deleted_under_update
+  Scenario: An item deleted by another writer during an update answers not found
+    Given I call "POST" "/v1/items" with the following payload
+      """
+      {"name": "Vanishing"}
+      """
+    And I save the response field "id" as "item_id"
+    And another writer deletes the dynamodb "[[.PrimaryDb.Name]]" row "ITEM#{{item_id}}" "ITEM" before the next write
+    When I call "PUT" "/v1/items/{{item_id}}" with the following payload
+      """
+      {"name": "Vanishing", "description": "Too late"}
+      """
+    Then the status returned should be 404
+    And the response should contain the field "error.code" equal to "ITM-07404"
+    And the dynamodb "[[.PrimaryDb.Name]]" row "ITEM#{{item_id}}" "ITEM" should not exist
+
+  @dynamodb_duplicate_create
+  Scenario: Creating an item with a name another item holds is rejected
+    Given I call "POST" "/v1/items" with the following payload
+      """
+      {"name": "Unique"}
+      """
+    When I call "POST" "/v1/items" with the following payload
+      """
+      {"name": "Unique"}
+      """
+    Then the status returned should be 409
+    And the response should contain the field "error.code" equal to "ITM-13409"
+    And the dynamodb "[[.PrimaryDb.Name]]" table should contain 2 rows
+
+  @dynamodb_duplicate_rename
+  Scenario: Renaming an item to a name another item holds is rejected and both names are kept
+    Given I call "POST" "/v1/items" with the following payload
+      """
+      {"name": "Book"}
+      """
+    And I save the response field "id" as "book_id"
+    And I call "POST" "/v1/items" with the following payload
+      """
+      {"name": "Pen"}
+      """
+    And I save the response field "id" as "pen_id"
+    When I call "PUT" "/v1/items/{{pen_id}}" with the following payload
+      """
+      {"name": "Book"}
+      """
+    Then the status returned should be 409
+    And the response should contain the field "error.code" equal to "ITM-13409"
+    And the dynamodb "[[.PrimaryDb.Name]]" row "ITEM#{{pen_id}}" "ITEM" should have "name" equal to "Pen"
+    And the dynamodb "[[.PrimaryDb.Name]]" row "ITEMNAME#Book" "ITEMNAME" should have "item_id" equal to "{{book_id}}"
+    And the dynamodb "[[.PrimaryDb.Name]]" row "ITEMNAME#Pen" "ITEMNAME" should have "item_id" equal to "{{pen_id}}"
+
+  @dynamodb_name_released
+  Scenario: A name is free again once its item is renamed or deleted
+    Given I call "POST" "/v1/items" with the following payload
+      """
+      {"name": "Reused"}
+      """
+    And I save the response field "id" as "first_id"
+    And I call "PUT" "/v1/items/{{first_id}}" with the following payload
+      """
+      {"name": "Moved"}
+      """
+    When I call "POST" "/v1/items" with the following payload
+      """
+      {"name": "Reused"}
+      """
+    Then the status returned should be 201
+    And I save the response field "id" as "second_id"
+    When I call "DELETE" "/v1/items/{{second_id}}"
+    Then the status returned should be 204
+    When I call "POST" "/v1/items" with the following payload
+      """
+      {"name": "Reused"}
+      """
+    Then the status returned should be 201
+
+  @dynamodb_unavailable
+  Scenario: A store failure answers a database error
+    Given the dynamodb "[[.PrimaryDb.Name]]" is unavailable
+    When I call "POST" "/v1/items" with the following payload
+      """
+      {"name": "Lost"}
+      """
+    Then the status returned should be 500
+    And the response should contain the field "error.code" equal to "IS-02500"
+[[- end]]

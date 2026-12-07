@@ -1,0 +1,54 @@
+package steps
+
+import (
+	"fmt"
+
+	"github.com/cucumber/godog"
+)
+
+func registerThenDynamoDbSteps(ctx *godog.ScenarioContext, test *testUtils) {
+	ctx.Step(`^the dynamodb "([^"]*)" table should contain (\d+) rows$`, test.theDynamoDbTableShouldContainRows)
+	ctx.Step(
+		`^the dynamodb "([^"]*)" row "([^"]*)" "([^"]*)" should have "([^"]*)" equal to "([^"]*)"$`,
+		test.theDynamoDbRowShouldHaveEqualTo,
+	)
+	ctx.Step(`^the dynamodb "([^"]*)" row "([^"]*)" "([^"]*)" should not exist$`, test.theDynamoDbRowShouldNotExist)
+}
+
+func (t *testUtils) theDynamoDbTableShouldContainRows(instance string, count int) error {
+	table, err := t.dynamoDb(instance)
+	if err != nil {
+		return err
+	}
+	if actual := table.Rows(); actual != count {
+		return fmt.Errorf("dynamodb %q has %d rows, expected %d", instance, actual, count)
+	}
+	return nil
+}
+
+func (t *testUtils) theDynamoDbRowShouldHaveEqualTo(instance, pk, sk, attribute, expected string) error {
+	table, err := t.dynamoDb(instance)
+	if err != nil {
+		return err
+	}
+	pk, sk, expected = t.expand(pk), t.expand(sk), t.expand(expected)
+	row, found := table.Row(pk, sk)
+	if !found {
+		return fmt.Errorf("dynamodb %q has no row %q %q", instance, pk, sk)
+	}
+	if actual := fmt.Sprint(row[attribute]); actual != expected {
+		return fmt.Errorf("dynamodb %q row %q %q attribute %q is %q, expected %q", instance, pk, sk, attribute, actual, expected)
+	}
+	return nil
+}
+
+func (t *testUtils) theDynamoDbRowShouldNotExist(instance, pk, sk string) error {
+	table, err := t.dynamoDb(instance)
+	if err != nil {
+		return err
+	}
+	if _, found := table.Row(t.expand(pk), t.expand(sk)); found {
+		return fmt.Errorf("dynamodb %q row %q %q exists", instance, t.expand(pk), t.expand(sk))
+	}
+	return nil
+}

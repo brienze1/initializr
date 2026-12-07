@@ -1,0 +1,102 @@
+[[- if eq .ItemsStore "dynamodb" -]]
+package model
+
+import (
+	"time"
+
+	"[[.Module]]/internal/domain/entity"
+)
+
+type Item struct {
+[[- if has "s3"]]
+	Attachment  *ItemAttachment `json:"attachment"  dynamodbav:"attachment"`
+[[- end]]
+	CreatedAt   time.Time `json:"created_at"  dynamodbav:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"  dynamodbav:"updated_at"`
+	Pk          string    `json:"-"           dynamodbav:"PK"`
+	Sk          string    `json:"-"           dynamodbav:"SK"`
+	Gsi1Pk      string    `json:"-"           dynamodbav:"GSI1PK"`
+	Gsi1Sk      string    `json:"-"           dynamodbav:"GSI1SK"`
+	Id          string    `json:"id"          dynamodbav:"id"`
+	Name        string    `json:"name"        dynamodbav:"name"`
+	Description string    `json:"description" dynamodbav:"description"`
+	Version     int64     `json:"version"     dynamodbav:"version"`
+	Ttl         int64     `json:"-"           dynamodbav:"ttl,omitempty"`
+}
+
+[[- if has "s3"]]
+
+type ItemAttachment struct {
+	UploadedAt  time.Time `dynamodbav:"uploaded_at"`
+	FileName    string    `dynamodbav:"file_name"`
+	ContentType string    `dynamodbav:"content_type"`
+	Size        int64     `dynamodbav:"size"`
+}
+[[- end]]
+
+type ItemName struct {
+	Pk     string `dynamodbav:"PK"`
+	Sk     string `dynamodbav:"SK"`
+	ItemId string `dynamodbav:"item_id"`
+}
+
+func NewItem(item entity.Item) Item {
+	createdAt := item.CreatedAt.UTC()
+	return Item{
+		Pk:          "ITEM#" + item.Id,
+		Sk:          "ITEM",
+		Gsi1Pk:      "ITEM",
+		Gsi1Sk:      "ITEM#" + createdAt.Format(time.RFC3339Nano) + "#" + item.Id,
+		Id:          item.Id,
+		Name:        item.Name,
+		Description: item.Description,
+		CreatedAt:   createdAt,
+		UpdatedAt:   item.UpdatedAt.UTC(),
+		Version:     item.Version,
+[[- if has "s3"]]
+		Attachment:  NewItemAttachment(item.Attachment),
+[[- end]]
+	}
+}
+[[- if has "s3"]]
+
+func NewItemAttachment(attachment *entity.Attachment) *ItemAttachment {
+	if attachment == nil {
+		return nil
+	}
+	return &ItemAttachment{
+		FileName:    attachment.FileName,
+		ContentType: attachment.ContentType,
+		Size:        attachment.Size,
+		UploadedAt:  attachment.UploadedAt.UTC(),
+	}
+}
+[[- end]]
+
+func NewItemName(name, itemId string) ItemName {
+	return ItemName{Pk: "ITEMNAME#" + name, Sk: "ITEMNAME", ItemId: itemId}
+}
+
+func (i *Item) ToEntity() entity.Item {
+	return entity.Item{
+		Id:          i.Id,
+		Name:        i.Name,
+		Description: i.Description,
+		CreatedAt:   i.CreatedAt.UTC(),
+		UpdatedAt:   i.UpdatedAt.UTC(),
+		Version:     i.Version,
+[[- if has "s3"]]
+		Attachment:  i.Attachment.toEntity(),
+[[- end]]
+	}
+}
+[[- if has "s3"]]
+
+func (i *ItemAttachment) toEntity() *entity.Attachment {
+	if i == nil {
+		return nil
+	}
+	return &entity.Attachment{FileName: i.FileName, ContentType: i.ContentType, Size: i.Size, UploadedAt: i.UploadedAt.UTC()}
+}
+[[- end]]
+[[- end]]

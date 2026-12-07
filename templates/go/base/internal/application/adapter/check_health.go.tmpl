@@ -1,0 +1,13 @@
+[[- if .Instances -]]
+package adapter
+
+import (
+	"context"
+
+	"[[.Module]]/internal/domain/entity"
+)
+
+type CheckHealthService interface {
+	Check(ctx context.Context) entity.Health
+}
+[[- end]]

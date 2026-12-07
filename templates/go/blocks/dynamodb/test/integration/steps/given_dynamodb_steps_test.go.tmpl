@@ -1,0 +1,115 @@
+package steps
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strconv"
+
+	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
+	"github.com/cucumber/godog"
+
+	"[[.Module]]/test/integration/mock"
+)
+
+func registerGivenDynamoDbSteps(ctx *godog.ScenarioContext, test *testUtils) {
+	ctx.Step(`^the dynamodb "([^"]*)" table contains$`, test.theDynamoDbTableContains)
+	ctx.Step(`^the dynamodb "([^"]*)" is unavailable$`, test.theDynamoDbIsUnavailable)
+	ctx.Step(
+		`^another writer updates the dynamodb "([^"]*)" row "([^"]*)" "([^"]*)" attribute "([^"]*)" to "([^"]*)" before the next write$`,
+		test.anotherWriterUpdatesTheDynamoDbRowBeforeTheNextWrite,
+	)
+	ctx.Step(
+		`^another writer deletes the dynamodb "([^"]*)" row "([^"]*)" "([^"]*)" before the next write$`,
+		test.anotherWriterDeletesTheDynamoDbRowBeforeTheNextWrite,
+	)
+}
+
+func (t *testUtils) theDynamoDbTableContains(instance string, rows *godog.DocString) error {
+	table, err := t.dynamoDb(instance)
+	if err != nil {
+		return err
+	}
+	var records []map[string]any
+	if err := json.Unmarshal([]byte(t.expand(rows.Content)), &records); err != nil {
+		return err
+	}
+	name := table.Table()
+	for _, record := range records {
+		item, err := attributevalue.MarshalMap(record)
+		if err != nil {
+			return err
+		}
+		if _, err := table.PutItem(context.Background(), &dynamodb.PutItemInput{TableName: &name, Item: item}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (t *testUtils) theDynamoDbIsUnavailable(instance string) error {
+	table, err := t.dynamoDb(instance)
+	if err != nil {
+		return err
+	}
+	table.Fail("dynamodb unavailable")
+	return nil
+}
+
+func (t *testUtils) anotherWriterUpdatesTheDynamoDbRowBeforeTheNextWrite(instance, pk, sk, attribute, value string) error {
+	table, err := t.dynamoDb(instance)
+	if err != nil {
+		return err
+	}
+	pk, sk, value = t.expand(pk), t.expand(sk), t.expand(value)
+	name := table.Table()
+	table.BeforeNextWrite(func() {
+		current, found := table.Row(pk, sk)
+		if !found {
+			return
+		}
+		version, _ := current["version"].(float64)
+		_, _ = table.UpdateItem(context.Background(), &dynamodb.UpdateItemInput{
+			TableName:                &name,
+			Key:                      dynamoDbKey(pk, sk),
+			UpdateExpression:         stringPointer("SET #attribute = :value, #version = :version"),
+			ExpressionAttributeNames: map[string]string{"#attribute": attribute, "#version": "version"},
+			ExpressionAttributeValues: map[string]types.AttributeValue{
+				":value":   &types.AttributeValueMemberS{Value: value},
+				":version": &types.AttributeValueMemberN{Value: strconv.FormatInt(int64(version)+1, 10)},
+			},
+		})
+	})
+	return nil
+}
+
+func (t *testUtils) anotherWriterDeletesTheDynamoDbRowBeforeTheNextWrite(instance, pk, sk string) error {
+	table, err := t.dynamoDb(instance)
+	if err != nil {
+		return err
+	}
+	pk, sk = t.expand(pk), t.expand(sk)
+	name := table.Table()
+	table.BeforeNextWrite(func() {
+		_, _ = table.DeleteItem(context.Background(), &dynamodb.DeleteItemInput{TableName: &name, Key: dynamoDbKey(pk, sk)})
+	})
+	return nil
+}
+
+func (t *testUtils) dynamoDb(instance string) (*mock.DynamoDb, error) {
+	table, found := t.dynamoDbs[instance]
+	if !found {
+		return nil, fmt.Errorf("unknown dynamodb instance %q", instance)
+	}
+	return table, nil
+}
+
+func dynamoDbKey(pk, sk string) map[string]types.AttributeValue {
+	return map[string]types.AttributeValue{"PK": &types.AttributeValueMemberS{Value: pk}, "SK": &types.AttributeValueMemberS{Value: sk}}
+}
+
+func stringPointer(value string) *string {
+	return &value
+}

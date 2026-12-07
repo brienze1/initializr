@@ -88,6 +88,18 @@
       "instances": true
     },
     {
+      "id": "dynamodb",
+      "kind": "integration",
+      "status": "available",
+      "description": "DynamoDB single-table persistence with conditional writes; named instances (dynamodb:<name>) (in-memory DynamoDB in BDD)",
+      "options": [],
+      "skills": [
+        "dynamodb.md",
+        "mock-dynamodb.md"
+      ],
+      "instances": true
+    },
+    {
       "id": "redis",
       "kind": "integration",
       "status": "available",

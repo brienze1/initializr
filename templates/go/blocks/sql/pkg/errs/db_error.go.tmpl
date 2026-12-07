@@ -1,3 +1,4 @@
+[[- if eq .ItemsStore "sql" -]]
 package errs
 
 import (
@@ -17,3 +18,4 @@ func DbError(err error) BaseError {
 	}
 	return InternalServerError(err, "IS-01500", "database error")
 }
+[[- end]]

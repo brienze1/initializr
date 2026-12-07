@@ -8,6 +8,12 @@ import (
 	"github.com/brienze1/initializr/internal/domain/entity"
 )
 
+const (
+	itemsInMemory   = "memory"
+	itemsInSql      = "sql"
+	itemsInDynamoDb = "dynamodb"
+)
+
 type renderContext struct {
 	Options         map[string]string
 	optionOwners    map[string]string
@@ -15,7 +21,9 @@ type renderContext struct {
 	neutralOptions  []string
 	instanceAtoms   []string
 	pairings        []string
+	Instances       []databaseContext
 	Databases       []databaseContext
+	DynamoDbs       []databaseContext
 	PrimaryDb       databaseContext
 	OwnedDatabases  []databaseContext
 	Db              databaseContext
@@ -25,6 +33,7 @@ type renderContext struct {
 	PrefixLower     string
 	RepoSlug        string
 	RepoFlag        string
+	ItemsStore      string
 	Entrypoint      string
 	RuntimeBlock    string
 	Entrypoints     []string
@@ -56,10 +65,20 @@ func newRenderContext(request entity.GenerationRequest) renderContext {
 		instanceOptions: instanceOptionNames(request.Instances),
 		neutralOptions:  slices.Clone(request.NeutralOptions),
 		instanceAtoms:   instanceAtoms(request.Instances),
-		Databases:       newDatabaseContexts(request.Instances),
+		Instances:       newDatabaseContexts(request.Instances),
+		ItemsStore:      itemsInMemory,
 	}
-	if len(context.Databases) > 0 {
-		context.PrimaryDb = context.Databases[0]
+	for _, instance := range context.Instances {
+		switch {
+		case instance.Family == sqlFamily:
+			context.Databases = append(context.Databases, instance)
+		case instance.Kind == dynamoDbBlock:
+			context.DynamoDbs = append(context.DynamoDbs, instance)
+		}
+	}
+	if len(context.Instances) > 0 {
+		context.PrimaryDb = context.Instances[0]
+		context.ItemsStore = itemsStore(context.PrimaryDb)
 	}
 	for _, database := range context.Databases {
 		if database.Owned {
@@ -67,6 +86,13 @@ func newRenderContext(request entity.GenerationRequest) renderContext {
 		}
 	}
 	return context
+}
+
+func itemsStore(primary databaseContext) string {
+	if primary.Kind == dynamoDbBlock {
+		return itemsInDynamoDb
+	}
+	return itemsInSql
 }
 
 func blockIds(integrations []string) []string {
@@ -175,7 +201,7 @@ func (r renderContext) integrationAtom(integration string) string {
 func (r renderContext) lockSuffixes() []string {
 	suffixes := slices.Clone(r.instanceAtoms)
 	for _, integration := range r.Integrations {
-		if !slices.ContainsFunc(r.Databases, func(database databaseContext) bool { return database.Kind == integration }) {
+		if !slices.ContainsFunc(r.Instances, func(instance databaseContext) bool { return instance.Kind == integration }) {
 			suffixes = append(suffixes, r.integrationAtom(integration))
 		}
 	}

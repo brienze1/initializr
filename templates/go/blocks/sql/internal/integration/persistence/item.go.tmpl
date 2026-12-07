@@ -1,3 +1,4 @@
+[[- if eq .ItemsStore "sql" -]]
 package persistence
 
 import (
@@ -115,4 +116,5 @@ func (i *itemPersistence) evict(ctx context.Context, id string) {
 		logger.Error(ctx, err, "failed to evict cached item", map[string]any{"id": id})
 	}
 }
+[[- end]]
 [[- end]]

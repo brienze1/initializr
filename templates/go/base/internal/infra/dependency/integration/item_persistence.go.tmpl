@@ -4,14 +4,14 @@ import (
 	"sync"
 
 	"[[.Module]]/internal/infra/dependency/database"
-[[- if has "redis"]]
+[[- if or (has "redis") (eq .ItemsStore "dynamodb")]]
 	"[[.Module]]/internal/infra/properties"
 [[- end]]
 	"[[.Module]]/internal/integration/adapter"
-[[- if .Databases]]
-	"[[.Module]]/internal/integration/persistence"
-[[- else]]
+[[- if eq .ItemsStore "memory"]]
 	"[[.Module]]/internal/integration/persistence/memory"
+[[- else]]
+	"[[.Module]]/internal/integration/persistence"
 [[- end]]
 [[- if has "redis"]]
 	"[[.Module]]/pkg/logger"
@@ -25,7 +25,15 @@ var itemPersistenceInstance adapter.ItemPersistence
 func GetItemPersistence() adapter.ItemPersistence {
 	if itemPersistenceInstance == nil {
 		itemPersistenceOnce.Do(func() {
-[[- if .Databases]]
+[[- if eq .ItemsStore "dynamodb"]]
+			itemPersistenceInstance = persistence.NewItemPersistence(
+				database.Get[[.PrimaryDb.Title]]DynamoDb(),
+				properties.Properties().[[.PrimaryDb.Title]]DynamoDb.Table,
+[[- if has "redis"]]
+				redis.Redis(database.GetRedis(), properties.Properties().Application.ServiceName, logger.LoggerWrapper()),
+[[- end]]
+			)
+[[- else if eq .ItemsStore "sql"]]
 			itemPersistenceInstance = persistence.NewItemPersistence(
 				database.Get[[.PrimaryDb.Title]]Db(),
 [[- if has "redis"]]
