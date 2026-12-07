@@ -1,3 +1,4 @@
+[[- if has "sqs" "rabbitmq" -]]
 package itemeventtype
 
 import "[[.Module]]/internal/domain/enums"
@@ -7,3 +8,4 @@ const (
 	Updated enums.ItemEventType = "item.updated"
 	Deleted enums.ItemEventType = "item.deleted"
 )
+[[ end -]]

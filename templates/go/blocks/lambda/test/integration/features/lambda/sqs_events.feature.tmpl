@@ -1,0 +1,82 @@
+[[- if has "worker" -]]
+#language: en
+#utf-8
+
+@all @run_mode_lambda @lambda_sqs_events
+Feature: SQS events reach the message consumers and report every failed record
+[[- if or (eq (option "auth") "jwt") (has "http-client")]]
+
+  Background:
+[[- end]]
+[[- if eq (option "auth") "jwt"]]
+    Given the header contains a token with the scopes "items:read items:write"
+[[- end]]
+[[- if has "http-client"]]
+    [[if eq (option "auth") "jwt"]]And[[else]]Given[[end]] the "POST" request to "/v1/validate-item" returns status 200 with the following response
+      """
+      {"valid": true}
+      """
+[[- end]]
+
+  @lambda_sqs_events_created
+  Scenario: An item.create record creates the item
+    When the function receives an SQS event from queue "items.commands" with the records
+      | id  | type        | body                                              |
+      | m-1 | item.create | {"name": "Consumed", "description": "from a queue"} |
+    Then the batch item failures should be ""
+    When the function receives a "GET" request to "/v1/items"
+    Then the response should contain the field "items" array length equal to 1
+    And the response should contain the field "items.0.name" equal to "Consumed"
+
+  @lambda_sqs_events_partial
+  Scenario: Only the records that fail are reported, in event order
+    When the function receives an SQS event from queue "items.commands" with the records
+      | id  | type        | body               |
+      | m-1 | item.create | {"name": "First"}  |
+      | m-2 | item.remove | {"name": "Second"} |
+      | m-3 | item.create | {"name": ""}       |
+      | m-4 | item.create | not json           |
+      | m-5 | item.create | {"name": "Fifth"}  |
+    Then the batch item failures should be "m-2,m-3,m-4"
+    When the function receives a "GET" request to "/v1/items"
+    Then the response should contain the field "items" array length equal to 2
+
+  @lambda_sqs_events_unknown_queue
+  Scenario: A record from a queue without a consumer is reported as failed
+    When the function receives an SQS event from queue "items.unknown" with the records
+      | id  | type        | body              |
+      | m-1 | item.create | {"name": "Stray"} |
+    Then the batch item failures should be "m-1"
+
+  @lambda_sqs_events_empty
+  Scenario: An empty batch has no failures
+    When the function receives the following event
+      """
+      {"Records": []}
+      """
+    Then the function invocation should succeed
+[[- if has "sqs" "rabbitmq"]]
+
+  @lambda_sqs_events_server_error
+  Scenario: A record whose handler fails with a server error is reported for redelivery
+[[- if has "sqs"]]
+    Given the queue is unavailable
+[[- else]]
+    Given the broker is unavailable
+[[- end]]
+    When the function receives an SQS event from queue "items.commands" with the records
+      | id  | type        | body                |
+      | m-1 | item.create | {"name": "Retried"} |
+    Then the batch item failures should be "m-1"
+[[- end]]
+[[- if has "otel"]]
+
+  @lambda_sqs_events_span
+  Scenario: A consumed record records a consumer span
+    When the function receives an SQS event from queue "items.commands" with the records
+      | id  | type        | body               |
+      | m-1 | item.create | {"name": "Traced"} |
+    Then the batch item failures should be ""
+    And a span named "process items.commands" should have been recorded
+[[- end]]
+[[ end -]]

@@ -1,3 +1,4 @@
+[[- if has "sqs" "rabbitmq" -]]
 package usecase
 
 import (
@@ -10,3 +11,4 @@ import (
 type PublishItemEvent interface {
 	Publish(ctx context.Context, eventType enums.ItemEventType, item entity.Item) error
 }
+[[ end -]]

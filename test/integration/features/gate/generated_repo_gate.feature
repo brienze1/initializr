@@ -79,3 +79,41 @@ Feature: Generated repositories are green on arrival
       | --server gin --auth none --with email,otel,mysql,redis,sqs,http-client |
       | --server gin --auth none --with email,otel --email-provider resend |
       | --entrypoint api,worker --with email,rabbitmq,postgres --email-provider resend |
+
+  Scenario Outline: A Lambda repository generated with <with> is green and builds its bootstrap
+    When I run initializr with args "new go --name orders --module github.com/acme/orders <with> --dir repo --git -o json"
+    Then the exit code should be 0
+    When I run "make setup" in "repo"
+    Then the exit code should be 0
+    When I run "make validate" in "repo"
+    Then the exit code should be 0
+    When I run "git status --porcelain" in "repo"
+    Then the exit code should be 0
+    And the stdout should be empty
+    When I run "make bdd" in "repo"
+    Then the exit code should be 0
+    When I run "make unit" in "repo"
+    Then the exit code should be 0
+    Given I save the content of the file "repo/go.mod" as "go_mod"
+    And I save the content of the file "repo/go.sum" as "go_sum"
+    When I run "go mod tidy" in "repo"
+    Then the exit code should be 0
+    And the file "repo/go.mod" should have the saved content "go_mod"
+    And the file "repo/go.sum" should have the saved content "go_sum"
+    When I run "make build-lambda" in "repo"
+    Then the exit code should be 0
+    And the file "repo/bin/bootstrap" should exist
+
+    @gate
+    Examples:
+      | with                                                      |
+      | --runtime lambda                                          |
+      | --runtime lambda --entrypoint api,worker --with redis     |
+
+    @gate_full
+    Examples:
+      | with                                                                                  |
+      | --runtime lambda --server gin                                                         |
+      | --runtime lambda --server gin --entrypoint api,worker --with otel,postgres,sqs        |
+      | --runtime lambda --auth none --entrypoint api,worker --with rabbitmq,mysql            |
+      | --runtime lambda --with otel,http-client                                              |

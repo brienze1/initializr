@@ -7,7 +7,7 @@ import (
 [[- end]]
 	"fmt"
 	"slices"
-[[- if and (has "otel") (has "rabbitmq")]]
+[[- if and (has "otel") (has "rabbitmq" "lambda")]]
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -20,7 +20,7 @@ import (
 [[- if has "rabbitmq" "redis"]]
 	"[[.Module]]/internal/integration/adapter"
 [[- end]]
-[[- if has "rabbitmq"]]
+[[- if or (has "rabbitmq") (and (has "otel") (has "lambda"))]]
 	"[[.Module]]/internal/integration/message"
 [[- end]]
 )
@@ -29,6 +29,9 @@ const (
 	ModeApi    = "api"
 	ModeWorker = "worker"
 	ModeAll    = "all"
+[[- if has "lambda"]]
+	ModeLambda = "lambda"
+[[- end]]
 )
 [[- if has "rabbitmq"]]
 
@@ -42,7 +45,7 @@ type Consumer struct {
 func NewConsumer[T any](name string, port adapter.MessageConsumer[T], handler func(ctx context.Context, msg message.Message[T]) error) Consumer {
 	return Consumer{
 		name:   name,
-		start:  func(ctx context.Context) error { return port.Start(ctx, [[if has "otel"]]traced(name, handler)[[else]]handler[[end]]) },
+		start:  func(ctx context.Context) error { return port.Start(ctx, [[if has "otel"]]Traced(name, handler)[[else]]handler[[end]]) },
 		stop:   port.Stop,
 		status: port.Status,
 	}
@@ -63,14 +66,14 @@ func New(status StatusRecorder[[if has "rabbitmq"]], consumers []Consumer[[end]]
 
 func Validate() error {
 	mode := properties.Properties().Application.RunMode
-	if !slices.Contains([]string{ModeApi, ModeWorker, ModeAll}, mode) {
-		return fmt.Errorf("invalid RUN_MODE %q: use api, worker or all", mode)
+	if !slices.Contains([]string{ModeApi, ModeWorker, ModeAll[[if has "lambda"]], ModeLambda[[end]]}, mode) {
+		return fmt.Errorf("invalid RUN_MODE %q: use api, worker[[if has "lambda"]], all or lambda[[else]] or all[[end]]", mode)
 	}
 	return validateSchedules()
 }
 
 func Runs(mode string) bool {
-	return mode != ModeApi
+	return mode != ModeApi[[if has "lambda"]] && mode != ModeLambda[[end]]
 }
 
 func (w *Worker) Start(ctx context.Context) error {
@@ -93,11 +96,9 @@ func (w *Worker) Start(ctx context.Context) error {
 func (w *Worker) RunJob(ctx context.Context, name string) error {
 	return w.scheduler.run(ctx, name)
 }
-[[- if has "rabbitmq"]]
+[[- if and (has "otel") (has "rabbitmq" "lambda")]]
 
-[[- if has "otel"]]
-
-func traced[T any](
+func Traced[T any](
 	name string,
 	handler func(ctx context.Context, msg message.Message[T]) error,
 ) func(ctx context.Context, msg message.Message[T]) error {
@@ -117,6 +118,7 @@ func traced[T any](
 	}
 }
 [[- end]]
+[[- if has "rabbitmq"]]
 
 func (w *Worker) stopConsumers(ctx context.Context) error {
 	failures := make([]error, 0, len(w.consumers))

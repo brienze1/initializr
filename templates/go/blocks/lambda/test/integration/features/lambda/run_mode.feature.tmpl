@@ -1,0 +1,32 @@
+#language: en
+#utf-8
+
+@all @lambda_run_mode
+Feature: RUN_MODE selects the Lambda runtime
+
+  @lambda_run_mode_invalid
+  Scenario: An unknown run mode lists lambda among the allowed values
+    Then starting the application with "RUN_MODE" set to "banana" should fail with "[[if has "worker"]]use api, worker, all or lambda[[else]]use api or lambda[[end]]"
+
+  @run_mode_lambda @lambda_run_mode_unsupported
+  Scenario: A payload that is not a known event fails the invocation
+    When the function receives the following event
+      """
+      {"detail-type": "unknown"}
+      """
+    Then the function invocation should fail with "unsupported event"
+[[- if not (has "worker")]]
+
+  @run_mode_lambda @lambda_run_mode_no_worker
+  Scenario: Without the worker SQS and scheduled events are unsupported
+    When the function receives the following event
+      """
+      {"job": "count-items"}
+      """
+    Then the function invocation should fail with "unsupported event"
+    When the function receives the following event
+      """
+      {"Records": [{"messageId": "m-1", "eventSource": "aws:sqs", "body": "{}"}]}
+      """
+    Then the function invocation should fail with "unsupported event"
+[[- end]]

@@ -1,3 +1,4 @@
+[[- if has "sqs" "rabbitmq" -]]
 package dto
 
 import (
@@ -21,3 +22,4 @@ func NewItemEvent(eventType enums.ItemEventType, item entity.Item) ItemEvent {
 		Item:       NewItemPayload(item),
 	}
 }
+[[ end -]]

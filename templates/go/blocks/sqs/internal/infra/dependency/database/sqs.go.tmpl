@@ -30,7 +30,13 @@ func GetSqs() aws.SqsApi {
 			}
 			endpoint := properties.Properties().Aws.EndpointUrl
 			sqsInstance = sqs.NewFromConfig(awsConfig, func(options *sqs.Options) {
+[[- if has "lambda"]]
+				if endpoint != "" {
+					options.BaseEndpoint = &endpoint
+				}
+[[- else]]
 				options.BaseEndpoint = &endpoint
+[[- end]]
 			})
 			lifecycle.GetRegistry().Register("sqs", func(context.Context) error {
 				transport.CloseIdleConnections()

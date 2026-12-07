@@ -25,6 +25,7 @@ type renderContext struct {
 	RepoSlug        string
 	RepoFlag        string
 	Entrypoint      string
+	RuntimeBlock    string
 	Entrypoints     []string
 	Integrations    []string
 	Families        []string
@@ -44,6 +45,7 @@ func newRenderContext(request entity.GenerationRequest) renderContext {
 		RepoSlug:        slug,
 		RepoFlag:        repoFlag,
 		Entrypoint:      request.Entrypoint,
+		RuntimeBlock:    request.RuntimeBlockId(),
 		Entrypoints:     slices.Clone(request.Entrypoints),
 		Families:        slices.Clone(request.Families),
 		Integrations:    blockIds(request.Integrations),
@@ -102,7 +104,7 @@ func instanceAtoms(instances []entity.BlockInstance) []string {
 
 func (r renderContext) has(ids ...string) bool {
 	for _, id := range ids {
-		if slices.Contains(r.Entrypoints, id) || slices.Contains(r.Integrations, id) {
+		if slices.Contains(r.Entrypoints, id) || slices.Contains(r.Integrations, id) || (r.RuntimeBlock != "" && r.RuntimeBlock == id) {
 			return true
 		}
 	}
@@ -176,6 +178,9 @@ func (r renderContext) lockSuffixes() []string {
 		}
 	}
 	suffixes = append(suffixes, r.Entrypoints[1:]...)
+	if r.RuntimeBlock != "" {
+		suffixes = append(suffixes, r.RuntimeBlock)
+	}
 	slices.Sort(suffixes)
 	return suffixes
 }

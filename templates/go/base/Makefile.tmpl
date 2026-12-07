@@ -9,7 +9,7 @@ ifeq ($(GOBIN_DIR),)
 GOBIN_DIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: setup run[[if has "otel"]] build[[end]] validate sort-imports wrap-lines fix-struct-alignment vet check-imports check-dead-code dependency-check tests validate-coverage bdd unit[[if has "postgres" "mysql" "redis" "sqs" "rabbitmq"]] compose-up compose-down[[end]][[range .OwnedDatabases]] migrate-up[[if not .Primary]]-[[.Name]][[end]] migrate-down[[if not .Primary]]-[[.Name]][[end]][[end]]
+.PHONY: setup run[[if has "otel"]] build[[end]][[if has "lambda"]] build-lambda[[end]] validate sort-imports wrap-lines fix-struct-alignment vet check-imports check-dead-code dependency-check tests validate-coverage bdd unit[[if has "postgres" "mysql" "redis" "sqs" "rabbitmq"]] compose-up compose-down[[end]][[range .OwnedDatabases]] migrate-up[[if not .Primary]]-[[.Name]][[end]] migrate-down[[if not .Primary]]-[[.Name]][[end]][[end]]
 
 setup:
 	go install golang.org/x/tools/cmd/goimports@v0.52.0
@@ -25,6 +25,11 @@ run:
 
 build:
 	go build -ldflags "$(LDFLAGS)" -o server ./cmd/server
+[[- end]]
+[[- if has "lambda"]]
+
+build-lambda:
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags lambda.norpc -o bin/bootstrap ./cmd/server
 [[- end]]
 
 validate:
@@ -73,6 +78,9 @@ tests:
 	RUN_MODE=api go test ./test/integration/steps/ -count=1
 	RUN_MODE=worker go test ./test/integration/steps/ -count=1
 [[- end]]
+[[- if has "lambda"]]
+	RUN_MODE=lambda go test ./test/integration/steps/ -count=1
+[[- end]]
 	go tool cover -func coverage.out | tail -1
 
 validate-coverage:
@@ -87,6 +95,9 @@ bdd:
 [[- if has "worker"]]
 	RUN_MODE=api go test ./test/integration/steps/ -count=1 -scenarios="$(TAG)"
 	RUN_MODE=worker go test ./test/integration/steps/ -count=1 -scenarios="$(TAG)"
+[[- end]]
+[[- if has "lambda"]]
+	RUN_MODE=lambda go test ./test/integration/steps/ -count=1 -scenarios="$(TAG)"
 [[- end]]
 
 unit:

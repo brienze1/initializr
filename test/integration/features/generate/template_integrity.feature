@@ -20,6 +20,7 @@ Feature: Template trees stay consistent with the catalog
       | http-client |
       | otel        |
       | email       |
+      | lambda      |
 
   @template_block_skills
   Scenario Outline: The <block> block ships its skill set
@@ -45,12 +46,13 @@ Feature: Template trees stay consistent with the catalog
       | worker    | consumers.md        |
       | worker    | jobs.md             |
       | otel      | telemetry.md        |
+      | lambda    | lambda.md           |
 
   @template_catalog_overlays
   Scenario: Every available block in the catalog has an overlay folder
     When I run initializr with args "catalog -o json"
     Then the exit code should be 0
-    And the stdout JSON array "result.languages.0.blocks" should have 10 items where "status" is "available"
+    And the stdout JSON array "result.languages.0.blocks" should have 11 items where "status" is "available"
     And the directory "{{repo}}/templates/go/blocks/api" should exist
     And the directory "{{repo}}/templates/go/blocks/postgres" should exist
     And the directory "{{repo}}/templates/go/blocks/mysql" should exist
@@ -60,6 +62,8 @@ Feature: Template trees stay consistent with the catalog
     And the directory "{{repo}}/templates/go/blocks/sqs" should exist
     And the directory "{{repo}}/templates/go/blocks/http-client" should exist
     And the directory "{{repo}}/templates/go/blocks/otel" should exist
+    And the directory "{{repo}}/templates/go/blocks/email" should exist
+    And the directory "{{repo}}/templates/go/blocks/lambda" should exist
 
   @template_option_overlays
   Scenario Outline: The server option <value> has an overlay and its rest-router skill
@@ -82,6 +86,11 @@ Feature: Template trees stay consistent with the catalog
       | atom |
       | api.auth-jwt.server-fiber |
       | api.auth-jwt.server-fiber+http-client |
+      | api.auth-jwt.server-fiber+lambda |
+      | api.auth-jwt.server-fiber+lambda+otel |
+      | api.auth-jwt.server-gin+lambda |
+      | api.auth-none.server-fiber+lambda |
+      | api.auth-none.server-gin+lambda+otel |
       | api.auth-jwt.server-fiber+mysql.db-schema-external |
       | api.auth-jwt.server-fiber+mysql.db-schema-owned |
       | api.auth-jwt.server-fiber+postgres.db-schema-external |

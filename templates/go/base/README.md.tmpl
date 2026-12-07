@@ -46,6 +46,25 @@ Without a database block, items live in an in-process store and are lost when th
 `/health`) or `all` (both, the default). `/health` reports the mode, each consumer (`running`, `reconnecting`,
 `stopped`) and each job's last outcome, and answers 503 while a consumer is not running.
 [[- end]]
+[[- if has "lambda"]]
+
+### Run on AWS Lambda
+
+The same binary runs on AWS Lambda (`provided.al2023`, `arm64`) when `RUN_MODE=lambda`; `api`[[if has "worker"]] and
+`all`[[end]] keep serving plain HTTP on `PORT` for local stacks. One handler serves every event:
+
+| Event | Goes to |
+|---|---|
+| Function URL request (payload v2) | the HTTP router, same route groups, middlewares and controllers |
+[[- if has "worker"]]
+| SQS batch from the `ITEMS_COMMANDS_QUEUE` queue | the `item.create` consumer; every failed record is returned in `batchItemFailures` (enable `ReportBatchItemFailures` and a redrive policy to a dead-letter queue) |
+| `{"job":"count-items"}` (EventBridge Scheduler) | the job runner; an unknown job fails the invocation |
+[[- end]]
+
+Build the deployable with `make build-lambda` (`bin/bootstrap`, `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 -tags lambda.norpc`)
+and set `RUN_MODE=lambda` in the function's environment. Leave `AWS_ENDPOINT_URL` unset there so AWS clients reach the
+real regional endpoints.
+[[- end]]
 [[- if has "sqs" "rabbitmq"]]
 
 If an event cannot be published after a change was stored, the request fails with 500 and the change stays stored.
@@ -61,7 +80,9 @@ All configuration comes from environment variables; `.env.example` lists them wi
 | `PORT` | `8080` | HTTP port |
 | `SERVICE_NAME` | `[[.Name]]` | service name in logs[[if has "redis"]] and cache keys[[end]] |
 [[- if has "worker"]]
-| `RUN_MODE` | `all` | `api`, `worker` or `all` |
+| `RUN_MODE` | `all` | `api`, `worker` or `all`[[if has "lambda"]], or `lambda` on AWS Lambda[[end]] |
+[[- else if has "lambda"]]
+| `RUN_MODE` | `api` | `api`, or `lambda` on AWS Lambda |
 [[- end]]
 | `LOG_LEVEL` | `INFO` | `OFF`, `ERROR`, `INFO` or `DEBUG` |
 | `SHUTDOWN_TIMEOUT` | `10s` | on SIGTERM/SIGINT, how long the service waits for in-flight requests before it closes its connections |
@@ -82,7 +103,7 @@ All configuration comes from environment variables; `.env.example` lists them wi
 | `REDIS_ADDR` | `localhost:6379` | Redis address |
 [[- end]]
 [[- if has "sqs"]]
-| `AWS_REGION` / `AWS_ENDPOINT_URL` / `ITEMS_QUEUE_URL` | `us-east-1` / `http://localhost:9324` / local queue | SQS settings (the endpoint points at the local emulator) |
+| `AWS_REGION` / `AWS_ENDPOINT_URL` / `ITEMS_QUEUE_URL` | `us-east-1` / [[if has "lambda"]]empty[[else]]`http://localhost:9324`[[end]] / local queue | SQS settings ([[if has "lambda"]]set the endpoint to `http://localhost:9324` locally; unset, the real AWS endpoint is used[[else]]the endpoint points at the local emulator[[end]]) |
 [[- end]]
 [[- if has "rabbitmq"]]
 | `RABBITMQ_URL` | `amqp://guest:guest@localhost:5672/` | broker address (local default only); the connection reconnects with backoff |
@@ -92,6 +113,9 @@ All configuration comes from environment variables; `.env.example` lists them wi
 | `ITEMS_COMMANDS_PREFETCH` / `_CONCURRENCY` | `10` / `1` | unacknowledged messages per consumer and parallel handlers |
 | `ITEMS_COMMANDS_MAX_RETRIES` / `_RETRY_DELAY` | `3` / `5s` | retries after the first delivery, and the wait between them, before a message is dead-lettered |
 [[- end]]
+[[- end]]
+[[- if and (has "lambda") (has "worker") (not (has "rabbitmq"))]]
+| `ITEMS_COMMANDS_QUEUE` | `items.commands` | name of the SQS queue whose events carry item commands (compared verbatim with the event source) |
 [[- end]]
 [[- if has "worker"]]
 | `JOB_COUNT_ITEMS_SCHEDULE` | `*/5 * * * *` | cron schedule (5 fields or `@every 1h`) of the `count-items` job |

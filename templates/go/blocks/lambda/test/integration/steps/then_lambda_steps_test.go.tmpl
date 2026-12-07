@@ -1,0 +1,68 @@
+package steps
+
+import (
+	"fmt"
+[[- if has "worker"]]
+	"slices"
+[[- end]]
+	"strings"
+
+	"github.com/cucumber/godog"
+)
+
+func registerThenLambdaSteps(ctx *godog.ScenarioContext, test *testUtils) {
+	ctx.Step(`^the function invocation should fail with "([^"]*)"$`, test.theFunctionInvocationShouldFailWith)
+	ctx.Step(`^the function invocation should succeed$`, test.theFunctionInvocationShouldSucceed)
+[[- if has "worker"]]
+	ctx.Step(`^the batch item failures should be "([^"]*)"$`, test.theBatchItemFailuresShouldBe)
+[[- end]]
+}
+
+func (t *testUtils) theFunctionInvocationShouldFailWith(expected string) error {
+	message, failed := t.invocationError()
+	if !failed || !strings.Contains(message, t.expand(expected)) {
+		return fmt.Errorf("expected the invocation to fail with %q, got %v", t.expand(expected), t.response)
+	}
+	return nil
+}
+
+func (t *testUtils) theFunctionInvocationShouldSucceed() error {
+	if message, failed := t.invocationError(); failed {
+		return fmt.Errorf("expected the invocation to succeed, it failed with %q", message)
+	}
+	return nil
+}
+
+func (t *testUtils) invocationError() (string, bool) {
+	if t.response == nil || t.response.status != 0 {
+		return "", false
+	}
+	message, err := jsonPath(t.response.body, "error")
+	return render(message), err == nil
+}
+[[- if has "worker"]]
+
+func (t *testUtils) theBatchItemFailuresShouldBe(expected string) error {
+	if err := t.theFunctionInvocationShouldSucceed(); err != nil {
+		return err
+	}
+	failures, err := jsonPath(t.response.body, "batchItemFailures")
+	if err != nil {
+		return err
+	}
+	items, _ := failures.([]any)
+	actual := make([]string, 0, len(items))
+	for _, item := range items {
+		identifier, _ := jsonPath(item, "itemIdentifier")
+		actual = append(actual, render(identifier))
+	}
+	wanted := []string{}
+	if expected != "" {
+		wanted = strings.Split(t.expand(expected), ",")
+	}
+	if !slices.Equal(actual, wanted) {
+		return fmt.Errorf("expected the batch item failures %v, got %v", wanted, actual)
+	}
+	return nil
+}
+[[- end]]

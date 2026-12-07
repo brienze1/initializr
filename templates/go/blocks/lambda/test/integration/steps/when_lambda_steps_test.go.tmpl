@@ -1,0 +1,145 @@
+package steps
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"net/http"
+	"strings"
+
+	"github.com/cucumber/godog"
+
+	serverDependency "[[.Module]]/internal/infra/dependency/server"
+)
+
+type functionUrlResponse struct {
+	Headers         map[string]string `json:"headers"`
+	Body            string            `json:"body"`
+	StatusCode      int               `json:"statusCode"`
+	IsBase64Encoded bool              `json:"isBase64Encoded"`
+}
+
+func registerWhenLambdaSteps(ctx *godog.ScenarioContext, test *testUtils) {
+	ctx.Step(`^the function receives a "([^"]*)" request to "([^"]*)"$`, test.theFunctionReceivesARequestTo)
+	ctx.Step(`^the function receives a "([^"]*)" request to "([^"]*)" with the following payload$`, test.theFunctionReceivesARequestWithPayload)
+	ctx.Step(
+		`^the function receives a "([^"]*)" request to "([^"]*)" with the following base64 payload$`,
+		test.theFunctionReceivesARequestWithBase64Payload,
+	)
+	ctx.Step(`^the function receives a "([^"]*)" request to "([^"]*)" with the cookies "([^"]*)"$`, test.theFunctionReceivesARequestWithCookies)
+	ctx.Step(`^the function receives the following event$`, test.theFunctionReceivesTheFollowingEvent)
+[[- if has "worker"]]
+	ctx.Step(`^the function receives an SQS event from queue "([^"]*)" with the records$`, test.theFunctionReceivesAnSqsEventWithTheRecords)
+[[- end]]
+}
+
+func (t *testUtils) theFunctionReceivesARequestTo(method, path string) error {
+	return t.invokeFunctionUrl(method, path, "", false, nil)
+}
+
+func (t *testUtils) theFunctionReceivesARequestWithPayload(method, path string, payload *godog.DocString) error {
+	return t.invokeFunctionUrl(method, path, t.expand(payload.Content), false, nil)
+}
+
+func (t *testUtils) theFunctionReceivesARequestWithBase64Payload(method, path string, payload *godog.DocString) error {
+	return t.invokeFunctionUrl(method, path, base64.StdEncoding.EncodeToString([]byte(t.expand(payload.Content))), true, nil)
+}
+
+func (t *testUtils) theFunctionReceivesARequestWithCookies(method, path, cookies string) error {
+	return t.invokeFunctionUrl(method, path, "", false, strings.Split(t.expand(cookies), "; "))
+}
+
+func (t *testUtils) theFunctionReceivesTheFollowingEvent(event *godog.DocString) error {
+	return t.invoke(json.RawMessage(t.expand(event.Content)))
+}
+
+[[- if has "worker"]]
+
+func (t *testUtils) theFunctionReceivesAnSqsEventWithTheRecords(queue string, table *godog.Table) error {
+	records := make([]map[string]any, 0, len(table.Rows)-1)
+	columns := table.Rows[0].Cells
+	for _, row := range table.Rows[1:] {
+		values := map[string]string{}
+		for index, cell := range row.Cells {
+			values[columns[index].Value] = t.expand(cell.Value)
+		}
+		records = append(records, map[string]any{
+			"messageId":         values["id"],
+			"body":              values["body"],
+			"eventSource":       "aws:sqs",
+			"eventSourceARN":    "arn:aws:sqs:us-east-1:000000000000:" + t.expand(queue),
+			"messageAttributes": map[string]any{"type": map[string]any{"stringValue": values["type"], "dataType": "String"}},
+		})
+	}
+	event, err := json.Marshal(map[string]any{"Records": records})
+	if err != nil {
+		return err
+	}
+	return t.invoke(event)
+}
+[[- end]]
+
+func (t *testUtils) invokeFunctionUrl(method, path, body string, base64Encoded bool, cookies []string) error {
+	rawPath, rawQuery, _ := strings.Cut(t.expand(path), "?")
+	headers := map[string]string{"content-type": "application/json"}
+	for name, value := range t.headers {
+		headers[strings.ToLower(name)] = value
+	}
+	event, err := json.Marshal(map[string]any{
+		"version":         "2.0",
+		"rawPath":         rawPath,
+		"rawQueryString":  rawQuery,
+		"headers":         headers,
+		"cookies":         cookies,
+		"body":            body,
+		"isBase64Encoded": base64Encoded,
+		"requestContext":  map[string]any{"http": map[string]any{"method": method, "path": rawPath, "sourceIp": "203.0.113.10"}},
+	})
+	if err != nil {
+		return err
+	}
+	return t.invoke(event)
+}
+
+func (t *testUtils) invoke(event json.RawMessage) error {
+	result, err := serverDependency.GetLambdaHandler().Invoke(context.Background(), event)
+	if err != nil {
+		t.response = &response{body: map[string]any{"error": err.Error()}, headers: http.Header{}}
+		return nil
+	}
+	content, err := json.Marshal(result)
+	if err != nil {
+		return err
+	}
+	var functionUrl functionUrlResponse
+	if json.Unmarshal(content, &functionUrl) == nil && functionUrl.StatusCode != 0 {
+		return t.recordFunctionUrlResponse(functionUrl)
+	}
+	body, err := parseJSON(content)
+	if err != nil {
+		return err
+	}
+	t.response = &response{status: http.StatusOK, body: body, headers: http.Header{}}
+	return nil
+}
+
+func (t *testUtils) recordFunctionUrlResponse(functionUrl functionUrlResponse) error {
+	content := []byte(functionUrl.Body)
+	if functionUrl.IsBase64Encoded {
+		decoded, err := base64.StdEncoding.DecodeString(functionUrl.Body)
+		if err != nil {
+			return err
+		}
+		content = decoded
+	}
+	body, err := parseJSON(content)
+	if err != nil {
+		return err
+	}
+	headers := http.Header{}
+	for name, value := range functionUrl.Headers {
+		headers.Set(name, value)
+	}
+	t.response = &response{status: functionUrl.StatusCode, body: body, headers: headers}
+	return nil
+}

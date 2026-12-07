@@ -11,6 +11,9 @@ import (
 	"[[.Module]]/internal/infra/dependency/telemetry"
 [[- end]]
 	"[[.Module]]/internal/infra/properties"
+[[- if has "lambda"]]
+	"[[.Module]]/internal/infra/server/lambda"
+[[- end]]
 [[- if has "worker"]]
 	"[[.Module]]/internal/infra/server/worker"
 [[- end]]
@@ -27,9 +30,19 @@ func Start(ctx context.Context) error {
 	if err := worker.Validate(); err != nil {
 		return err
 	}
+[[- else if has "lambda"]]
+	if err := lambda.Validate(); err != nil {
+		return err
+	}
 [[- end]]
 [[- if has "otel"]]
 	telemetry.GetTracerProvider()
+[[- end]]
+[[- if has "lambda"]]
+	if properties.Properties().Application.RunMode == lambda.ModeLambda {
+		lambda.Run(ctx, server.GetLambdaHandler(), shutdown)
+		return nil
+	}
 [[- end]]
 	port := properties.Properties().Application.Port
 	app := server.GetApp()

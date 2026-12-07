@@ -1,0 +1,56 @@
+package lambda
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"net"
+	"net/http"
+	"strings"
+
+	"github.com/aws/aws-lambda-go/events"
+)
+
+func (h *Handler) serveFunctionUrl(ctx context.Context, payload json.RawMessage) (events.LambdaFunctionURLResponse, error) {
+	var event events.LambdaFunctionURLRequest
+	if err := json.Unmarshal(payload, &event); err != nil {
+		return events.LambdaFunctionURLResponse{}, errUnsupportedEvent
+	}
+	request, err := newRequest(ctx, event)
+	if err != nil {
+		return events.LambdaFunctionURLResponse{}, err
+	}
+	writer := newResponseWriter()
+	h.http.ServeHTTP(writer, request)
+	return writer.functionUrlResponse(), nil
+}
+
+func newRequest(ctx context.Context, event events.LambdaFunctionURLRequest) (*http.Request, error) {
+	body := []byte(event.Body)
+	if event.IsBase64Encoded {
+		decoded, err := base64.StdEncoding.DecodeString(event.Body)
+		if err != nil {
+			return nil, err
+		}
+		body = decoded
+	}
+	target := event.RawPath
+	if event.RawQueryString != "" {
+		target += "?" + event.RawQueryString
+	}
+	request, err := http.NewRequestWithContext(ctx, event.RequestContext.HTTP.Method, target, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	for name, value := range event.Headers {
+		request.Header.Set(name, value)
+	}
+	if len(event.Cookies) > 0 {
+		request.Header.Set("Cookie", strings.Join(event.Cookies, "; "))
+	}
+	request.Host = request.Header.Get("Host")
+	request.RequestURI = target
+	request.RemoteAddr = net.JoinHostPort(event.RequestContext.HTTP.SourceIP, "0")
+	return request, nil
+}

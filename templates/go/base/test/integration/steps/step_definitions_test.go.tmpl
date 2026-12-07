@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
-[[- if has "worker"]]
+[[- if has "worker" "lambda"]]
 	"strings"
 [[- end]]
 	"sync"
@@ -110,7 +110,7 @@ func TestFeatures(t *testing.T) {
 		Options: &godog.Options{
 			Format:   "pretty",
 			Paths:    []string{"../features"},
-			Tags:     [[if has "worker"]]runModeTags(tags)[[else]]tags[[end]],
+			Tags:     [[if has "worker" "lambda"]]runModeTags(tags)[[else]]tags[[end]],
 			Strict:   true,
 			TestingT: t,
 		},
@@ -119,12 +119,12 @@ func TestFeatures(t *testing.T) {
 		t.Fatal("non-zero status returned, failed to run feature tests")
 	}
 }
-[[- if has "worker"]]
+[[- if has "worker" "lambda"]]
 
 func runModeTags(tags string) string {
 	mode := os.Getenv("RUN_MODE")
 	if mode == "" {
-		return strings.TrimPrefix(tags+" && ~@run_mode_api && ~@run_mode_worker", " && ")
+		return strings.TrimPrefix(tags+"[[if has "worker"]] && ~@run_mode_api && ~@run_mode_worker[[end]][[if has "lambda"]] && ~@run_mode_lambda[[end]]", " && ")
 	}
 	if tags == "" {
 		return "@run_mode_" + mode
@@ -250,13 +250,17 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 [[- if has "worker"]]
 	registerGivenWorkerSteps(ctx, test)
 [[- end]]
-[[- if has "worker" "email"]]
+[[- if has "worker" "email" "lambda"]]
 	registerGivenStartSteps(ctx, test)
 [[- end]]
 [[- if has "email"]]
 	registerGivenEmailSteps(ctx, test)
 [[- end]]
 	registerWhenHttpSteps(ctx, test)
+[[- if has "lambda"]]
+	registerWhenLambdaSteps(ctx, test)
+	registerThenLambdaSteps(ctx, test)
+[[- end]]
 	registerThenResponseSteps(ctx, test)
 	registerThenApiSteps(ctx, test)
 [[- if has "worker"]]
@@ -367,6 +371,11 @@ func (t *testUtils) resetEnv() error {
 }
 
 func (t *testUtils) startApp() error {
+[[- if has "lambda"]]
+	if os.Getenv("RUN_MODE") == "lambda" {
+		return nil
+	}
+[[- end]]
 	serverInit.Do(func() {
 		go func() {
 			_ = application.Start(context.Background())

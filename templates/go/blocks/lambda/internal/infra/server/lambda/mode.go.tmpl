@@ -1,0 +1,37 @@
+package lambda
+
+import (
+	"context"
+[[- if not (has "worker")]]
+	"fmt"
+	"slices"
+[[- end]]
+
+	awslambda "github.com/aws/aws-lambda-go/lambda"
+[[- if not (has "worker")]]
+
+	"[[.Module]]/internal/infra/properties"
+[[- end]]
+)
+
+const ModeLambda = "lambda"
+[[- if not (has "worker")]]
+
+const ModeApi = "api"
+
+func Validate() error {
+	mode := properties.Properties().Application.RunMode
+	if !slices.Contains([]string{ModeApi, ModeLambda}, mode) {
+		return fmt.Errorf("invalid RUN_MODE %q: use api or lambda", mode)
+	}
+	return nil
+}
+[[- end]]
+
+func Run(ctx context.Context, handler *Handler, shutdown func() error) {
+	awslambda.StartWithOptions(
+		handler.Invoke,
+		awslambda.WithContext(ctx),
+		awslambda.WithEnableSIGTERM(func() { _ = shutdown() }),
+	)
+}

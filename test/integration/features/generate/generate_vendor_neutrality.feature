@@ -26,6 +26,8 @@ Feature: Generated repositories name no vendor beyond the modules they import
       | --with email                                                                                          | server=fiber,auth=jwt,email                                                     |
       | --with email --email-provider resend                                                                  | server=fiber,auth=jwt,email,email-provider=resend                               |
       | --server gin --entrypoint api,worker --with postgres,mysql:b,redis,sqs,http-client,rabbitmq,otel      | server=gin,auth=jwt,worker,postgres,mysql,redis,sqs,http-client,rabbitmq,otel   |
+      | --runtime lambda                                                                                      | server=fiber,auth=jwt,lambda                                                    |
+      | --runtime lambda --server gin --entrypoint api,worker --with redis,otel                               | server=gin,auth=jwt,worker,lambda,redis,otel                                    |
 
   @vendor_neutrality_scope_guard
   Scenario: A selected block keeps its vendor-specific guidance

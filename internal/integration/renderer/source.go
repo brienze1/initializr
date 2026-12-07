@@ -18,6 +18,9 @@ func sourcesFor(context renderContext, language string) []source {
 	for _, entrypoint := range context.Entrypoints {
 		sources = append(sources, blockSources(root, entrypoint)...)
 	}
+	if context.RuntimeBlock != "" {
+		sources = append(sources, blockSources(root, context.RuntimeBlock)...)
+	}
 	for _, name := range context.optionNames() {
 		value := context.option(name)
 		sources = append(sources,
