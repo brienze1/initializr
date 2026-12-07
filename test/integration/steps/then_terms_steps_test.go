@@ -35,9 +35,16 @@ func registerThenTermSteps(ctx *godog.ScenarioContext, test *testUtils) {
 }
 
 func (t *testUtils) noFileUnderShouldContainATermNotAllowedBy(dir, fixtureName, selection string) error {
-	fixture, err := t.loadTermFixture(fixtureName)
+	content, err := os.ReadFile(filepath.Join(t.repo, "test", "integration", "testdata", fixtureName+".json"))
 	if err != nil {
 		return err
+	}
+	var fixture termFixture
+	if err := json.Unmarshal(content, &fixture); err != nil {
+		return fmt.Errorf("fixture %q is not valid JSON: %w", fixtureName, err)
+	}
+	for i := range fixture.Terms {
+		fixture.Terms[i].expression = regexp.MustCompile(`\b` + regexp.QuoteMeta(fixture.Terms[i].Term) + `\b`)
 	}
 	tokens := strings.Split(selection, ",")
 	root := t.path(dir)
@@ -63,21 +70,6 @@ func (t *testUtils) noFileUnderShouldContainATermNotAllowedBy(dir, fixtureName, 
 		return fmt.Errorf("%d terms not allowed by %q:\n%s", len(findings), selection, strings.Join(findings, "\n"))
 	}
 	return nil
-}
-
-func (t *testUtils) loadTermFixture(name string) (*termFixture, error) {
-	content, err := os.ReadFile(filepath.Join(t.repo, "test", "integration", "testdata", name+".json"))
-	if err != nil {
-		return nil, err
-	}
-	var fixture termFixture
-	if err := json.Unmarshal(content, &fixture); err != nil {
-		return nil, fmt.Errorf("fixture %q is not valid JSON: %w", name, err)
-	}
-	for i := range fixture.Terms {
-		fixture.Terms[i].expression = regexp.MustCompile(`\b` + regexp.QuoteMeta(fixture.Terms[i].Term) + `\b`)
-	}
-	return &fixture, nil
 }
 
 func (f *termFixture) findings(file, content string, tokens []string) []string {

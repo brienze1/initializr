@@ -46,7 +46,20 @@ func (t *targetPersistence) Inspect(ctx context.Context, request entity.Generati
 	}
 	state := entity.TargetState{Path: absolute, Exists: true, IsDirectory: info.IsDir()}
 	if state.IsDirectory {
-		if state.Entries, err = listFiles(absolute); err != nil {
+		state.Entries = []string{}
+		err = filepath.WalkDir(absolute, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() {
+				return err
+			}
+			relative, err := filepath.Rel(absolute, path)
+			if err != nil {
+				return err
+			}
+			state.Entries = append(state.Entries, filepath.ToSlash(relative))
+			return nil
+		})
+		slices.Sort(state.Entries)
+		if err != nil {
 			return entity.TargetState{}, errs.StorageError(err, "failed to read target directory", "INIT-06507", targetDetail("cannot be read"))
 		}
 	}
@@ -99,37 +112,16 @@ func (t *targetPersistence) Restore(ctx context.Context, target entity.TargetSta
 	if !target.IsRepository() {
 		_ = os.RemoveAll(filepath.Join(target.Path, gitDirectory))
 	}
-	removeEmptyDirectories(target.Path, directories)
-
-	logger.Debug(ctx, "Finished", map[string]any{"target": target.Path})
-	return restored
-}
-
-func removeEmptyDirectories(root string, directories map[string]bool) {
 	ordered := slices.Collect(maps.Keys(directories))
 	slices.SortFunc(ordered, func(a, b string) int {
 		return strings.Count(b, "/") - strings.Count(a, "/")
 	})
 	for _, directory := range ordered {
-		_ = os.Remove(filepath.Join(root, filepath.FromSlash(directory)))
+		_ = os.Remove(filepath.Join(target.Path, filepath.FromSlash(directory)))
 	}
-}
 
-func listFiles(root string) ([]string, error) {
-	entries := []string{}
-	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() {
-			return err
-		}
-		relative, err := filepath.Rel(root, path)
-		if err != nil {
-			return err
-		}
-		entries = append(entries, filepath.ToSlash(relative))
-		return nil
-	})
-	slices.Sort(entries)
-	return entries, err
+	logger.Debug(ctx, "Finished", map[string]any{"target": target.Path})
+	return restored
 }
 
 func targetDetail(message string) errs.ErrorDetails {

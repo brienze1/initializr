@@ -2,10 +2,11 @@ package cli
 
 import (
 	"encoding/json"
+	"io"
 
 	"github.com/spf13/cobra"
-	"github.com/spf13/pflag"
 
+	"github.com/brienze1/initializr/internal/integration/entrypoint/dto"
 	"github.com/brienze1/initializr/internal/integration/entrypoint/enums/inputkind"
 	"github.com/brienze1/initializr/internal/integration/entrypoint/route"
 )
@@ -13,13 +14,48 @@ import (
 const listHelpSuffix = ", comma-separated or repeated"
 
 func newRouteCommand(root *rootCommand, command route.Command) *cobra.Command {
-	positional := positionalInputs(command.Inputs)
+	var positional []route.Input
+	use := command.Name
+	for _, input := range command.Inputs {
+		if input.Positional {
+			positional = append(positional, input)
+			use += " <" + input.Name + ">"
+		}
+	}
+	var positionalArgs cobra.PositionalArgs = cobra.NoArgs
+	if len(positional) > 0 {
+		positionalArgs = cobra.MaximumNArgs(len(positional))
+	}
 	cobraCommand := &cobra.Command{
-		Use:   commandUse(command.Name, positional),
+		Use:   use,
 		Short: command.Description,
-		Args:  commandArgs(len(positional)),
+		Args:  positionalArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			arguments, err := commandArguments(cmd.Flags(), command.Inputs, positional, args)
+			values := map[string]any{}
+			for index, value := range args {
+				values[positional[index].Name] = value
+			}
+			flags := cmd.Flags()
+			for _, input := range command.Inputs {
+				if input.Flag == "" || !flags.Changed(input.Flag) {
+					continue
+				}
+				var value any
+				var err error
+				switch input.Kind {
+				case inputkind.Flag:
+					value, err = flags.GetBool(input.Flag)
+				case inputkind.List:
+					value, err = flags.GetStringSlice(input.Flag)
+				default:
+					value, err = flags.GetString(input.Flag)
+				}
+				if err != nil {
+					return err
+				}
+				values[input.Name] = value
+			}
+			arguments, err := json.Marshal(values)
 			if err != nil {
 				return err
 			}
@@ -27,80 +63,28 @@ func newRouteCommand(root *rootCommand, command route.Command) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			root.exitCode = root.presenter.success(cmd.Name(), response, routeText(response))
+			text := func(io.Writer) {}
+			switch typed := response.(type) {
+			case *dto.CatalogResponse:
+				text = catalogText(typed)
+			case *dto.GenerateResponse:
+				text = generateText(typed)
+			}
+			root.exitCode = root.presenter.success(cmd.Name(), response, text)
 			return nil
 		},
 	}
+	flags := cobraCommand.Flags()
 	for _, input := range command.Inputs {
-		addFlag(cobraCommand.Flags(), input)
+		switch {
+		case input.Flag == "":
+		case input.Kind == inputkind.Flag:
+			flags.Bool(input.Flag, false, input.Help)
+		case input.Kind == inputkind.List:
+			flags.StringSlice(input.Flag, nil, input.Help+listHelpSuffix)
+		default:
+			flags.String(input.Flag, "", input.Help)
+		}
 	}
 	return cobraCommand
-}
-
-func positionalInputs(inputs []route.Input) []route.Input {
-	var positional []route.Input
-	for _, input := range inputs {
-		if input.Positional {
-			positional = append(positional, input)
-		}
-	}
-	return positional
-}
-
-func commandUse(name string, positional []route.Input) string {
-	use := name
-	for _, input := range positional {
-		use += " <" + input.Name + ">"
-	}
-	return use
-}
-
-func commandArgs(positional int) cobra.PositionalArgs {
-	if positional == 0 {
-		return cobra.NoArgs
-	}
-	return cobra.MaximumNArgs(positional)
-}
-
-func addFlag(flags *pflag.FlagSet, input route.Input) {
-	if input.Flag == "" {
-		return
-	}
-	switch input.Kind {
-	case inputkind.Flag:
-		flags.Bool(input.Flag, false, input.Help)
-	case inputkind.List:
-		flags.StringSlice(input.Flag, nil, input.Help+listHelpSuffix)
-	default:
-		flags.String(input.Flag, "", input.Help)
-	}
-}
-
-func commandArguments(flags *pflag.FlagSet, inputs, positional []route.Input, args []string) (json.RawMessage, error) {
-	arguments := map[string]any{}
-	for index, value := range args {
-		arguments[positional[index].Name] = value
-	}
-	for _, input := range inputs {
-		if input.Flag == "" || !flags.Changed(input.Flag) {
-			continue
-		}
-		value, err := flagValue(flags, input)
-		if err != nil {
-			return nil, err
-		}
-		arguments[input.Name] = value
-	}
-	return json.Marshal(arguments)
-}
-
-func flagValue(flags *pflag.FlagSet, input route.Input) (any, error) {
-	switch input.Kind {
-	case inputkind.Flag:
-		return flags.GetBool(input.Flag)
-	case inputkind.List:
-		return flags.GetStringSlice(input.Flag)
-	default:
-		return flags.GetString(input.Flag)
-	}
 }

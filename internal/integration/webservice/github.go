@@ -89,7 +89,11 @@ func (g *gitHubWebservice) Create(ctx context.Context, publication entity.Public
 	if err != nil {
 		return entity.RemoteRepository{}, errs.InternalServerError(err, "INIT-41500", "failed to encode the repository request")
 	}
-	response, err := g.send(ctx, http.MethodPost, createPath(publication.Repository, account), body)
+	path := "/orgs/" + publication.Repository.Owner() + "/repos"
+	if publication.Repository.IsOwnedBy(account) {
+		path = "/user/repos"
+	}
+	response, err := g.send(ctx, http.MethodPost, path, body)
 	if err != nil {
 		return entity.RemoteRepository{}, errs.RemoteError(err, "failed to reach the GitHub API", "INIT-43502", gitHubDetail("unreachable"))
 	}
@@ -151,13 +155,6 @@ func (g *gitHubWebservice) send(ctx context.Context, method, path string, body [
 		request.Header.Set("Content-Type", "application/json")
 	}
 	return g.client.Do(request)
-}
-
-func createPath(repository entity.RepositoryName, account entity.Account) string {
-	if repository.IsOwnedBy(account) {
-		return "/user/repos"
-	}
-	return "/orgs/" + repository.Owner() + "/repos"
 }
 
 func readErrorResponse(response *http.Response) dto.ErrorResponse {

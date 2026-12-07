@@ -9,31 +9,6 @@ import (
 
 const optionsField = "options"
 
-func decodeArguments[T any](arguments json.RawMessage, inputs []Input, errorCode string) (T, error) {
-	var payload T
-	trimmed := bytes.TrimSpace(arguments)
-	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
-		return payload, nil
-	}
-	fields := map[string]json.RawMessage{}
-	if err := json.Unmarshal(trimmed, &fields); err != nil {
-		return payload, errs.BadRequestError(err.Error(), errorCode)
-	}
-	if err := mergeOptions(fields, inputs, errorCode); err != nil {
-		return payload, err
-	}
-	merged, err := json.Marshal(fields)
-	if err != nil {
-		return payload, errs.BadRequestError(err.Error(), errorCode)
-	}
-	decoder := json.NewDecoder(bytes.NewReader(merged))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&payload); err != nil {
-		return payload, errs.BadRequestError(err.Error(), errorCode)
-	}
-	return payload, nil
-}
-
 func mergeOptions(fields map[string]json.RawMessage, inputs []Input, errorCode string) error {
 	options := map[string]string{}
 	if raw, found := fields[optionsField]; found && !bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {

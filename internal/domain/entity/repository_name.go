@@ -39,27 +39,15 @@ func (r RepositoryName) Validate() []FieldError {
 		return []FieldError{{Field: FieldGitHub, Message: "\"" + r.Value + "\" must be owner/name"}}
 	}
 	fieldErrors := []FieldError{}
-	if !isValidOwner(r.Owner()) {
+	owner := r.Owner()
+	if owner == "" || len(owner) > ownerMaxLength || strings.HasPrefix(owner, "-") || strings.HasSuffix(owner, "-") || strings.Contains(owner, "--") || !containsOnly(owner, "-") {
 		fieldErrors = append(fieldErrors, FieldError{Field: FieldGitHub, Message: "owner \"" + r.Owner() + "\" must be 1-39 letters, digits or single dashes, not starting or ending with a dash"})
 	}
-	if !isValidRepositoryName(r.Name()) {
+	name := r.Name()
+	if name == "" || len(name) > nameMaxLength || name == "." || name == ".." || !containsOnly(name, ".-_") {
 		fieldErrors = append(fieldErrors, FieldError{Field: FieldGitHub, Message: "name \"" + r.Name() + "\" must be 1-100 letters, digits, '.', '-' or '_', and not '.' or '..'"})
 	}
 	return fieldErrors
-}
-
-func isValidOwner(owner string) bool {
-	if owner == "" || len(owner) > ownerMaxLength || strings.HasPrefix(owner, "-") || strings.HasSuffix(owner, "-") || strings.Contains(owner, "--") {
-		return false
-	}
-	return containsOnly(owner, "-")
-}
-
-func isValidRepositoryName(name string) bool {
-	if name == "" || len(name) > nameMaxLength || name == "." || name == ".." {
-		return false
-	}
-	return containsOnly(name, ".-_")
 }
 
 func containsOnly(value, symbols string) bool {

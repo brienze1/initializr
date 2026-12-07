@@ -47,6 +47,38 @@ func newRenderContext(request entity.GenerationRequest) renderContext {
 	if hasSlug {
 		repoFlag = "--repo " + slug + " "
 	}
+	integrations := []string{}
+	for _, integration := range request.Integrations {
+		if id := entity.ParseBlockInstance(integration).Block; !slices.Contains(integrations, id) {
+			integrations = append(integrations, id)
+		}
+	}
+	instanceOptions := map[string]bool{}
+	instances := make([]databaseContext, 0, len(request.Instances))
+	for index, instance := range request.Instances {
+		for name := range instance.Options {
+			instanceOptions[name] = true
+		}
+		database := databaseContext{
+			Kind:              instance.Block,
+			Family:            instance.Family,
+			Name:              instance.Name,
+			Title:             strings.ToUpper(instance.Name[:1]) + instance.Name[1:],
+			Env:               strings.ToUpper(instance.Name) + "_DB",
+			Owned:             instance.Options[schemaOption] == schemaOwned,
+			Primary:           index == 0,
+			MigrationsDir:     primaryMigrationsDir,
+			MigrationsPackage: primaryMigrationsDir,
+		}
+		if database.Kind == dynamoDbBlock {
+			database.Env = strings.ToUpper(instance.Name) + "_DYNAMODB"
+		}
+		if !database.Primary {
+			database.MigrationsDir = primaryMigrationsDir + "/" + instance.Name
+			database.MigrationsPackage = instance.Name
+		}
+		instances = append(instances, database)
+	}
 	context := renderContext{
 		Name:            request.Name.Value,
 		Module:          request.Module.Value,
@@ -58,14 +90,14 @@ func newRenderContext(request entity.GenerationRequest) renderContext {
 		RuntimeBlock:    request.RuntimeBlockId(),
 		Entrypoints:     slices.Clone(request.Entrypoints),
 		Families:        slices.Clone(request.Families),
-		Integrations:    blockIds(request.Integrations),
+		Integrations:    integrations,
 		pairings:        slices.Clone(request.Pairings),
 		Options:         maps.Clone(request.Options),
 		optionOwners:    maps.Clone(request.OptionOwners),
-		instanceOptions: instanceOptionNames(request.Instances),
+		instanceOptions: instanceOptions,
 		neutralOptions:  slices.Clone(request.NeutralOptions),
 		instanceAtoms:   instanceAtoms(request.Instances),
-		Instances:       newDatabaseContexts(request.Instances),
+		Instances:       instances,
 		ItemsStore:      itemsInMemory,
 	}
 	for _, instance := range context.Instances {
@@ -78,7 +110,10 @@ func newRenderContext(request entity.GenerationRequest) renderContext {
 	}
 	if len(context.Instances) > 0 {
 		context.PrimaryDb = context.Instances[0]
-		context.ItemsStore = itemsStore(context.PrimaryDb)
+		context.ItemsStore = itemsInSql
+		if context.PrimaryDb.Kind == dynamoDbBlock {
+			context.ItemsStore = itemsInDynamoDb
+		}
 	}
 	for _, database := range context.Databases {
 		if database.Owned {
@@ -86,33 +121,6 @@ func newRenderContext(request entity.GenerationRequest) renderContext {
 		}
 	}
 	return context
-}
-
-func itemsStore(primary databaseContext) string {
-	if primary.Kind == dynamoDbBlock {
-		return itemsInDynamoDb
-	}
-	return itemsInSql
-}
-
-func blockIds(integrations []string) []string {
-	ids := []string{}
-	for _, integration := range integrations {
-		if id := entity.ParseBlockInstance(integration).Block; !slices.Contains(ids, id) {
-			ids = append(ids, id)
-		}
-	}
-	return ids
-}
-
-func instanceOptionNames(instances []entity.BlockInstance) map[string]bool {
-	names := map[string]bool{}
-	for _, instance := range instances {
-		for name := range instance.Options {
-			names[name] = true
-		}
-	}
-	return names
 }
 
 func instanceAtoms(instances []entity.BlockInstance) []string {
@@ -159,9 +167,24 @@ func (r renderContext) lockOptionNames() []string {
 }
 
 func (r renderContext) lockAtoms() []string {
-	base := r.lockBase()
+	base := r.Entrypoints[0]
+	for _, name := range r.lockOptionNames() {
+		if owner, owned := r.optionOwners[name]; !owned || slices.Contains(r.Entrypoints, owner) {
+			base += "." + name + "-" + r.Options[name]
+		}
+	}
 	atoms := []string{base}
-	suffixes := r.lockSuffixes()
+	suffixes := slices.Clone(r.instanceAtoms)
+	for _, integration := range r.Integrations {
+		if !slices.ContainsFunc(r.Instances, func(instance databaseContext) bool { return instance.Kind == integration }) {
+			suffixes = append(suffixes, r.integrationAtom(integration))
+		}
+	}
+	suffixes = append(suffixes, r.Entrypoints[1:]...)
+	if r.RuntimeBlock != "" {
+		suffixes = append(suffixes, r.RuntimeBlock)
+	}
+	slices.Sort(suffixes)
 	for _, suffix := range suffixes {
 		atoms = append(atoms, base+"+"+suffix)
 	}
@@ -178,16 +201,6 @@ func (r renderContext) lockAtoms() []string {
 	return atoms
 }
 
-func (r renderContext) lockBase() string {
-	base := r.Entrypoints[0]
-	for _, name := range r.lockOptionNames() {
-		if owner, owned := r.optionOwners[name]; !owned || slices.Contains(r.Entrypoints, owner) {
-			base += "." + name + "-" + r.Options[name]
-		}
-	}
-	return base
-}
-
 func (r renderContext) integrationAtom(integration string) string {
 	atom := integration
 	for _, name := range r.lockOptionNames() {
@@ -196,19 +209,4 @@ func (r renderContext) integrationAtom(integration string) string {
 		}
 	}
 	return atom
-}
-
-func (r renderContext) lockSuffixes() []string {
-	suffixes := slices.Clone(r.instanceAtoms)
-	for _, integration := range r.Integrations {
-		if !slices.ContainsFunc(r.Instances, func(instance databaseContext) bool { return instance.Kind == integration }) {
-			suffixes = append(suffixes, r.integrationAtom(integration))
-		}
-	}
-	suffixes = append(suffixes, r.Entrypoints[1:]...)
-	if r.RuntimeBlock != "" {
-		suffixes = append(suffixes, r.RuntimeBlock)
-	}
-	slices.Sort(suffixes)
-	return suffixes
 }

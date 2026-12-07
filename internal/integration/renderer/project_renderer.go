@@ -6,10 +6,14 @@ import (
 	"errors"
 	"go/format"
 	"io/fs"
+	"maps"
 	"path"
 	"slices"
 	"strings"
 	"text/template"
+
+	"golang.org/x/mod/modfile"
+	"golang.org/x/mod/module"
 
 	"github.com/brienze1/initializr/internal/domain/entity"
 	"github.com/brienze1/initializr/internal/integration/adapter"
@@ -33,9 +37,97 @@ func NewProjectRenderer(templates fs.FS) adapter.ProjectRenderer {
 func (p *projectRenderer) Render(ctx context.Context, request entity.GenerationRequest) ([]entity.GeneratedFile, error) {
 	logger.Debug(ctx, "Started", request)
 
-	data := newRenderContext(request)
+	slug, hasSlug := request.Module.RepoSlug()
+	repoFlag := ""
+	if hasSlug {
+		repoFlag = "--repo " + slug + " "
+	}
+	integrations := []string{}
+	for _, integration := range request.Integrations {
+		if id := entity.ParseBlockInstance(integration).Block; !slices.Contains(integrations, id) {
+			integrations = append(integrations, id)
+		}
+	}
+	instanceOptions := map[string]bool{}
+	databases := make([]databaseContext, 0, len(request.Instances))
+	for index, instance := range request.Instances {
+		for name := range instance.Options {
+			instanceOptions[name] = true
+		}
+		database := databaseContext{
+			Kind:              instance.Block,
+			Name:              instance.Name,
+			Title:             strings.ToUpper(instance.Name[:1]) + instance.Name[1:],
+			Env:               strings.ToUpper(instance.Name) + "_DB",
+			Owned:             instance.Options[schemaOption] == schemaOwned,
+			Primary:           index == 0,
+			MigrationsDir:     primaryMigrationsDir,
+			MigrationsPackage: primaryMigrationsDir,
+		}
+		if !database.Primary {
+			database.MigrationsDir = primaryMigrationsDir + "/" + instance.Name
+			database.MigrationsPackage = instance.Name
+		}
+		databases = append(databases, database)
+	}
+	data := renderContext{
+		Name:            request.Name.Value,
+		Module:          request.Module.Value,
+		Prefix:          request.Name.IssuePrefix(),
+		PrefixLower:     strings.ToLower(request.Name.IssuePrefix()),
+		RepoSlug:        slug,
+		RepoFlag:        repoFlag,
+		Entrypoint:      request.Entrypoint,
+		RuntimeBlock:    request.RuntimeBlockId(),
+		Entrypoints:     slices.Clone(request.Entrypoints),
+		Families:        slices.Clone(request.Families),
+		Integrations:    integrations,
+		pairings:        slices.Clone(request.Pairings),
+		Options:         maps.Clone(request.Options),
+		optionOwners:    maps.Clone(request.OptionOwners),
+		instanceOptions: instanceOptions,
+		neutralOptions:  slices.Clone(request.NeutralOptions),
+		instanceAtoms:   instanceAtoms(request.Instances),
+		Databases:       databases,
+	}
+	if len(data.Databases) > 0 {
+		data.PrimaryDb = data.Databases[0]
+	}
+	for _, database := range data.Databases {
+		if database.Owned {
+			data.OwnedDatabases = append(data.OwnedDatabases, database)
+		}
+	}
+	root := "templates/" + request.Language
+	sources := []source{
+		{directory: "templates/shared/files", destination: ""},
+		{directory: "templates/shared/claude/skills", destination: ".claude/skills"},
+		{directory: root + "/base", destination: ""},
+		{directory: root + "/claude/root", destination: ""},
+		{directory: root + "/claude/commands", destination: ".claude/commands"},
+		{directory: root + "/claude/skills/core", destination: ".claude/skills"},
+	}
+	for _, entrypoint := range data.Entrypoints {
+		sources = append(sources, blockSources(root, entrypoint)...)
+	}
+	if data.RuntimeBlock != "" {
+		sources = append(sources, blockSources(root, data.RuntimeBlock)...)
+	}
+	for _, name := range data.optionNames() {
+		value := data.option(name)
+		sources = append(sources,
+			source{directory: root + "/options/" + name + "/" + value, destination: ""},
+			source{directory: root + "/claude/skills/options/" + name + "/" + value, destination: ".claude/skills"},
+		)
+	}
+	for _, family := range data.Families {
+		sources = append(sources, blockSources(root, family)...)
+	}
+	for _, integration := range data.Integrations {
+		sources = append(sources, blockSources(root, integration)...)
+	}
 	output := &renderOutput{files: map[string][]byte{}}
-	for _, source := range sourcesFor(data, request.Language) {
+	for _, source := range sources {
 		if err := p.renderSource(source, data, output); err != nil {
 			return nil, err
 		}
@@ -43,7 +135,10 @@ func (p *projectRenderer) Render(ctx context.Context, request entity.GenerationR
 	if err := p.lockDependencies(request.Language, data, output); err != nil {
 		return nil, err
 	}
-	files := output.generatedFiles()
+	files := make([]entity.GeneratedFile, 0, len(output.files))
+	for _, file := range slices.Sorted(maps.Keys(output.files)) {
+		files = append(files, entity.GeneratedFile{Path: file, Content: output.files[file]})
+	}
 
 	logger.Debug(ctx, "Finished", map[string]any{"files": len(files)})
 	return files, nil
@@ -69,7 +164,8 @@ func (p *projectRenderer) renderSource(source source, data renderContext, output
 		for _, database := range instances {
 			instanceData := data
 			instanceData.Db = database
-			if err := p.addFile(database.expand(destination), content, instanceData, output); err != nil {
+			instanceDestination := strings.ReplaceAll(strings.ReplaceAll(destination, "__dbmigrations__", database.MigrationsDir), "__db__", database.Name)
+			if err := p.addFile(instanceDestination, content, instanceData, output); err != nil {
 				return err
 			}
 		}
@@ -84,19 +180,27 @@ func (p *projectRenderer) renderSource(source source, data renderContext, output
 func (p *projectRenderer) addFile(destination string, content []byte, data renderContext, output *renderOutput) error {
 	if strings.HasSuffix(destination, templateSuffix) {
 		destination = strings.TrimSuffix(destination, templateSuffix)
-		rendered, err := renderTemplate(destination, content, data)
+		parsed, err := template.New(destination).
+			Delims("[[", "]]").
+			Option("missingkey=error").
+			Funcs(template.FuncMap{"has": data.has, "option": data.option}).
+			Parse(string(content))
 		if err != nil {
-			return err
+			return errs.InternalServerError(err, "INIT-09500", "failed to parse template "+destination)
 		}
-		if len(bytes.TrimSpace(rendered)) == 0 {
+		var rendered bytes.Buffer
+		if err := parsed.Execute(&rendered, data); err != nil {
+			return errs.InternalServerError(err, "INIT-10500", "failed to render template "+destination)
+		}
+		if len(bytes.TrimSpace(rendered.Bytes())) == 0 {
 			return nil
 		}
-		content = rendered
+		content = rendered.Bytes()
 	}
 	if strings.HasSuffix(destination, goSuffix) {
-		formatted, err := formatGoSource(destination, content)
+		formatted, err := format.Source(content)
 		if err != nil {
-			return err
+			return errs.InternalServerError(err, "INIT-16500", "failed to format generated Go file "+destination)
 		}
 		content = formatted
 	}
@@ -118,52 +222,46 @@ func (p *projectRenderer) lockDependencies(language string, data renderContext, 
 		}
 		atoms = append(atoms, lockfile{goMod: goMod, goSum: goSum})
 	}
-	goMod, goSum, err := mergeLockfiles(output.files["go.mod"], atoms)
+	merged, err := modfile.Parse("go.mod", output.files["go.mod"], nil)
 	if err != nil {
-		return err
+		return errs.InternalServerError(err, "INIT-11500", "failed to parse the go.mod template")
+	}
+	for _, require := range slices.Clone(merged.Require) {
+		if err := merged.DropRequire(require.Mod.Path); err != nil {
+			return errs.InternalServerError(err, "INIT-14500", "failed to reset the go.mod template")
+		}
+	}
+	merged.Cleanup()
+	requires := map[string]lockedRequire{}
+	sums := map[module.Version]string{}
+	for _, atom := range atoms {
+		if err := collectRequires(atom.goMod, requires); err != nil {
+			return err
+		}
+		collectSums(atom.goSum, sums)
+	}
+	requirePaths := slices.Sorted(maps.Keys(requires))
+	sorted := make([]*modfile.Require, 0, len(requirePaths))
+	for _, requirePath := range requirePaths {
+		sorted = append(sorted, &modfile.Require{Mod: module.Version{Path: requirePath, Version: requires[requirePath].version}, Indirect: requires[requirePath].indirect})
+	}
+	merged.SetRequireSeparateIndirect(sorted)
+	merged.Cleanup()
+	goMod, err := merged.Format()
+	if err != nil {
+		return errs.InternalServerError(err, "INIT-12500", "failed to format go.mod")
+	}
+	versions := slices.Collect(maps.Keys(sums))
+	module.Sort(versions)
+	var goSum bytes.Buffer
+	for _, version := range versions {
+		goSum.WriteString(version.Path + " " + version.Version + " " + sums[version] + "\n")
 	}
 	output.files["go.mod"] = goMod
-	output.files["go.sum"] = goSum
+	output.files["go.sum"] = goSum.Bytes()
 	return nil
-}
-
-func renderTemplate(name string, content []byte, data renderContext) ([]byte, error) {
-	parsed, err := template.New(name).
-		Delims("[[", "]]").
-		Option("missingkey=error").
-		Funcs(template.FuncMap{"has": data.has, "option": data.option}).
-		Parse(string(content))
-	if err != nil {
-		return nil, errs.InternalServerError(err, "INIT-09500", "failed to parse template "+name)
-	}
-	var rendered bytes.Buffer
-	if err := parsed.Execute(&rendered, data); err != nil {
-		return nil, errs.InternalServerError(err, "INIT-10500", "failed to render template "+name)
-	}
-	return rendered.Bytes(), nil
-}
-
-func formatGoSource(name string, content []byte) ([]byte, error) {
-	formatted, err := format.Source(content)
-	if err != nil {
-		return nil, errs.InternalServerError(err, "INIT-16500", "failed to format generated Go file "+name)
-	}
-	return formatted, nil
 }
 
 type renderOutput struct {
 	files map[string][]byte
-}
-
-func (r *renderOutput) generatedFiles() []entity.GeneratedFile {
-	paths := make([]string, 0, len(r.files))
-	for file := range r.files {
-		paths = append(paths, file)
-	}
-	slices.Sort(paths)
-	files := make([]entity.GeneratedFile, 0, len(paths))
-	for _, file := range paths {
-		files = append(files, entity.GeneratedFile{Path: file, Content: r.files[file]})
-	}
-	return files
 }

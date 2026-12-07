@@ -49,7 +49,11 @@ func (g *gitPersistence) Commit(ctx context.Context, target entity.TargetState, 
 			return "", commitError(err, "INIT-44502")
 		}
 	}
-	hash, err := worktree.Commit(entity.CommitMessage, &git.CommitOptions{Author: signature()})
+	author := &object.Signature{Name: fallbackName, Email: fallbackEmail, When: time.Now()}
+	if global, err := gitConfig.LoadConfig(gitConfig.GlobalScope); err == nil && global.User.Name != "" && global.User.Email != "" {
+		author.Name, author.Email = global.User.Name, global.User.Email
+	}
+	hash, err := worktree.Commit(entity.CommitMessage, &git.CommitOptions{Author: author})
 	if err != nil {
 		return "", commitError(err, "INIT-44502")
 	}
@@ -79,15 +83,6 @@ func (g *gitPersistence) Push(ctx context.Context, target entity.TargetState, re
 
 	logger.Debug(ctx, "Finished", map[string]any{"target": target.Path}, repository)
 	return nil
-}
-
-func signature() *object.Signature {
-	author := &object.Signature{Name: fallbackName, Email: fallbackEmail, When: time.Now()}
-	global, err := gitConfig.LoadConfig(gitConfig.GlobalScope)
-	if err == nil && global.User.Name != "" && global.User.Email != "" {
-		author.Name, author.Email = global.User.Name, global.User.Email
-	}
-	return author
 }
 
 func commitError(err error, code string) errs.BaseError {

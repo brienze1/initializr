@@ -1,6 +1,7 @@
 package steps
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os/exec"
@@ -34,16 +35,28 @@ func (t *testUtils) iStartTheMcpServerWithArgs(args string) error {
 	cmd := exec.Command(binaryPath, append([]string{"mcp"}, strings.Fields(t.expand(args))...)...)
 	cmd.Dir = t.filesystem.Root()
 	cmd.Env = t.environment(true)
-	session, err := startMcpSession(cmd)
+	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return err
 	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	session := &mcpSession{cmd: cmd, stdin: stdin, lines: make(chan string), stdout: &strings.Builder{}, stderr: &bytes.Buffer{}}
+	cmd.Stderr = session.stderr
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go session.readLines(stdout)
 	t.mcp = session
 	return t.mcpRequest("initialize", map[string]any{
 		"protocolVersion": mcpProtocolVersion,
 		"capabilities":    map[string]any{},
 		"clientInfo":      map[string]any{"name": "initializr-bdd", "version": "1"},
-	}, func() error { return session.notify("notifications/initialized") })
+	}, func() error {
+		return session.send(map[string]any{"jsonrpc": "2.0", "method": "notifications/initialized"})
+	})
 }
 
 func (t *testUtils) iListTheMcpTools() error {
@@ -88,11 +101,4 @@ func (t *testUtils) mcpRequest(method string, params any, after func() error) er
 		return after()
 	}
 	return nil
-}
-
-func (t *testUtils) stopLeftoverMcpServer() {
-	if t.mcp != nil {
-		_, _ = t.mcp.stop()
-		t.mcp = nil
-	}
 }

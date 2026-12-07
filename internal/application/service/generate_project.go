@@ -80,9 +80,14 @@ func (g *generateProject) Generate(ctx context.Context, request entity.Generatio
 	if err := g.validatePublication.CheckTarget(ctx, validPublication, target); err != nil {
 		return entity.GenerationResult{}, err
 	}
-	account, err := g.preflight(ctx, validPublication)
-	if err != nil {
-		return entity.GenerationResult{}, err
+	account := entity.Account{}
+	if validPublication.ShouldPublish() {
+		if account, err = g.findAccount.Find(ctx); err != nil {
+			return entity.GenerationResult{}, err
+		}
+		if err := g.ensureRepositoryAvailable.EnsureAvailable(ctx, validPublication.Repository); err != nil {
+			return entity.GenerationResult{}, err
+		}
 	}
 
 	files, err := g.renderProject.Render(ctx, validRequest)
@@ -106,25 +111,6 @@ func (g *generateProject) Generate(ctx context.Context, request entity.Generatio
 
 	logger.Info(ctx, "Finished", request, publication, result)
 	return result, nil
-}
-
-func (g *generateProject) preflight(ctx context.Context, publication entity.PublicationRequest) (entity.Account, error) {
-	logger.Info(ctx, "Started", publication)
-
-	account := entity.Account{}
-	if publication.ShouldPublish() {
-		found, err := g.findAccount.Find(ctx)
-		if err != nil {
-			return entity.Account{}, err
-		}
-		if err := g.ensureRepositoryAvailable.EnsureAvailable(ctx, publication.Repository); err != nil {
-			return entity.Account{}, err
-		}
-		account = found
-	}
-
-	logger.Info(ctx, "Finished", publication, account)
-	return account, nil
 }
 
 func (g *generateProject) publish(ctx context.Context, publication entity.PublicationRequest, account entity.Account, target entity.TargetState, files []entity.GeneratedFile) (entity.PublicationResult, error) {

@@ -2,8 +2,6 @@ package renderer
 
 import (
 	"strings"
-
-	"github.com/brienze1/initializr/internal/domain/entity"
 )
 
 const (
@@ -24,32 +22,6 @@ type databaseContext struct {
 	MigrationsPackage string
 	Owned             bool
 	Primary           bool
-}
-
-func newDatabaseContexts(instances []entity.BlockInstance) []databaseContext {
-	databases := make([]databaseContext, 0, len(instances))
-	for index, instance := range instances {
-		database := databaseContext{
-			Kind:              instance.Block,
-			Family:            instance.Family,
-			Name:              instance.Name,
-			Title:             strings.ToUpper(instance.Name[:1]) + instance.Name[1:],
-			Env:               strings.ToUpper(instance.Name) + "_DB",
-			Owned:             instance.Options[schemaOption] == schemaOwned,
-			Primary:           index == 0,
-			MigrationsDir:     primaryMigrationsDir,
-			MigrationsPackage: primaryMigrationsDir,
-		}
-		if database.Kind == dynamoDbBlock {
-			database.Env = strings.ToUpper(instance.Name) + "_DYNAMODB"
-		}
-		if !database.Primary {
-			database.MigrationsDir = primaryMigrationsDir + "/" + instance.Name
-			database.MigrationsPackage = instance.Name
-		}
-		databases = append(databases, database)
-	}
-	return databases
 }
 
 func (d databaseContext) expand(path string) string {

@@ -8,8 +8,6 @@ import (
 	"text/tabwriter"
 
 	"github.com/brienze1/initializr/internal/integration/entrypoint/dto"
-	"github.com/brienze1/initializr/internal/integration/entrypoint/enums/errorclass"
-	"github.com/brienze1/initializr/pkg/errs"
 )
 
 const shortCommitLength = 7
@@ -31,52 +29,18 @@ func (p *presenter) success(command string, result any, text func(io.Writer)) in
 		return exitSuccess
 	}
 	text(p.stdout)
-	warningsText(p.stderr, result)
+	if response, generated := result.(*dto.GenerateResponse); generated {
+		for _, warning := range response.Warnings {
+			fmt.Fprintf(p.stderr, "Warning: %s\n", warning.Message)
+		}
+	}
 	return exitSuccess
-}
-
-func warningsText(writer io.Writer, result any) {
-	response, generated := result.(*dto.GenerateResponse)
-	if !generated {
-		return
-	}
-	for _, warning := range response.Warnings {
-		fmt.Fprintf(writer, "Warning: %s\n", warning.Message)
-	}
-}
-
-func (p *presenter) failure(command string, err errs.BaseError) int {
-	response := dto.NewErrorResponse(err)
-	if p.output == outputJSON {
-		writeJSON(p.stderr, dto.NewErrorEnvelope(command, response))
-	} else {
-		fmt.Fprintf(p.stderr, "error [%s] %s%s\n", response.Code, response.Message, fieldSuffix(response.Field))
-	}
-	return exitCodeFor(errorclass.GetErrorClass(err.StatusCode()))
 }
 
 func writeJSON(writer io.Writer, value any) {
 	encoder := json.NewEncoder(writer)
 	encoder.SetIndent("", "  ")
 	_ = encoder.Encode(value)
-}
-
-func fieldSuffix(field string) string {
-	if field == "" {
-		return ""
-	}
-	return " (field: " + field + ")"
-}
-
-func routeText(response any) func(io.Writer) {
-	switch typed := response.(type) {
-	case *dto.CatalogResponse:
-		return catalogText(typed)
-	case *dto.GenerateResponse:
-		return generateText(typed)
-	default:
-		return func(io.Writer) {}
-	}
 }
 
 func catalogText(response *dto.CatalogResponse) func(io.Writer) {
@@ -148,22 +112,12 @@ func publicationText(writer io.Writer, response *dto.GenerateResponse) {
 		fmt.Fprintf(writer, "Would commit on %s\n", response.Git.Branch)
 	}
 	if response.Git != nil && !response.DryRun {
-		fmt.Fprintf(writer, "Committed %s on %s\n", shortCommit(response.Git.Commit), response.Git.Branch)
+		fmt.Fprintf(writer, "Committed %s on %s\n", response.Git.Commit[:min(len(response.Git.Commit), shortCommitLength)], response.Git.Branch)
 	}
 	if response.GitHub != nil && response.DryRun {
 		fmt.Fprintf(writer, "Would create %s repository %s\n", response.GitHub.Visibility, response.GitHub.Repository)
 	}
 	if response.GitHub != nil && response.GitHub.Pushed {
 		fmt.Fprintf(writer, "Pushed to %s\n", response.GitHub.URL)
-	}
-}
-
-func shortCommit(commit string) string {
-	return commit[:min(len(commit), shortCommitLength)]
-}
-
-func versionText(response dto.VersionResponse) func(io.Writer) {
-	return func(writer io.Writer) {
-		fmt.Fprintf(writer, "initializr %s (commit %s, built %s)\n", response.Version, response.Commit, response.Date)
 	}
 }

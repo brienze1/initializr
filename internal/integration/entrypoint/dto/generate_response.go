@@ -19,13 +19,17 @@ type GenerateResponse struct {
 }
 
 func NewGenerateResponse(result entity.GenerationResult) GenerateResponse {
+	options := result.Options
+	if options == nil {
+		options = map[string]string{}
+	}
 	return GenerateResponse{
 		TargetDir:    result.TargetDir,
 		Language:     result.Language,
 		Entrypoint:   result.Entrypoint,
 		Runtime:      result.Runtime,
 		Integrations: nonNil(result.Integrations),
-		Options:      nonNilOptions(result.Options),
+		Options:      options,
 		Created:      nonNil(result.Created),
 		Overwritten:  nonNil(result.Overwritten),
 		Warnings:     NewWarnings(result.Warnings),
@@ -34,13 +38,6 @@ func NewGenerateResponse(result entity.GenerationResult) GenerateResponse {
 		GitHub:       NewGitHubResult(result.Publication),
 		FileCount:    result.FileCount(),
 	}
-}
-
-func nonNilOptions(options map[string]string) map[string]string {
-	if options == nil {
-		return map[string]string{}
-	}
-	return options
 }
 
 func nonNil(values []string) []string {
