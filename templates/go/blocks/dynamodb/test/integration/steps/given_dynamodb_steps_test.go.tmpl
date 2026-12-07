@@ -71,10 +71,11 @@ func (t *testUtils) anotherWriterUpdatesTheDynamoDbRowBeforeTheNextWrite(instanc
 			return
 		}
 		version, _ := current["version"].(float64)
+		update := "SET #attribute = :value, #version = :version"
 		_, _ = table.UpdateItem(context.Background(), &dynamodb.UpdateItemInput{
 			TableName:                &name,
 			Key:                      dynamoDbKey(pk, sk),
-			UpdateExpression:         stringPointer("SET #attribute = :value, #version = :version"),
+			UpdateExpression:         &update,
 			ExpressionAttributeNames: map[string]string{"#attribute": attribute, "#version": "version"},
 			ExpressionAttributeValues: map[string]types.AttributeValue{
 				":value":   &types.AttributeValueMemberS{Value: value},
@@ -108,8 +109,4 @@ func (t *testUtils) dynamoDb(instance string) (*mock.DynamoDb, error) {
 
 func dynamoDbKey(pk, sk string) map[string]types.AttributeValue {
 	return map[string]types.AttributeValue{"PK": &types.AttributeValueMemberS{Value: pk}, "SK": &types.AttributeValueMemberS{Value: sk}}
-}
-
-func stringPointer(value string) *string {
-	return &value
 }
