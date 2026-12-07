@@ -143,6 +143,9 @@ func (i *itemPersistence) Update(ctx context.Context, item entity.Item) error {
 		":updated_at":  item.UpdatedAt.UTC(),
 		":version":     item.Version + 1,
 		":expected":    item.Version,
+[[- if has "s3"]]
+		":attachment":  model.NewItemAttachment(item.Attachment),
+[[- end]]
 	})
 	if err != nil {
 		return errs.DynamoDbError(err)
@@ -151,7 +154,7 @@ func (i *itemPersistence) Update(ctx context.Context, item entity.Item) error {
 		TableName: &i.table,
 		Key:       key("ITEM#"+item.Id, "ITEM"),
 		UpdateExpression: awssdk.String(
-			"SET #name = :name, #description = :description, #updated_at = :updated_at, #version = :version",
+			"SET #name = :name, #description = :description, #updated_at = :updated_at, #version = :version[[if has "s3"]], #attachment = :attachment[[end]]",
 		),
 		ConditionExpression: awssdk.String("attribute_exists(PK) AND #version = :expected"),
 		ExpressionAttributeNames: map[string]string{
@@ -159,6 +162,9 @@ func (i *itemPersistence) Update(ctx context.Context, item entity.Item) error {
 			"#description": "description",
 			"#updated_at":  "updated_at",
 			"#version":     "version",
+[[- if has "s3"]]
+			"#attachment":  "attachment",
+[[- end]]
 		},
 		ExpressionAttributeValues:           values,
 		ReturnValuesOnConditionCheckFailure: types.ReturnValuesOnConditionCheckFailureAllOld,

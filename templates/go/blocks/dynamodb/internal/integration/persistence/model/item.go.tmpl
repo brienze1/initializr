@@ -8,6 +8,9 @@ import (
 )
 
 type Item struct {
+[[- if has "s3"]]
+	Attachment  *ItemAttachment `json:"attachment"  dynamodbav:"attachment"`
+[[- end]]
 	CreatedAt   time.Time `json:"created_at"  dynamodbav:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"  dynamodbav:"updated_at"`
 	Pk          string    `json:"-"           dynamodbav:"PK"`
@@ -20,6 +23,16 @@ type Item struct {
 	Version     int64     `json:"version"     dynamodbav:"version"`
 	Ttl         int64     `json:"-"           dynamodbav:"ttl,omitempty"`
 }
+
+[[- if has "s3"]]
+
+type ItemAttachment struct {
+	UploadedAt  time.Time `dynamodbav:"uploaded_at"`
+	FileName    string    `dynamodbav:"file_name"`
+	ContentType string    `dynamodbav:"content_type"`
+	Size        int64     `dynamodbav:"size"`
+}
+[[- end]]
 
 type ItemName struct {
 	Pk     string `dynamodbav:"PK"`
@@ -40,8 +53,25 @@ func NewItem(item entity.Item) Item {
 		CreatedAt:   createdAt,
 		UpdatedAt:   item.UpdatedAt.UTC(),
 		Version:     item.Version,
+[[- if has "s3"]]
+		Attachment:  NewItemAttachment(item.Attachment),
+[[- end]]
 	}
 }
+[[- if has "s3"]]
+
+func NewItemAttachment(attachment *entity.Attachment) *ItemAttachment {
+	if attachment == nil {
+		return nil
+	}
+	return &ItemAttachment{
+		FileName:    attachment.FileName,
+		ContentType: attachment.ContentType,
+		Size:        attachment.Size,
+		UploadedAt:  attachment.UploadedAt.UTC(),
+	}
+}
+[[- end]]
 
 func NewItemName(name, itemId string) ItemName {
 	return ItemName{Pk: "ITEMNAME#" + name, Sk: "ITEMNAME", ItemId: itemId}
@@ -55,6 +85,18 @@ func (i *Item) ToEntity() entity.Item {
 		CreatedAt:   i.CreatedAt.UTC(),
 		UpdatedAt:   i.UpdatedAt.UTC(),
 		Version:     i.Version,
+[[- if has "s3"]]
+		Attachment:  i.Attachment.toEntity(),
+[[- end]]
 	}
 }
+[[- if has "s3"]]
+
+func (i *ItemAttachment) toEntity() *entity.Attachment {
+	if i == nil {
+		return nil
+	}
+	return &entity.Attachment{FileName: i.FileName, ContentType: i.ContentType, Size: i.Size, UploadedAt: i.UploadedAt.UTC()}
+}
+[[- end]]
 [[- end]]
