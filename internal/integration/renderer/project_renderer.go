@@ -49,13 +49,14 @@ func (p *projectRenderer) Render(ctx context.Context, request entity.GenerationR
 		}
 	}
 	instanceOptions := map[string]bool{}
-	databases := make([]databaseContext, 0, len(request.Instances))
+	instances := make([]databaseContext, 0, len(request.Instances))
 	for index, instance := range request.Instances {
 		for name := range instance.Options {
 			instanceOptions[name] = true
 		}
 		database := databaseContext{
 			Kind:              instance.Block,
+			Family:            instance.Family,
 			Name:              instance.Name,
 			Title:             strings.ToUpper(instance.Name[:1]) + instance.Name[1:],
 			Env:               strings.ToUpper(instance.Name) + "_DB",
@@ -64,11 +65,14 @@ func (p *projectRenderer) Render(ctx context.Context, request entity.GenerationR
 			MigrationsDir:     primaryMigrationsDir,
 			MigrationsPackage: primaryMigrationsDir,
 		}
+		if database.Kind == dynamoDbBlock {
+			database.Env = strings.ToUpper(instance.Name) + "_DYNAMODB"
+		}
 		if !database.Primary {
 			database.MigrationsDir = primaryMigrationsDir + "/" + instance.Name
 			database.MigrationsPackage = instance.Name
 		}
-		databases = append(databases, database)
+		instances = append(instances, database)
 	}
 	data := renderContext{
 		Name:            request.Name.Value,
@@ -88,10 +92,23 @@ func (p *projectRenderer) Render(ctx context.Context, request entity.GenerationR
 		instanceOptions: instanceOptions,
 		neutralOptions:  slices.Clone(request.NeutralOptions),
 		instanceAtoms:   instanceAtoms(request.Instances),
-		Databases:       databases,
+		Instances:       instances,
+		ItemsStore:      itemsInMemory,
 	}
-	if len(data.Databases) > 0 {
-		data.PrimaryDb = data.Databases[0]
+	for _, instance := range data.Instances {
+		switch {
+		case instance.Family == sqlFamily:
+			data.Databases = append(data.Databases, instance)
+		case instance.Kind == dynamoDbBlock:
+			data.DynamoDbs = append(data.DynamoDbs, instance)
+		}
+	}
+	if len(data.Instances) > 0 {
+		data.PrimaryDb = data.Instances[0]
+		data.ItemsStore = itemsInSql
+		if data.PrimaryDb.Kind == dynamoDbBlock {
+			data.ItemsStore = itemsInDynamoDb
+		}
 	}
 	for _, database := range data.Databases {
 		if database.Owned {
@@ -164,7 +181,7 @@ func (p *projectRenderer) renderSource(source source, data renderContext, output
 		for _, database := range instances {
 			instanceData := data
 			instanceData.Db = database
-			instanceDestination := strings.ReplaceAll(strings.ReplaceAll(destination, "__dbmigrations__", database.MigrationsDir), "__db__", database.Name)
+			instanceDestination := strings.ReplaceAll(strings.ReplaceAll(strings.ReplaceAll(destination, "__dbmigrations__", database.MigrationsDir), "__dynamodb__", database.Name), "__db__", database.Name)
 			if err := p.addFile(instanceDestination, content, instanceData, output); err != nil {
 				return err
 			}

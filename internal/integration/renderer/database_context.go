@@ -1,9 +1,5 @@
 package renderer
 
-import (
-	"strings"
-)
-
 const (
 	primaryMigrationsDir = "migrations"
 	schemaOption         = "db-schema"
@@ -22,10 +18,4 @@ type databaseContext struct {
 	MigrationsPackage string
 	Owned             bool
 	Primary           bool
-}
-
-func (d databaseContext) expand(path string) string {
-	path = strings.ReplaceAll(path, "__dbmigrations__", d.MigrationsDir)
-	path = strings.ReplaceAll(path, "__dynamodb__", d.Name)
-	return strings.ReplaceAll(path, "__db__", d.Name)
 }
