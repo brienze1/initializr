@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,12 +15,7 @@ import (
 	"github.com/brienze1/initializr/pkg/logger"
 )
 
-const (
-	tidyTimeout                = 5 * time.Minute
-	moduleFileMode fs.FileMode = 0o644
-)
-
-var moduleFiles = []string{"go.mod", "go.sum"}
+const tidyTimeout = 5 * time.Minute
 
 type modulePersistence struct{}
 
@@ -66,7 +60,7 @@ func tidyFailureReason(ctx context.Context, err error, stderr string) string {
 
 func readModuleFiles(directory string) map[string][]byte {
 	snapshot := map[string][]byte{}
-	for _, name := range moduleFiles {
+	for _, name := range []string{"go.mod", "go.sum"} {
 		if content, err := os.ReadFile(filepath.Join(directory, name)); err == nil {
 			snapshot[name] = content
 		}
@@ -76,7 +70,7 @@ func readModuleFiles(directory string) map[string][]byte {
 
 func writeModuleFiles(directory string, snapshot map[string][]byte) error {
 	for name, content := range snapshot {
-		if err := os.WriteFile(filepath.Join(directory, name), content, moduleFileMode); err != nil {
+		if err := os.WriteFile(filepath.Join(directory, name), content, 0o644); err != nil {
 			return err
 		}
 	}

@@ -37,6 +37,7 @@ func (f *Filesystem) Reset() error {
 	defer f.mu.Unlock()
 	f.restorePermissions()
 	if f.root != "" {
+		makeWritable(f.root)
 		if err := os.RemoveAll(f.root); err != nil {
 			return err
 		}
@@ -98,6 +99,7 @@ func (f *Filesystem) Cleanup() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.restorePermissions()
+	makeWritable(f.base)
 	_ = os.RemoveAll(f.base)
 }
 
@@ -106,4 +108,13 @@ func (f *Filesystem) restorePermissions() {
 		_ = os.Chmod(dir, 0o755)
 	}
 	f.readOnly = nil
+}
+
+func makeWritable(root string) {
+	_ = filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err == nil && entry.IsDir() {
+			_ = os.Chmod(path, 0o755)
+		}
+		return nil
+	})
 }

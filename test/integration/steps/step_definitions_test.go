@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/cucumber/godog"
@@ -51,6 +52,9 @@ func TestFeatures(t *testing.T) {
 	defer filesystem.Cleanup()
 	api := mock.NewApiServer()
 	defer api.Close()
+	if err := pinModuleCache(); err != nil {
+		t.Fatal(err)
+	}
 	binaryPath, binaryErr = buildBinary(repo)
 	if binaryErr == nil {
 		defer os.RemoveAll(filepath.Dir(binaryPath))
@@ -92,6 +96,17 @@ func buildBinary(repo string) (string, error) {
 		return "", &buildError{output: string(out), err: err}
 	}
 	return output, nil
+}
+
+func pinModuleCache() error {
+	if os.Getenv("GOMODCACHE") != "" {
+		return nil
+	}
+	out, err := exec.Command("go", "env", "GOMODCACHE").Output()
+	if err != nil {
+		return err
+	}
+	return os.Setenv("GOMODCACHE", strings.TrimSpace(string(out)))
 }
 
 type buildError struct {

@@ -2,8 +2,6 @@ package entity
 
 import "fmt"
 
-const TidyWarningCode = "INIT-48502"
-
 type Warning struct {
 	Code    string
 	Message string
@@ -11,7 +9,7 @@ type Warning struct {
 
 func TidyWarning(target, reason string) Warning {
 	return Warning{
-		Code:    TidyWarningCode,
+		Code:    "INIT-48502",
 		Message: fmt.Sprintf("go mod tidy did not run in %s (%s); go.mod and go.sum hold the locked atom union — run go mod tidy there once online", target, reason),
 	}
 }
