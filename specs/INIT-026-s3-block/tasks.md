@@ -70,7 +70,7 @@ the attachment flows share.
 - [x] T018 Edit `base/internal/infra/properties/properties.go.tmpl`: `Aws` struct for `has "sqs" "s3"` with per-field guards, `S3EndpointUrl`/`S3UsePathStyle` (s3), new `Attachments` struct and parsing (`parseInt64`, `parseBool`, `splitList`; TTLs ≤ 0 or > 7 days and max size ≤ 0 fall back to the defaults) per research R10; `strconv` import condition includes s3.
 - [x] T019 Create `blocks/s3/internal/infra/dependency/database/s3.go.tmpl` (`GetS3`/`SetS3` per contracts/generated-s3-block.md; otelaws under `has "otel"`; `BaseEndpoint` only when non-empty).
 - [x] T020 [P] Create `blocks/s3/internal/infra/dependency/integration/attachment_persistence.go.tmpl` (`GetAttachmentPersistence`) and `blocks/s3/internal/infra/dependency/application/attachment_policy.go.tmpl` (`attachmentPolicy()` from properties).
-- [x] T021 Edit `base/go.mod.tmpl` (s3 requires: aws-sdk-go-v2, config, service/s3; with otel the otelaws module) and run `make templates-gomod` to create the `+s3` and `+otel+s3` atoms under `templates/go/modules/` and refresh `corrections.json`.
+- [x] T021 Edit `base/go.mod.tmpl` (s3 requires: aws-sdk-go-v2, config, service/s3; with otel the otelaws module) and run `make templates-gomod` to create the `+s3` and `+otel+s3` atoms under `templates/go/modules/` and refresh `corrections.json`. (After rebasing onto INIT-029 the corrections file no longer exists; the generator tidies each repository.)
 
 ### Tests — harness (load `bdd-testing.md`, `bdd-step-definitions.md`, `testing-setup.md`, `mock-generic.md`)
 
