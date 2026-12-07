@@ -49,7 +49,9 @@ func (d *Db) ClearDB() error {
 	}
 	return nil
 }
+[[- if eq .ItemsStore "sql"]]
 
 func (d *Db) GetModel(tableName string) any {
 	return d.models[tableName]
 }
+[[- end]]
