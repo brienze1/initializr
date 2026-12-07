@@ -19,7 +19,11 @@ func GetMainDb() *gorm.DB {
 	if mainDbInstance == nil {
 		mainDbOnce.Do(func() {
 			config := properties.Properties().MainDb
-			dialector := postgres.New(postgres.Config{DSN: postgresDsn(config), PreferSimpleProtocol: true})
+			dsn := "host=" + config.Host + " port=" + config.Port + " user=" + config.User + " password=" + config.Password + " dbname=" + config.Name
+			if config.Params != "" {
+				dsn += " " + config.Params
+			}
+			dialector := postgres.New(postgres.Config{DSN: dsn, PreferSimpleProtocol: true})
 			db, err := gorm.Open(dialector, &gorm.Config{PrepareStmt: true, SkipDefaultTransaction: true})
 			if err != nil {
 				panic("failed to open the platform database: " + err.Error())

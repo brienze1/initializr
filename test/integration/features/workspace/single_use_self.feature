@@ -22,9 +22,9 @@ Feature: initializr's own code passes the single-use check it ships
     Then the exit code should be 0
     When I run "mkdir -p test/unit/architecture && cp {{repo}}/templates/go/base/test/unit/architecture/single_use_test.go.tmpl test/unit/architecture/single_use_test.go" in "self"
     Then the exit code should be 0
-    When I run "printf 'func extraSingleUse() {}\nfunc ExtraCaller() { extraSingleUse() }\n' >> pkg/errs/errs.go" in "self"
+    When I run "printf 'func extraSingleUse() {}\nfunc ExtraCaller() { extraSingleUse() }\n' >> pkg/errs/base_error.go" in "self"
     Then the exit code should be 0
     When I run "go test ./test/unit/architecture/ -count=1" in "self"
     Then the exit code should be 1
-    And the stdout should contain "pkg/errs/errs.go"
+    And the stdout should contain "pkg/errs/base_error.go"
     And the stdout should contain "extraSingleUse is called from one place; write it inline (architecture.md principle 12)"

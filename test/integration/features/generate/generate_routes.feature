@@ -194,7 +194,8 @@ Feature: Generated APIs declare readable routes once, outside framework code
     And the file "out/internal/infra/server/router/<server>_routes.go" should contain ".Requirement()"
     And the file "out/internal/infra/server/router/<server>_routes.go" should contain "func (r *<server>Route) Handle(handler adapter.Handler)"
     And the path "out/internal/infra/server/router/native.go" should not exist
-    And the file "out/internal/infra/server/router/router.go" should contain "r.routes.Register(r.bind(app))"
+    And the file "out/internal/infra/server/router/router.go" should contain "r.routes.Register(&<server>Routes{"
+    And the file "out/internal/infra/server/router/router.go" should not contain "func (r *router) bind("
     And the file "out/internal/infra/server/router/router.go" should contain "r.native.Authenticated,"
     And the file "out/internal/infra/server/router/router.go" should contain "r.native.Internal,"
     And the file "out/internal/infra/dependency/server/router.go" should not contain "router.Native("
