@@ -38,6 +38,14 @@
 [[- if has "sqs"]]
   {"ParameterKey": "ItemsEventsQueueName", "ParameterValue": "[[.Name]]-prod-items-events"},
 [[- end]]
+[[- if has "s3"]]
+  {"ParameterKey": "AttachmentsBucketName", "ParameterValue": "[[.Name]]-prod-attachments"},
+  {"ParameterKey": "AttachmentsCorsOrigin", "ParameterValue": "*"},
+  {"ParameterKey": "AttachmentsUploadUrlTtl", "ParameterValue": "5m"},
+  {"ParameterKey": "AttachmentsDownloadUrlTtl", "ParameterValue": "1m"},
+  {"ParameterKey": "AttachmentsMaxSize", "ParameterValue": "10485760"},
+  {"ParameterKey": "AttachmentsAllowedContentTypes", "ParameterValue": "application/pdf,image/png,image/jpeg,text/plain"},
+[[- end]]
 [[- if has "worker"]]
   {"ParameterKey": "ItemsCommandsQueueName", "ParameterValue": "[[.Name]]-prod-items-commands"},
   {"ParameterKey": "BatchSize", "ParameterValue": "10"},

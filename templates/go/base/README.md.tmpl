@@ -33,6 +33,9 @@ The `item` resource is an example: study it, then replace it with your own domai
 [[- if has "email"]]
 | `email` | creating an item sends a text + HTML notification email to `EMAIL_NOTIFY_TO` through [[if eq (option "email-provider") "smtp"]]SMTP (any provider that offers SMTP)[[else]]the Resend API[[end]]; a failed send returns 500 (`EML-01500`) and the item stays stored |
 [[- end]]
+[[- if has "s3"]]
+| `s3` | each item carries one attachment: `POST /v1/items/{id}/attachment/upload-url` presigns an upload to a staging key, the client uploads straight to storage, `POST /v1/items/{id}/attachment` checks type and size and moves it onto the item, and `GET /v1/items/{id}/attachment/download-url` presigns a download; deleting an item deletes its file |
+[[- end]]
 [[- if has "http-client"]]
 | `http-client` | new items are validated by an outbound HTTP API (`POST $OUTBOUND_API_URL/v1/validate-item`) before they are stored |
 [[- end]]
@@ -62,7 +65,7 @@ The same binary runs on AWS Lambda (`provided.al2023`, `arm64`) when `RUN_MODE=l
 [[- end]]
 
 Build the deployable with `make build-lambda` (`bin/bootstrap`, `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 -tags lambda.norpc`)
-and set `RUN_MODE=lambda` in the function's environment. Leave `AWS_ENDPOINT_URL` unset there so AWS clients reach the
+and set `RUN_MODE=lambda` in the function's environment. Leave `AWS_ENDPOINT_URL`[[if has "s3"]] and `S3_ENDPOINT_URL`[[end]] unset there so AWS clients reach the
 real regional endpoints.
 [[- end]]
 [[- if eq (option "deploy") "lambda-cloudformation"]]
@@ -85,6 +88,11 @@ plus the queues of the selected blocks with their dead-letter queues[[end]]. `ma
 (installed into `.tools/` by `make setup`). Behind a CDN, set `ORIGIN_SECRET` so the function rejects requests that do not
 carry the CDN's secret header. `.claude/skills/deploy-lambda-cloudformation.md` covers the details, including how
 to re-import a retained table or bucket after a stack is recreated.
+[[- end]]
+[[- if has "s3"]]
+
+Locally, storage calls go to a stateless Lyrebird mock seeded from `local/lyrebird/s3.yaml`: uploads are accepted but
+not kept, and every download returns the same sample file. The BDD suite uses an in-process fake instead.
 [[- end]]
 [[- if has "sqs" "rabbitmq"]]
 
@@ -128,6 +136,16 @@ All configuration comes from environment variables; `.env.example` lists them wi
 [[- end]]
 [[- if has "sqs"]]
 | `AWS_REGION` / `AWS_ENDPOINT_URL` / `ITEMS_QUEUE_URL` | `us-east-1` / [[if has "lambda"]]empty[[else]]`http://localhost:9324`[[end]] / local queue | SQS settings ([[if has "lambda"]]set the endpoint to `http://localhost:9324` locally; unset, the real AWS endpoint is used[[else]]the endpoint points at the local emulator[[end]]) |
+[[- end]]
+[[- if has "s3"]]
+[[- if not (has "sqs")]]
+| `AWS_REGION` | `us-east-1` | AWS region of the storage |
+[[- end]]
+| `S3_ENDPOINT_URL` / `S3_USE_PATH_STYLE` | [[if has "lambda"]]empty / `false`[[else]]`http://localhost:9100` / `true`[[end]] | storage endpoint (empty: the AWS default) and path-style addressing; [[if has "lambda"]]set them to `http://localhost:9100` / `true` locally to reach[[else]]the local endpoint is[[end]] a stateless Lyrebird mock |
+| `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | `local` / `local` | dummy local credentials; in AWS use the default credential chain (role) instead |
+| `ATTACHMENTS_BUCKET` | `[[.Name]]-attachments` | private bucket holding the attachments |
+| `ATTACHMENTS_UPLOAD_URL_TTL` / `ATTACHMENTS_DOWNLOAD_URL_TTL` | `5m` / `1m` | how long presigned urls stay valid (at most 7 days) |
+| `ATTACHMENTS_MAX_SIZE` / `ATTACHMENTS_ALLOWED_CONTENT_TYPES` | `10485760` / `application/pdf,image/png,image/jpeg,text/plain` | largest accepted file in bytes and the exact content types accepted |
 [[- end]]
 [[- if has "rabbitmq"]]
 | `RABBITMQ_URL` | `amqp://guest:guest@localhost:5672/` | broker address (local default only); the connection reconnects with backoff |
@@ -183,7 +201,7 @@ Never commit real credentials; `.env` is git-ignored.
 
 ```bash
 make setup
-[[- if has "postgres" "mysql" "redis" "sqs" "rabbitmq"]]
+[[- if has "postgres" "mysql" "redis" "sqs" "rabbitmq" "s3"]]
 make compose-up      # starts the local dependencies in containers
 [[- end]]
 make run             # serves on http://localhost:8080

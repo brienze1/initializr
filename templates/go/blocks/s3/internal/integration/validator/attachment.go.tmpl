@@ -1,0 +1,45 @@
+package validator
+
+import (
+	"context"
+
+	"[[.Module]]/internal/domain/entity"
+	"[[.Module]]/internal/infra/properties"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/pkg/errs"
+)
+
+type attachmentValidator struct{}
+
+func NewAttachmentValidator() adapter.AttachmentValidator {
+	return &attachmentValidator{}
+}
+
+func (a *attachmentValidator) ValidateContentType(_ context.Context, contentType string) error {
+	if policy := attachmentPolicy(); !policy.AllowsContentType(contentType) {
+		return errs.BadRequestError("content type not allowed", "ATT-01400")
+	}
+	return nil
+}
+
+func (a *attachmentValidator) ValidateStoredObject(ctx context.Context, object entity.StoredObject) error {
+	if err := a.ValidateContentType(ctx, object.ContentType); err != nil {
+		return err
+	}
+	if policy := attachmentPolicy(); !policy.AllowsSize(object.Size) {
+		return errs.BadRequestError("attachment too large", "ATT-03400")
+	}
+	return nil
+}
+
+func (a *attachmentValidator) ValidateAttached(_ context.Context, item entity.Item) error {
+	if !item.HasAttachment() {
+		return errs.NotFoundError("item has no attachment", "ATT-04404")
+	}
+	return nil
+}
+
+func attachmentPolicy() entity.AttachmentPolicy {
+	attachments := properties.Properties().Attachments
+	return entity.AttachmentPolicy{AllowedContentTypes: attachments.AllowedContentTypes, MaxSize: attachments.MaxSize}
+}

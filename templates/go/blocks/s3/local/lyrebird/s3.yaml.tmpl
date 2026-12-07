@@ -1,0 +1,48 @@
+space: default
+mocks:
+  - name: s3-copy-object
+    priority: 20
+    match:
+      method: PUT
+      path: /[[.Name]]-attachments/items/*/attachment
+      headers:
+        x-amz-copy-source:
+          exists: true
+    action:
+      respond:
+        status: 200
+        headers: { Content-Type: application/xml }
+        body: '<CopyObjectResult><ETag>"local"</ETag></CopyObjectResult>'
+  - name: s3-put-object
+    priority: 10
+    match:
+      method: PUT
+      path: /[[.Name]]-attachments/uploads/*/*
+    action:
+      respond:
+        status: 200
+        headers: { ETag: '"local"' }
+  - name: s3-head-object
+    match:
+      method: HEAD
+      path: /[[.Name]]-attachments/uploads/*/*
+    action:
+      respond:
+        status: 200
+        headers: { Content-Type: application/pdf, Content-Length: "1024" }
+  - name: s3-delete-object
+    match:
+      method: DELETE
+      path: ~^/[[.Name]]-attachments/.+$
+    action:
+      respond:
+        status: 204
+  - name: s3-get-object
+    match:
+      method: GET
+      path: /[[.Name]]-attachments/items/*/attachment
+    action:
+      respond:
+        status: 200
+        headers: { Content-Type: application/pdf }
+        body: local attachment

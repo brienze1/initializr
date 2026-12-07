@@ -20,6 +20,9 @@ func GetDeleteItemService() adapter.DeleteItemService {
 [[- if has "sqs" "rabbitmq"]]
 				integration.GetItemPublisher(),
 [[- end]]
+[[- if has "s3"]]
+				integration.GetAttachmentPersistence(),
+[[- end]]
 			)
 		})
 	}

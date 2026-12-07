@@ -5,6 +5,9 @@ import "[[.Module]]/internal/domain/entity"
 const dateTimeFormat = "2006-01-02T15:04:05.000Z"
 
 type Item struct {
+[[- if has "s3"]]
+	Attachment  *Attachment `json:"attachment,omitempty"`
+[[- end]]
 	Id          string `json:"id"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
@@ -19,5 +22,8 @@ func NewItem(item entity.Item) Item {
 		Description: item.Description,
 		CreatedAt:   item.CreatedAt.UTC().Format(dateTimeFormat),
 		UpdatedAt:   item.UpdatedAt.UTC().Format(dateTimeFormat),
+[[- if has "s3"]]
+		Attachment:  NewAttachment(item.Attachment),
+[[- end]]
 	}
 }

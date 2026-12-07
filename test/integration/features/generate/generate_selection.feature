@@ -21,6 +21,7 @@ Feature: Generated repositories contain exactly the selected blocks
       | sqs         | internal/integration/publisher              | items_events.feature       | ITEMS_QUEUE_URL  |
       | http-client | internal/integration/webservice/dto         | items_enrichment.feature   | OUTBOUND_API_URL |
       | rabbitmq    | pkg/rabbitmq                                | items_messaging.feature    | RABBITMQ_URL     |
+      | s3          | pkg/aws                                     | items_attachments.feature  | ATTACHMENTS_BUCKET |
 
   @selection_absent
   Scenario Outline: Without <block> none of its code, scenarios or configuration exist
@@ -38,6 +39,7 @@ Feature: Generated repositories contain exactly the selected blocks
       | sqs         | internal/integration/publisher              | items_events.feature       | ITEMS_QUEUE_URL  |
       | http-client | internal/integration/webservice/dto         | items_enrichment.feature   | OUTBOUND_API_URL |
       | rabbitmq    | pkg/rabbitmq                                | items_messaging.feature    | RABBITMQ_URL     |
+      | s3          | pkg/aws                                     | items_attachments.feature  | ATTACHMENTS_BUCKET |
 
   @selection_dependencies
   Scenario Outline: The <block> dependency <module> is required only when <block> is selected
@@ -57,6 +59,7 @@ Feature: Generated repositories contain exactly the selected blocks
       | redis    | github.com/alicebob/miniredis/v2         |
       | sqs      | github.com/aws/aws-sdk-go-v2/service/sqs |
       | rabbitmq | github.com/rabbitmq/amqp091-go           |
+      | s3       | github.com/aws/aws-sdk-go-v2/service/s3  |
 
   @selection_make_targets
   Scenario Outline: The make target <target> exists only when <with> is selected
@@ -73,6 +76,7 @@ Feature: Generated repositories contain exactly the selected blocks
       | redis    | compose-up   |
       | sqs      | compose-down |
       | rabbitmq | compose-up   |
+      | s3       | compose-up   |
 
   @selection_skills
   Scenario Outline: Block <block> brings the skill <skill> and only when selected
@@ -96,6 +100,9 @@ Feature: Generated repositories contain exactly the selected blocks
       | rabbitmq | publishers.md       |
       | rabbitmq | pkg-rabbitmq.md     |
       | rabbitmq | mock-broker.md      |
+      | s3       | storage.md          |
+      | s3       | mock-s3.md          |
+      | s3       | pkg-aws-s3.md       |
 
   @selection_api_skills
   Scenario Outline: The api entrypoint always brings <skill>
@@ -139,6 +146,8 @@ Feature: Generated repositories contain exactly the selected blocks
       | redis                 | redis:        | postgres:     |
       | sqs                   | elasticmq     | postgres:     |
       | postgres,redis,sqs    | elasticmq     | localstack    |
+      | s3                    | lyrebird      | elasticmq     |
+      | sqs,s3                | lyrebird      | localstack    |
 
   @selection_no_compose
   Scenario Outline: No compose file when no selected block needs a local service
@@ -160,7 +169,7 @@ Feature: Generated repositories contain exactly the selected blocks
 
   @selection_no_secrets
   Scenario: Generated files contain no private keys or token-like secrets
-    When I run initializr with args "new go --name orders --module github.com/acme/orders --with postgres,redis,sqs,http-client --dir out -o json"
+    When I run initializr with args "new go --name orders --module github.com/acme/orders --with postgres,redis,sqs,http-client,s3 --dir out -o json"
     Then the exit code should be 0
     And no file under "out" should match "BEGIN [A-Z ]*PRIVATE KEY"
     And no file under "out" should match "eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\."

@@ -1,0 +1,45 @@
+package steps
+
+import (
+	"io"
+	"net/http"
+	"strings"
+
+	"github.com/cucumber/godog"
+)
+
+func registerWhenStorageSteps(ctx *godog.ScenarioContext, test *testUtils) {
+	ctx.Step(`^I upload "([^"]*)" with content type "([^"]*)" to the url "([^"]*)"$`, test.iUploadWithContentTypeToTheUrl)
+	ctx.Step(`^I download the url "([^"]*)"$`, test.iDownloadTheUrl)
+}
+
+func (t *testUtils) iUploadWithContentTypeToTheUrl(content, contentType, url string) error {
+	request, err := http.NewRequest(http.MethodPut, t.expand(url), strings.NewReader(t.expand(content)))
+	if err != nil {
+		return err
+	}
+	request.Header.Set("Content-Type", contentType)
+	return t.sendRaw(request)
+}
+
+func (t *testUtils) iDownloadTheUrl(url string) error {
+	request, err := http.NewRequest(http.MethodGet, t.expand(url), nil)
+	if err != nil {
+		return err
+	}
+	return t.sendRaw(request)
+}
+
+func (t *testUtils) sendRaw(request *http.Request) error {
+	httpResponse, err := t.client.Do(request)
+	if err != nil {
+		return err
+	}
+	defer httpResponse.Body.Close()
+	content, err := io.ReadAll(httpResponse.Body)
+	if err != nil {
+		return err
+	}
+	t.response = &response{status: httpResponse.StatusCode, body: string(content), headers: httpResponse.Header}
+	return nil
+}

@@ -29,3 +29,4 @@ Feature: Lambda repositories with deploy artifacts are green on arrival and buil
       | with                                                            |
       | --entrypoint api                                                |
       | --server gin --auth none --with postgres,redis,otel,http-client |
+      | --entrypoint api,worker --with s3,sqs                           |

@@ -1,0 +1,26 @@
+package entrypoint
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/infra/dependency/application"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/controller"
+)
+
+var itemAttachmentControllerOnce sync.Once
+var itemAttachmentControllerInstance adapter.ItemAttachmentController
+
+func GetItemAttachmentController() adapter.ItemAttachmentController {
+	if itemAttachmentControllerInstance == nil {
+		itemAttachmentControllerOnce.Do(func() {
+			itemAttachmentControllerInstance = controller.NewItemAttachment(
+				GetErrorHandler(),
+				application.GetRequestAttachmentUploadService(),
+				application.GetConfirmAttachmentService(),
+				application.GetGetAttachmentDownloadService(),
+			)
+		})
+	}
+	return itemAttachmentControllerInstance
+}

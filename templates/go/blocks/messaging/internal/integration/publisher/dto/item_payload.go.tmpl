@@ -4,6 +4,9 @@ package dto
 import "[[.Module]]/internal/domain/entity"
 
 type ItemPayload struct {
+[[- if has "s3"]]
+	Attachment  *ItemAttachmentPayload `json:"attachment,omitempty"`
+[[- end]]
 	Id          string `json:"id"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
@@ -18,6 +21,9 @@ func NewItemPayload(item entity.Item) ItemPayload {
 		Description: item.Description,
 		CreatedAt:   item.CreatedAt.UTC().Format(dateTimeFormat),
 		UpdatedAt:   item.UpdatedAt.UTC().Format(dateTimeFormat),
+[[- if has "s3"]]
+		Attachment:  NewItemAttachmentPayload(item.Attachment),
+[[- end]]
 	}
 }
 [[ end -]]

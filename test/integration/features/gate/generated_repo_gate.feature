@@ -38,6 +38,7 @@ Feature: Generated repositories are green on arrival
       | --with otel,postgres,redis,sqs,http-client |
       | --with email                          |
       | --with email --email-provider resend  |
+      | --with s3                             |
 
     @gate_full
     Examples:
@@ -79,6 +80,11 @@ Feature: Generated repositories are green on arrival
       | --server gin --auth none --with email,otel,mysql,redis,sqs,http-client |
       | --server gin --auth none --with email,otel --email-provider resend |
       | --entrypoint api,worker --with email,rabbitmq,postgres --email-provider resend |
+      | --server gin --auth none --with s3 |
+      | --with postgres,redis,s3 --db-schema owned |
+      | --server gin --with mysql,sqs,s3 --db-schema owned |
+      | --entrypoint api,worker --with otel,s3,rabbitmq,redis |
+      | --auth none --with otel,s3,http-client |
 
   Scenario Outline: A Lambda repository generated with <with> is green and builds its bootstrap
     When I run initializr with args "new go --name orders --module github.com/acme/orders <with> --dir repo --git -o json"
@@ -117,3 +123,4 @@ Feature: Generated repositories are green on arrival
       | --runtime lambda --server gin --entrypoint api,worker --with otel,postgres,sqs        |
       | --runtime lambda --auth none --entrypoint api,worker --with rabbitmq,mysql            |
       | --runtime lambda --with otel,http-client                                              |
+      | --runtime lambda --entrypoint api,worker --with s3,sqs                                |

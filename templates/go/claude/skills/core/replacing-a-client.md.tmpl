@@ -132,6 +132,22 @@ returns the `adapter.EmailSender` port the item notifier uses.
 3. Never log or return the provider's error text (it can name an address): return `email.ErrSendFailed`.
 4. Prove it with `make validate` and `make bdd`.
 [[- end]]
+[[- if has "s3"]]
+
+## Object storage
+
+| | |
+|---|---|
+| File | `internal/infra/dependency/database/s3.go` |
+| Function | `GetS3() aws.S3Clients` |
+| Returns | `aws.S3Clients` (`pkg/aws`) — the object client (head, copy, delete) and the presign client |
+| Test hook | `SetS3` (BDD injects an in-memory store that serves presigned urls from an `httptest` server) |
+| Closer | the client's HTTP transport |
+
+The storage adapter built on top of it is `GetAttachmentPersistence()` in
+`internal/infra/dependency/integration/attachment_persistence.go`. Another S3-compatible storage only needs a different
+`S3_ENDPOINT_URL`; another storage API needs a different implementation of `aws.S3Api` and `aws.S3PresignApi`.
+[[- end]]
 
 ## Authenticated route group middleware
 

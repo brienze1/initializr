@@ -75,3 +75,4 @@ Feature: Generated repositories explain how to replace each external client
       | --with rabbitmq                           | ## Broker              | internal/infra/dependency/database/rabbitmq.go          | GetRabbitmq() rabbitmq.Connection        | SetRabbitmqItemEventsPublisher  |
       | --entrypoint api,worker --with rabbitmq   | ## Broker              | internal/infra/dependency/messaging/item_commands.go    | GetItemCommandsConsumer()                | SetItemCommandsConsumer         |
       | --with otel                               | ## Tracer provider     | internal/infra/dependency/telemetry/tracer_provider.go  | GetTracerProvider() trace.TracerProvider | SetTracerProvider               |
+      | --with s3                                 | ## Object storage      | internal/infra/dependency/database/s3.go                | GetS3() aws.S3Clients                    | SetS3                           |

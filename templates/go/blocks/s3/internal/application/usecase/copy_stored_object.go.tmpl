@@ -1,0 +1,7 @@
+package usecase
+
+import "context"
+
+type CopyStoredObject interface {
+	CopyStoredObject(ctx context.Context, sourceKey, destinationKey string) error
+}

@@ -1,0 +1,101 @@
+package persistence
+
+import (
+	"context"
+	"errors"
+
+	"github.com/google/uuid"
+
+	"[[.Module]]/internal/domain/entity"
+	"[[.Module]]/internal/infra/properties"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/pkg/aws"
+	"[[.Module]]/pkg/errs"
+	"[[.Module]]/pkg/logger"
+	"[[.Module]]/pkg/timeutils"
+)
+
+type attachmentPersistence struct {
+	s3 aws.S3HelperAdapter
+}
+
+func NewAttachmentPersistence(s3 aws.S3HelperAdapter) adapter.AttachmentPersistence {
+	return &attachmentPersistence{s3: s3}
+}
+
+func (a *attachmentPersistence) PresignUpload(ctx context.Context, itemId, contentType string) (entity.AttachmentUpload, error) {
+	logger.Debug(ctx, "Started", map[string]any{"id": itemId, "content_type": contentType})
+
+	uploadId := uuid.NewString()
+	expires := properties.Properties().Attachments.UploadUrlTtl
+	request, err := a.s3.PresignPut(
+		ctx,
+		properties.Properties().Attachments.Bucket,
+		entity.AttachmentStagingKey(itemId, uploadId),
+		contentType,
+		expires,
+	)
+	if err != nil {
+		return entity.AttachmentUpload{}, errs.InternalServerError(err, "STO-01500", "failed to presign the attachment url")
+	}
+	upload := entity.AttachmentUpload{
+		UploadId:  uploadId,
+		Url:       request.Url,
+		Method:    request.Method,
+		Headers:   request.Headers,
+		ExpiresAt: timeutils.Now().Add(expires),
+	}
+
+	logger.Debug(ctx, "Finished", map[string]any{"id": itemId, "upload_id": uploadId})
+	return upload, nil
+}
+
+func (a *attachmentPersistence) FindStoredObject(ctx context.Context, key string) (entity.StoredObject, error) {
+	logger.Debug(ctx, "Started", map[string]any{"key": key})
+
+	object, err := a.s3.Head(ctx, properties.Properties().Attachments.Bucket, key)
+	if errors.Is(err, aws.ErrObjectNotFound) {
+		return entity.StoredObject{}, errs.NotFoundError("no uploaded attachment found", "ATT-02404")
+	}
+	if err != nil {
+		return entity.StoredObject{}, errs.InternalServerError(err, "STO-02500", "failed to read the stored attachment")
+	}
+
+	logger.Debug(ctx, "Finished", map[string]any{"key": key})
+	return entity.StoredObject{ContentType: object.ContentType, Size: object.Size}, nil
+}
+
+func (a *attachmentPersistence) CopyStoredObject(ctx context.Context, sourceKey, destinationKey string) error {
+	logger.Debug(ctx, "Started", map[string]any{"source": sourceKey, "destination": destinationKey})
+
+	if err := a.s3.Copy(ctx, properties.Properties().Attachments.Bucket, sourceKey, destinationKey); err != nil {
+		return errs.InternalServerError(err, "STO-05500", "failed to store the attachment")
+	}
+
+	logger.Debug(ctx, "Finished", map[string]any{"source": sourceKey, "destination": destinationKey})
+	return nil
+}
+
+func (a *attachmentPersistence) DeleteStoredObject(ctx context.Context, key string) error {
+	logger.Debug(ctx, "Started", map[string]any{"key": key})
+
+	if err := a.s3.Delete(ctx, properties.Properties().Attachments.Bucket, key); err != nil {
+		return errs.InternalServerError(err, "STO-03500", "failed to delete the stored attachment")
+	}
+
+	logger.Debug(ctx, "Finished", map[string]any{"key": key})
+	return nil
+}
+
+func (a *attachmentPersistence) PresignDownload(ctx context.Context, key, contentDisposition string) (entity.AttachmentDownload, error) {
+	logger.Debug(ctx, "Started", map[string]any{"key": key})
+
+	expires := properties.Properties().Attachments.DownloadUrlTtl
+	request, err := a.s3.PresignGet(ctx, properties.Properties().Attachments.Bucket, key, contentDisposition, expires)
+	if err != nil {
+		return entity.AttachmentDownload{}, errs.InternalServerError(err, "STO-04500", "failed to presign the attachment url")
+	}
+
+	logger.Debug(ctx, "Finished", map[string]any{"key": key})
+	return entity.AttachmentDownload{Url: request.Url, ExpiresAt: timeutils.Now().Add(expires)}, nil
+}

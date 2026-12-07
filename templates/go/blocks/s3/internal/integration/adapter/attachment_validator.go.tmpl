@@ -1,0 +1,7 @@
+package adapter
+
+import "[[.Module]]/internal/application/usecase"
+
+type AttachmentValidator interface {
+	usecase.ValidateAttachment
+}

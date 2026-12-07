@@ -1,4 +1,4 @@
-[[- if has "postgres" "mysql" "redis" "sqs" "rabbitmq" -]]
+[[- if has "postgres" "mysql" "redis" "sqs" "rabbitmq" "s3" -]]
 services:
 [[- if has "postgres"]]
   postgres:
@@ -39,5 +39,14 @@ services:
     ports:
       - "5672:5672"
       - "15672:15672"
+[[- end]]
+[[- if has "s3"]]
+  lyrebird:
+    image: ghcr.io/brienze1/lyrebird:0.2.9
+    ports:
+      - "9100:8080"
+      - "9101:9090"
+    volumes:
+      - ./local/lyrebird:/config:ro
 [[- end]]
 [[- end]]

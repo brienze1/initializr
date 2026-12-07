@@ -1,0 +1,48 @@
+package service
+
+import (
+	"context"
+
+	"[[.Module]]/internal/application/adapter"
+	"[[.Module]]/internal/application/usecase"
+	"[[.Module]]/internal/domain/entity"
+	"[[.Module]]/pkg/logger"
+)
+
+type getAttachmentDownload struct {
+	findItem                  usecase.FindItem
+	validateAttachment        usecase.ValidateAttachment
+	presignAttachmentDownload usecase.PresignAttachmentDownload
+}
+
+func NewGetAttachmentDownloadService(
+	findItem usecase.FindItem,
+	validateAttachment usecase.ValidateAttachment,
+	presignAttachmentDownload usecase.PresignAttachmentDownload,
+) adapter.GetAttachmentDownloadService {
+	return &getAttachmentDownload{
+		findItem:                  findItem,
+		validateAttachment:        validateAttachment,
+		presignAttachmentDownload: presignAttachmentDownload,
+	}
+}
+
+func (g *getAttachmentDownload) Get(ctx context.Context, itemId string) (entity.AttachmentDownload, error) {
+	logger.Info(ctx, "Started", map[string]any{"id": itemId})
+
+	item, err := g.findItem.FindById(ctx, itemId)
+	if err != nil {
+		return entity.AttachmentDownload{}, err
+	}
+	if err := g.validateAttachment.ValidateAttached(ctx, item); err != nil {
+		return entity.AttachmentDownload{}, err
+	}
+
+	download, err := g.presignAttachmentDownload.PresignDownload(ctx, entity.AttachmentKey(item.Id), item.Attachment.ContentDisposition())
+	if err != nil {
+		return entity.AttachmentDownload{}, err
+	}
+
+	logger.Info(ctx, "Finished", map[string]any{"id": itemId, "expires_at": download.ExpiresAt})
+	return download, nil
+}

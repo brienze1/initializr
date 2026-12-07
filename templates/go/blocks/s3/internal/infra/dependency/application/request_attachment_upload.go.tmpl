@@ -1,0 +1,25 @@
+package application
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/application/adapter"
+	"[[.Module]]/internal/application/service"
+	"[[.Module]]/internal/infra/dependency/integration"
+)
+
+var requestAttachmentUploadServiceOnce sync.Once
+var requestAttachmentUploadServiceInstance adapter.RequestAttachmentUploadService
+
+func GetRequestAttachmentUploadService() adapter.RequestAttachmentUploadService {
+	if requestAttachmentUploadServiceInstance == nil {
+		requestAttachmentUploadServiceOnce.Do(func() {
+			requestAttachmentUploadServiceInstance = service.NewRequestAttachmentUploadService(
+				integration.GetItemPersistence(),
+				integration.GetAttachmentValidator(),
+				integration.GetAttachmentPersistence(),
+			)
+		})
+	}
+	return requestAttachmentUploadServiceInstance
+}

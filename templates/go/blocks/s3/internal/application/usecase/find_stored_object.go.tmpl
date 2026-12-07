@@ -1,0 +1,11 @@
+package usecase
+
+import (
+	"context"
+
+	"[[.Module]]/internal/domain/entity"
+)
+
+type FindStoredObject interface {
+	FindStoredObject(ctx context.Context, key string) (entity.StoredObject, error)
+}

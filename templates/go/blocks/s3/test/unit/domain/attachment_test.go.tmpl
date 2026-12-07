@@ -1,0 +1,53 @@
+package domain_test
+
+import (
+	"testing"
+	"time"
+
+	"[[.Module]]/internal/domain/entity"
+	"[[.Module]]/pkg/timeutils"
+)
+
+func TestAttachmentContentDispositionEscapesTheFileName(t *testing.T) {
+	attachment := entity.Attachment{FileName: "relatório final.pdf"}
+
+	disposition := attachment.ContentDisposition()
+
+	expected := `attachment; filename="relat_rio final.pdf"; filename*=UTF-8''relat%C3%B3rio%20final.pdf`
+	if disposition != expected {
+		t.Fatalf("disposition = %q, want %q", disposition, expected)
+	}
+}
+
+func TestAttachmentKeysNeverUseTheFileName(t *testing.T) {
+	if key := entity.AttachmentStagingKey("item", "upload"); key != "uploads/item/upload" {
+		t.Fatalf("staging key = %q", key)
+	}
+	if key := entity.AttachmentKey("item"); key != "items/item/attachment" {
+		t.Fatalf("key = %q", key)
+	}
+}
+
+func TestAttachmentPolicyMatchesExactlyAndBoundsTheSize(t *testing.T) {
+	policy := entity.AttachmentPolicy{AllowedContentTypes: []string{"application/pdf"}, MaxSize: 10}
+
+	if !policy.AllowsContentType("application/pdf") || policy.AllowsContentType("Application/PDF") {
+		t.Fatal("content type match must be exact")
+	}
+	if !policy.AllowsSize(10) || policy.AllowsSize(11) {
+		t.Fatal("size limit must include the maximum and reject anything above it")
+	}
+}
+
+func TestAttachSetsTheAttachmentAndTimestamp(t *testing.T) {
+	now := time.Date(2024, 1, 1, 10, 0, 0, 0, time.UTC)
+	timeutils.SetCurrentTimeProvider(func() time.Time { return now })
+	defer timeutils.SetCurrentTimeProvider(time.Now)
+	item := entity.Item{}
+
+	item.Attach(entity.NewAttachment("a.pdf", entity.StoredObject{ContentType: "application/pdf", Size: 3}))
+
+	if !item.HasAttachment() || item.Attachment.Size != 3 || !item.Attachment.UploadedAt.Equal(now) || !item.UpdatedAt.Equal(now) {
+		t.Fatalf("unexpected item after attach: %+v", item)
+	}
+}

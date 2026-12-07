@@ -1,0 +1,86 @@
+package controller
+
+import (
+	"context"
+
+	appAdapter "[[.Module]]/internal/application/adapter"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/entrypoint/dto"
+	"[[.Module]]/pkg/logger"
+)
+
+type itemAttachment struct {
+	errorHandler            adapter.ErrorHandler
+	requestAttachmentUpload appAdapter.RequestAttachmentUploadService
+	confirmAttachment       appAdapter.ConfirmAttachmentService
+	getAttachmentDownload   appAdapter.GetAttachmentDownloadService
+}
+
+func NewItemAttachment(
+	errorHandler adapter.ErrorHandler,
+	requestAttachmentUpload appAdapter.RequestAttachmentUploadService,
+	confirmAttachment appAdapter.ConfirmAttachmentService,
+	getAttachmentDownload appAdapter.GetAttachmentDownloadService,
+) adapter.ItemAttachmentController {
+	return &itemAttachment{
+		errorHandler:            errorHandler,
+		requestAttachmentUpload: requestAttachmentUpload,
+		confirmAttachment:       confirmAttachment,
+		getAttachmentDownload:   getAttachmentDownload,
+	}
+}
+
+func (i *itemAttachment) RequestUpload(
+	ctx context.Context,
+	id string,
+	request dto.CreateAttachmentUpload,
+) (response *dto.AttachmentUpload, err error) {
+	logger.Info(ctx, "Started", map[string]any{"id": id}, request)
+	defer i.recoverAndHandle(ctx, request, &err)
+
+	upload, err := i.requestAttachmentUpload.Request(ctx, id, request.ContentType)
+	if err != nil {
+		return nil, err
+	}
+	result := dto.NewAttachmentUpload(upload)
+
+	logger.Info(ctx, "Finished", map[string]any{"id": id, "upload_id": result.UploadId, "expires_at": result.ExpiresAt})
+	return &result, nil
+}
+
+func (i *itemAttachment) Confirm(ctx context.Context, id string, request dto.ConfirmAttachment) (response *dto.Item, err error) {
+	logger.Info(ctx, "Started", map[string]any{"id": id}, request)
+	defer i.recoverAndHandle(ctx, request, &err)
+
+	item, err := i.confirmAttachment.Confirm(ctx, id, request.UploadId, request.FileName)
+	if err != nil {
+		return nil, err
+	}
+	result := dto.NewItem(item)
+
+	logger.Info(ctx, "Finished", result)
+	return &result, nil
+}
+
+func (i *itemAttachment) Download(ctx context.Context, id string) (response *dto.AttachmentDownload, err error) {
+	logger.Info(ctx, "Started", map[string]any{"id": id})
+	defer i.recoverAndHandle(ctx, id, &err)
+
+	download, err := i.getAttachmentDownload.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	result := dto.NewAttachmentDownload(download)
+
+	logger.Info(ctx, "Finished", map[string]any{"id": id, "expires_at": result.ExpiresAt})
+	return &result, nil
+}
+
+func (i *itemAttachment) recoverAndHandle(ctx context.Context, input any, err *error) {
+	if recovered := recover(); recovered != nil {
+		*err = handlePanic(ctx, input, recovered)
+	}
+	if *err != nil {
+		*err = i.errorHandler.Handle(ctx, *err, input)
+	}
+}

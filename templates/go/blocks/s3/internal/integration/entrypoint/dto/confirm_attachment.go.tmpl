@@ -1,0 +1,6 @@
+package dto
+
+type ConfirmAttachment struct {
+	UploadId string `json:"upload_id" validate:"required,uuid"`
+	FileName string `json:"file_name" validate:"required,file_name"`
+}

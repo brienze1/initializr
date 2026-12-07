@@ -1,0 +1,72 @@
+package steps
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/cucumber/godog"
+)
+
+func registerThenStorageSteps(ctx *godog.ScenarioContext, test *testUtils) {
+	ctx.Step(`^the storage should contain the object "([^"]*)"$`, test.theStorageShouldContainTheObject)
+	ctx.Step(`^the storage should not contain the object "([^"]*)"$`, test.theStorageShouldNotContainTheObject)
+	ctx.Step(`^the storage object "([^"]*)" should have the content "([^"]*)"$`, test.theStorageObjectShouldHaveTheContent)
+	ctx.Step(`^the response body should be "([^"]*)"$`, test.theResponseBodyShouldBe)
+	ctx.Step(`^the response field "([^"]*)" should not exist$`, test.theResponseFieldShouldNotExist)
+	ctx.Step(`^the response header "([^"]*)" should contain "([^"]*)"$`, test.theResponseHeaderShouldContain)
+}
+
+func (t *testUtils) theStorageShouldContainTheObject(key string) error {
+	if _, _, found := t.s3.Object(storageBucket, t.expand(key)); !found {
+		return fmt.Errorf("object %q not found in the storage", t.expand(key))
+	}
+	return nil
+}
+
+func (t *testUtils) theStorageShouldNotContainTheObject(key string) error {
+	if _, _, found := t.s3.Object(storageBucket, t.expand(key)); found {
+		return fmt.Errorf("object %q should not be in the storage", t.expand(key))
+	}
+	return nil
+}
+
+func (t *testUtils) theStorageObjectShouldHaveTheContent(key, expected string) error {
+	_, body, found := t.s3.Object(storageBucket, t.expand(key))
+	if !found {
+		return fmt.Errorf("object %q not found in the storage", t.expand(key))
+	}
+	if string(body) != t.expand(expected) {
+		return fmt.Errorf("object %q: expected content %q, got %q", t.expand(key), t.expand(expected), string(body))
+	}
+	return nil
+}
+
+func (t *testUtils) theResponseBodyShouldBe(expected string) error {
+	if t.response == nil {
+		return fmt.Errorf("no request has been made")
+	}
+	if actual := render(t.response.body); actual != t.expand(expected) {
+		return fmt.Errorf("expected response body %q, got %q", t.expand(expected), actual)
+	}
+	return nil
+}
+
+func (t *testUtils) theResponseFieldShouldNotExist(field string) error {
+	if t.response == nil {
+		return fmt.Errorf("no request has been made")
+	}
+	if value, err := jsonPath(t.response.body, field); err == nil {
+		return fmt.Errorf("field %q: expected none, got %s", field, render(value))
+	}
+	return nil
+}
+
+func (t *testUtils) theResponseHeaderShouldContain(name, expected string) error {
+	if t.response == nil {
+		return fmt.Errorf("no request has been made")
+	}
+	if actual := t.response.headers.Get(name); !strings.Contains(actual, t.expand(expected)) {
+		return fmt.Errorf("header %q: expected it to contain %q, got %q", name, t.expand(expected), actual)
+	}
+	return nil
+}

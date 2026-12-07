@@ -1,0 +1,12 @@
+package dto
+
+import "[[.Module]]/internal/domain/entity"
+
+type AttachmentDownload struct {
+	Url       string `json:"url"`
+	ExpiresAt string `json:"expires_at"`
+}
+
+func NewAttachmentDownload(download entity.AttachmentDownload) AttachmentDownload {
+	return AttachmentDownload{Url: download.Url, ExpiresAt: download.ExpiresAt.UTC().Format(dateTimeFormat)}
+}

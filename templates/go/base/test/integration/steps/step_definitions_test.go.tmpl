@@ -49,6 +49,9 @@ import (
 [[- if not .Databases]]
 	"[[.Module]]/pkg/memorystore"
 [[- end]]
+[[- if has "s3"]]
+	"[[.Module]]/pkg/aws"
+[[- end]]
 	"[[.Module]]/pkg/timeutils"
 	"[[.Module]]/test/integration/mock"
 )
@@ -84,6 +87,9 @@ type testUtils struct {
 [[- end]]
 [[- if has "sqs"]]
 	sqs         *mock.SqsClient
+[[- end]]
+[[- if has "s3"]]
+	s3          *mock.S3
 [[- end]]
 [[- if has "rabbitmq"]]
 	broker      *mock.Broker
@@ -196,6 +202,10 @@ func newTestUtils() *testUtils {
 [[- if has "sqs"]]
 		database.SetSqs(test.sqs)
 [[- end]]
+[[- if has "s3"]]
+		test.s3 = mock.NewS3(test.time.Now)
+		database.SetS3(aws.S3Clients{Client: test.s3, Presign: test.s3})
+[[- end]]
 [[- if has "rabbitmq"]]
 		messaging.SetRabbitmqItemEventsPublisher(
 			mock.NewBrokerPublisher[dto.ItemEvent](
@@ -244,6 +254,9 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 [[- if has "sqs"]]
 	registerGivenQueueFailureSteps(ctx, test)
 [[- end]]
+[[- if has "s3"]]
+	registerGivenStorageSteps(ctx, test)
+[[- end]]
 [[- if has "rabbitmq"]]
 	registerGivenBrokerSteps(ctx, test)
 [[- end]]
@@ -261,6 +274,9 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 	registerWhenLambdaSteps(ctx, test)
 	registerThenLambdaSteps(ctx, test)
 [[- end]]
+[[- if has "s3"]]
+	registerWhenStorageSteps(ctx, test)
+[[- end]]
 	registerThenResponseSteps(ctx, test)
 	registerThenApiSteps(ctx, test)
 [[- if has "worker"]]
@@ -274,6 +290,9 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 [[- end]]
 [[- if has "sqs"]]
 	registerThenQueueSteps(ctx, test)
+[[- end]]
+[[- if has "s3"]]
+	registerThenStorageSteps(ctx, test)
 [[- end]]
 [[- if has "rabbitmq"]]
 	registerThenBrokerSteps(ctx, test)
@@ -295,6 +314,9 @@ func (t *testUtils) before() error {
 	t.api.Start()
 [[- if has "sqs"]]
 	t.sqs.Reset()
+[[- end]]
+[[- if has "s3"]]
+	t.s3.Reset()
 [[- end]]
 [[- if has "rabbitmq"]]
 	t.broker.Reset()
@@ -365,6 +387,10 @@ func (t *testUtils) resetEnv() error {
 [[- else]]
 		"RESEND_API_KEY":       "re_test_key",
 [[- end]]
+[[- end]]
+[[- if has "s3"]]
+		"ATTACHMENTS_BUCKET":   storageBucket,
+		"ATTACHMENTS_MAX_SIZE": "1024",
 [[- end]]
 	} {
 		if err := os.Setenv(name, value); err != nil {

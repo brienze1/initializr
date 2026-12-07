@@ -9,6 +9,9 @@ import (
 type Item struct {
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+[[- if has "s3"]]
+	Attachment  *Attachment
+[[- end]]
 	Id          string
 	Name        string
 	Description string
@@ -24,6 +27,17 @@ func (i *Item) ApplyChanges(name, description string) {
 	i.Description = description
 	i.UpdatedAt = timeutils.Now()
 }
+[[- if has "s3"]]
+
+func (i *Item) Attach(attachment Attachment) {
+	i.Attachment = &attachment
+	i.UpdatedAt = timeutils.Now()
+}
+
+func (i *Item) HasAttachment() bool {
+	return i.Attachment != nil
+}
+[[- end]]
 
 func (i *Item) IsNewerThan(other Item) bool {
 	if i.CreatedAt.Equal(other.CreatedAt) {

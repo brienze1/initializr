@@ -9,7 +9,7 @@ ifeq ($(GOBIN_DIR),)
 GOBIN_DIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: setup run[[if has "otel"]] build[[end]][[if has "lambda"]] build-lambda[[end]][[if eq (option "deploy") "lambda-cloudformation"]] image lint-template[[end]] validate sort-imports wrap-lines fix-struct-alignment vet check-imports check-dead-code dependency-check tests validate-coverage bdd unit[[if has "postgres" "mysql" "redis" "sqs" "rabbitmq"]] compose-up compose-down[[end]][[range .OwnedDatabases]] migrate-up[[if not .Primary]]-[[.Name]][[end]] migrate-down[[if not .Primary]]-[[.Name]][[end]][[end]]
+.PHONY: setup run[[if has "otel"]] build[[end]][[if has "lambda"]] build-lambda[[end]][[if eq (option "deploy") "lambda-cloudformation"]] image lint-template[[end]] validate sort-imports wrap-lines fix-struct-alignment vet check-imports check-dead-code dependency-check tests validate-coverage bdd unit[[if has "postgres" "mysql" "redis" "sqs" "rabbitmq" "s3"]] compose-up compose-down[[end]][[range .OwnedDatabases]] migrate-up[[if not .Primary]]-[[.Name]][[end]] migrate-down[[if not .Primary]]-[[.Name]][[end]][[end]]
 
 setup:
 	go install golang.org/x/tools/cmd/goimports@v0.52.0
@@ -120,7 +120,7 @@ lint-template:
 
 unit:
 	go test ./test/unit/... -count=1
-[[- if has "postgres" "mysql" "redis" "sqs" "rabbitmq"]]
+[[- if has "postgres" "mysql" "redis" "sqs" "rabbitmq" "s3"]]
 
 compose-up:
 	docker compose up -d

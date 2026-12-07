@@ -1,0 +1,251 @@
+package mock
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+)
+
+const (
+	s3ExpiresParameter     = "X-Fake-Expires"
+	s3SignatureParameter   = "X-Fake-Signature"
+	s3DispositionParameter = "response-content-disposition"
+)
+
+var s3SigningKey = []byte("fake-s3-signing-key")
+
+type s3Object struct {
+	ContentType string
+	Body        []byte
+}
+
+type S3 struct {
+	objects        map[string]s3Object
+	now            func() time.Time
+	server         *httptest.Server
+	failure        string
+	deleteFailure  string
+	mu             sync.RWMutex
+}
+
+func NewS3(now func() time.Time) *S3 {
+	fake := &S3{objects: make(map[string]s3Object), now: now}
+	fake.server = httptest.NewServer(http.HandlerFunc(fake.serve))
+	return fake
+}
+
+func (s *S3) Put(bucket, key, contentType string, body []byte) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.objects[bucket+"/"+key] = s3Object{ContentType: contentType, Body: body}
+}
+
+func (s *S3) Object(bucket, key string) (string, []byte, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	object, found := s.objects[bucket+"/"+key]
+	return object.ContentType, object.Body, found
+}
+
+func (s *S3) Fail(message string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.failure = message
+}
+
+func (s *S3) FailDeletes(message string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.deleteFailure = message
+}
+
+func (s *S3) Reset() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.objects = make(map[string]s3Object)
+	s.failure = ""
+	s.deleteFailure = ""
+}
+
+func (s *S3) HeadObject(_ context.Context, params *s3.HeadObjectInput, _ ...func(*s3.Options)) (*s3.HeadObjectOutput, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.failure != "" {
+		return nil, errors.New(s.failure)
+	}
+	object, found := s.objects[*params.Bucket+"/"+*params.Key]
+	if !found {
+		return nil, &types.NotFound{}
+	}
+	size := int64(len(object.Body))
+	return &s3.HeadObjectOutput{ContentType: &object.ContentType, ContentLength: &size}, nil
+}
+
+func (s *S3) CopyObject(_ context.Context, params *s3.CopyObjectInput, _ ...func(*s3.Options)) (*s3.CopyObjectOutput, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.failure != "" {
+		return nil, errors.New(s.failure)
+	}
+	source, err := url.PathUnescape(*params.CopySource)
+	if err != nil {
+		return nil, err
+	}
+	object, found := s.objects[source]
+	if !found {
+		return nil, &types.NoSuchKey{}
+	}
+	s.objects[*params.Bucket+"/"+*params.Key] = object
+	return &s3.CopyObjectOutput{}, nil
+}
+
+func (s *S3) DeleteObject(_ context.Context, params *s3.DeleteObjectInput, _ ...func(*s3.Options)) (*s3.DeleteObjectOutput, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.failure != "" {
+		return nil, errors.New(s.failure)
+	}
+	if s.deleteFailure != "" {
+		return nil, errors.New(s.deleteFailure)
+	}
+	delete(s.objects, *params.Bucket+"/"+*params.Key)
+	return &s3.DeleteObjectOutput{}, nil
+}
+
+func (s *S3) PresignPutObject(
+	_ context.Context,
+	params *s3.PutObjectInput,
+	optFns ...func(*s3.PresignOptions),
+) (*v4.PresignedHTTPRequest, error) {
+	if err := s.failed(); err != nil {
+		return nil, err
+	}
+	contentType := ""
+	if params.ContentType != nil {
+		contentType = *params.ContentType
+	}
+	presigned := s.presign(http.MethodPut, *params.Bucket, *params.Key, contentType, "", optFns)
+	presigned.SignedHeader = http.Header{"Content-Type": {contentType}, "Host": {strings.TrimPrefix(s.server.URL, "http://")}}
+	return presigned, nil
+}
+
+func (s *S3) PresignGetObject(
+	_ context.Context,
+	params *s3.GetObjectInput,
+	optFns ...func(*s3.PresignOptions),
+) (*v4.PresignedHTTPRequest, error) {
+	if err := s.failed(); err != nil {
+		return nil, err
+	}
+	disposition := ""
+	if params.ResponseContentDisposition != nil {
+		disposition = *params.ResponseContentDisposition
+	}
+	presigned := s.presign(http.MethodGet, *params.Bucket, *params.Key, "", disposition, optFns)
+	presigned.SignedHeader = http.Header{"Host": {strings.TrimPrefix(s.server.URL, "http://")}}
+	return presigned, nil
+}
+
+func (s *S3) failed() error {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.failure != "" {
+		return errors.New(s.failure)
+	}
+	return nil
+}
+
+func (s *S3) presign(method, bucket, key, contentType, disposition string, optFns []func(*s3.PresignOptions)) *v4.PresignedHTTPRequest {
+	options := s3.PresignOptions{Expires: 15 * time.Minute}
+	for _, optFn := range optFns {
+		optFn(&options)
+	}
+	path := "/" + bucket + "/" + key
+	expires := strconv.FormatInt(s.now().Add(options.Expires).Unix(), 10)
+	query := url.Values{}
+	query.Set(s3ExpiresParameter, expires)
+	if disposition != "" {
+		query.Set(s3DispositionParameter, disposition)
+	}
+	query.Set(s3SignatureParameter, s3Signature(method, path, expires, contentType, disposition))
+	return &v4.PresignedHTTPRequest{URL: s.server.URL + (&url.URL{Path: path}).EscapedPath() + "?" + query.Encode(), Method: method}
+}
+
+func (s *S3) serve(writer http.ResponseWriter, request *http.Request) {
+	query := request.URL.Query()
+	disposition := query.Get(s3DispositionParameter)
+	contentType := ""
+	allowed := map[string]bool{s3ExpiresParameter: true, s3SignatureParameter: true}
+	switch request.Method {
+	case http.MethodPut:
+		contentType = request.Header.Get("Content-Type")
+	case http.MethodGet:
+		allowed[s3DispositionParameter] = true
+	default:
+		writer.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	for name, values := range query {
+		if !allowed[name] || len(values) != 1 {
+			writer.WriteHeader(http.StatusForbidden)
+			return
+		}
+	}
+	expires := query.Get(s3ExpiresParameter)
+	expected := s3Signature(request.Method, request.URL.Path, expires, contentType, disposition)
+	if !hmac.Equal([]byte(expected), []byte(query.Get(s3SignatureParameter))) || s.expired(expires) {
+		writer.WriteHeader(http.StatusForbidden)
+		return
+	}
+	key := strings.TrimPrefix(request.URL.Path, "/")
+	if request.Method == http.MethodPut {
+		body, err := io.ReadAll(request.Body)
+		if err != nil {
+			writer.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		s.mu.Lock()
+		s.objects[key] = s3Object{ContentType: contentType, Body: body}
+		s.mu.Unlock()
+		writer.WriteHeader(http.StatusOK)
+		return
+	}
+	s.mu.RLock()
+	object, found := s.objects[key]
+	s.mu.RUnlock()
+	if !found {
+		writer.WriteHeader(http.StatusNotFound)
+		return
+	}
+	writer.Header().Set("Content-Type", object.ContentType)
+	if disposition != "" {
+		writer.Header().Set("Content-Disposition", disposition)
+	}
+	writer.WriteHeader(http.StatusOK)
+	_, _ = writer.Write(object.Body)
+}
+
+func (s *S3) expired(expires string) bool {
+	unix, err := strconv.ParseInt(expires, 10, 64)
+	return err != nil || s.now().Unix() > unix
+}
+
+func s3Signature(method, path, expires, contentType, disposition string) string {
+	mac := hmac.New(sha256.New, s3SigningKey)
+	mac.Write([]byte(method + "\n" + path + "\n" + expires + "\n" + contentType + "\n" + disposition))
+	return hex.EncodeToString(mac.Sum(nil))
+}

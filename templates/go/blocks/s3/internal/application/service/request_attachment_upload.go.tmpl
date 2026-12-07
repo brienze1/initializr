@@ -1,0 +1,47 @@
+package service
+
+import (
+	"context"
+
+	"[[.Module]]/internal/application/adapter"
+	"[[.Module]]/internal/application/usecase"
+	"[[.Module]]/internal/domain/entity"
+	"[[.Module]]/pkg/logger"
+)
+
+type requestAttachmentUpload struct {
+	findItem                usecase.FindItem
+	validateAttachment      usecase.ValidateAttachment
+	presignAttachmentUpload usecase.PresignAttachmentUpload
+}
+
+func NewRequestAttachmentUploadService(
+	findItem usecase.FindItem,
+	validateAttachment usecase.ValidateAttachment,
+	presignAttachmentUpload usecase.PresignAttachmentUpload,
+) adapter.RequestAttachmentUploadService {
+	return &requestAttachmentUpload{
+		findItem:                findItem,
+		validateAttachment:      validateAttachment,
+		presignAttachmentUpload: presignAttachmentUpload,
+	}
+}
+
+func (r *requestAttachmentUpload) Request(ctx context.Context, itemId, contentType string) (entity.AttachmentUpload, error) {
+	logger.Info(ctx, "Started", map[string]any{"id": itemId, "content_type": contentType})
+
+	if _, err := r.findItem.FindById(ctx, itemId); err != nil {
+		return entity.AttachmentUpload{}, err
+	}
+	if err := r.validateAttachment.ValidateContentType(ctx, contentType); err != nil {
+		return entity.AttachmentUpload{}, err
+	}
+
+	upload, err := r.presignAttachmentUpload.PresignUpload(ctx, itemId, contentType)
+	if err != nil {
+		return entity.AttachmentUpload{}, err
+	}
+
+	logger.Info(ctx, "Finished", map[string]any{"id": itemId, "upload_id": upload.UploadId, "expires_at": upload.ExpiresAt})
+	return upload, nil
+}

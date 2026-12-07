@@ -1,0 +1,11 @@
+package adapter
+
+import "[[.Module]]/internal/application/usecase"
+
+type AttachmentPersistence interface {
+	usecase.PresignAttachmentUpload
+	usecase.FindStoredObject
+	usecase.CopyStoredObject
+	usecase.DeleteStoredObject
+	usecase.PresignAttachmentDownload
+}

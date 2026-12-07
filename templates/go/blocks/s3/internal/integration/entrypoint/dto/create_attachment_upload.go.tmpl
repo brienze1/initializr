@@ -1,0 +1,5 @@
+package dto
+
+type CreateAttachmentUpload struct {
+	ContentType string `json:"content_type" validate:"required,max=255"`
+}

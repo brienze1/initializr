@@ -1,0 +1,91 @@
+package service
+
+import (
+	"context"
+
+	"[[.Module]]/internal/application/adapter"
+	"[[.Module]]/internal/application/usecase"
+	"[[.Module]]/internal/domain/entity"
+[[- if has "sqs" "rabbitmq"]]
+	"[[.Module]]/internal/domain/enums/itemeventtype"
+[[- end]]
+	"[[.Module]]/pkg/logger"
+)
+
+type confirmAttachment struct {
+	findItem           usecase.FindItem
+	findStoredObject   usecase.FindStoredObject
+	validateAttachment usecase.ValidateAttachment
+	copyStoredObject   usecase.CopyStoredObject
+	deleteStoredObject usecase.DeleteStoredObject
+	updateItem         usecase.UpdateItem
+[[- if has "sqs" "rabbitmq"]]
+	publishItemEvent   usecase.PublishItemEvent
+[[- end]]
+}
+
+func NewConfirmAttachmentService(
+	findItem usecase.FindItem,
+	findStoredObject usecase.FindStoredObject,
+	validateAttachment usecase.ValidateAttachment,
+	copyStoredObject usecase.CopyStoredObject,
+	deleteStoredObject usecase.DeleteStoredObject,
+	updateItem usecase.UpdateItem,
+[[- if has "sqs" "rabbitmq"]]
+	publishItemEvent usecase.PublishItemEvent,
+[[- end]]
+) adapter.ConfirmAttachmentService {
+	return &confirmAttachment{
+		findItem:           findItem,
+		findStoredObject:   findStoredObject,
+		validateAttachment: validateAttachment,
+		copyStoredObject:   copyStoredObject,
+		deleteStoredObject: deleteStoredObject,
+		updateItem:         updateItem,
+[[- if has "sqs" "rabbitmq"]]
+		publishItemEvent:   publishItemEvent,
+[[- end]]
+	}
+}
+
+func (c *confirmAttachment) Confirm(ctx context.Context, itemId, uploadId, fileName string) (entity.Item, error) {
+	logger.Info(ctx, "Started", map[string]any{"id": itemId, "upload_id": uploadId, "file_name": fileName})
+
+	item, err := c.findItem.FindById(ctx, itemId)
+	if err != nil {
+		return entity.Item{}, err
+	}
+
+	stagingKey := entity.AttachmentStagingKey(itemId, uploadId)
+	object, err := c.findStoredObject.FindStoredObject(ctx, stagingKey)
+	if err != nil {
+		return entity.Item{}, err
+	}
+	if err := c.validateAttachment.ValidateStoredObject(ctx, object); err != nil {
+		if deleteErr := c.deleteStoredObject.DeleteStoredObject(ctx, stagingKey); deleteErr != nil {
+			return entity.Item{}, deleteErr
+		}
+		return entity.Item{}, err
+	}
+
+	if err := c.copyStoredObject.CopyStoredObject(ctx, stagingKey, entity.AttachmentKey(itemId)); err != nil {
+		return entity.Item{}, err
+	}
+	item.Attach(entity.NewAttachment(fileName, object))
+	if err := c.updateItem.Update(ctx, item); err != nil {
+		return entity.Item{}, err
+	}
+[[- if has "sqs" "rabbitmq"]]
+
+	if err := c.publishItemEvent.Publish(ctx, itemeventtype.Updated, item); err != nil {
+		return entity.Item{}, err
+	}
+[[- end]]
+
+	if err := c.deleteStoredObject.DeleteStoredObject(ctx, stagingKey); err != nil {
+		logger.Error(ctx, err, "failed to delete staged attachment", map[string]any{"id": itemId, "upload_id": uploadId})
+	}
+
+	logger.Info(ctx, "Finished", item)
+	return item, nil
+}

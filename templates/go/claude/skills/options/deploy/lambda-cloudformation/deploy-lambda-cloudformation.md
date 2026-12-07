@@ -52,6 +52,11 @@ warnings included.
 - **Queues**: every queue has a dead-letter queue (`maxReceiveCount: 5`). A queue that feeds the function through an
   event source mapping keeps `VisibilityTimeout` at least six times the function's maximum `Timeout`, and the mapping
   sets `FunctionResponseTypes: [ReportBatchItemFailures]` because the handler reports each failed record.
+- **Buckets**: private (every public-access block on, `BucketOwnerEnforced`, SSE), `DeletionPolicy: Retain` and
+  `UpdateReplacePolicy: Retain` so deleting the stack never deletes data. The role gets object actions on
+  `<bucket arn>/*` and `s3:ListBucket` on the bucket itself (without it a missing object reads as 403, not 404). A
+  bucket that receives uploads from a browser through presigned urls declares CORS for its client's origin, and a
+  lifecycle rule expires staged uploads that were never confirmed.
 - **Behind a CDN**: the Function URL is public. Set `OriginSecret` (and `OriginSecretHeader`, default
   `X-Origin-Secret`); the CDN adds that header to every origin request and the function answers 403 to any request
   without it. Empty disables the check.
