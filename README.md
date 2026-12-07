@@ -46,6 +46,11 @@ brew install brienze1/tap/initializr
 initializr version
 ```
 
+A new repository's `go.mod`/`go.sum` start from versions pinned in initializr, and generation then runs `go mod tidy`
+in it, so the first commit is already tidy. Offline (or without Go installed) generation still succeeds with the pinned
+versions and warns — `Warning: go mod tidy did not run …` on stderr, or a `warnings` entry with code `INIT-48502` in
+JSON/MCP output; run `go mod tidy` in the repository once online.
+
 Upgrade with `brew upgrade initializr`. Prebuilt binaries for macOS and Linux (amd64, arm64) are also attached to
 every [GitHub release](https://github.com/brienze1/initializr/releases). From source:
 
@@ -127,6 +132,7 @@ make bdd-fast    # all scenarios except the generated-repo gates
 make validate    # full gate, includes generating 8 repos (@gate) and validating each
 make gate-full   # the other 29 block combinations, the seam test (fiber, gin) and the import-boundary violations
 make release-snapshot   # local GoReleaser dry run into dist/ (needs goreleaser)
+make templates-gomod    # re-lock the per-atom go.mod/go.sum after a template's imports change (minutes)
 ```
 
 ### Releasing

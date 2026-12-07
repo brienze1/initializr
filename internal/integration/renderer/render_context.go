@@ -132,10 +132,6 @@ func (r renderContext) lockOptionNames() []string {
 	return slices.DeleteFunc(r.optionNames(), func(name string) bool { return slices.Contains(r.neutralOptions, name) })
 }
 
-func (r renderContext) lockKey() string {
-	return strings.Join(append([]string{r.lockBase()}, r.lockSuffixes()...), "+")
-}
-
 func (r renderContext) lockAtoms() []string {
 	base := r.lockBase()
 	atoms := []string{base}

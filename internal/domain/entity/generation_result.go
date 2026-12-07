@@ -9,6 +9,7 @@ type GenerationResult struct {
 	Publication  PublicationResult
 	Integrations []string
 	Created      []string
+	Warnings     []Warning
 	Overwritten  []string
 	DryRun       bool
 }
@@ -19,5 +20,10 @@ func (g GenerationResult) FileCount() int {
 
 func (g GenerationResult) WithPublication(publication PublicationResult) GenerationResult {
 	g.Publication = publication
+	return g
+}
+
+func (g GenerationResult) WithWarnings(warnings []Warning) GenerationResult {
+	g.Warnings = warnings
 	return g
 }

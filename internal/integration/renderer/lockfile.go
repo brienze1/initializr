@@ -21,7 +21,7 @@ type lockedRequire struct {
 	indirect bool
 }
 
-func mergeLockfiles(header []byte, atoms []lockfile, correction lockCorrection) ([]byte, []byte, error) {
+func mergeLockfiles(header []byte, atoms []lockfile) ([]byte, []byte, error) {
 	merged, err := modfile.Parse("go.mod", header, nil)
 	if err != nil {
 		return nil, nil, errs.InternalServerError(err, "INIT-11500", "failed to parse the go.mod template")
@@ -40,7 +40,6 @@ func mergeLockfiles(header []byte, atoms []lockfile, correction lockCorrection) 
 		}
 		collectSums(atom.goSum, sums)
 	}
-	correction.apply(requires, sums)
 	merged.SetRequireSeparateIndirect(sortedRequires(requires))
 	merged.Cleanup()
 	goMod, err := merged.Format()
@@ -48,21 +47,6 @@ func mergeLockfiles(header []byte, atoms []lockfile, correction lockCorrection) 
 		return nil, nil, errs.InternalServerError(err, "INIT-12500", "failed to format go.mod")
 	}
 	return goMod, formatSums(sums), nil
-}
-
-func (l lockCorrection) apply(requires map[string]lockedRequire, sums map[module.Version]string) {
-	for _, path := range l.DropRequire {
-		delete(requires, path)
-	}
-	for _, require := range l.SetRequire {
-		requires[require.Path] = lockedRequire{version: require.Version, indirect: require.Indirect}
-	}
-	dropped := map[module.Version]string{}
-	collectSums([]byte(strings.Join(l.DropSum, "\n")), dropped)
-	for version := range dropped {
-		delete(sums, version)
-	}
-	collectSums([]byte(strings.Join(l.AddSum, "\n")), sums)
 }
 
 func collectRequires(goMod []byte, requires map[string]lockedRequire) error {
