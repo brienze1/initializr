@@ -82,7 +82,7 @@ initializr version
 | Flag | Values | What it adds |
 |---|---|---|
 | `--entrypoint` | `api` (default), `api,worker` | `api`: REST API with public, authenticated and internal route groups and an item CRUD example. `worker` (requires `api`): message consumers and scheduled jobs in the same binary, selected at runtime by `RUN_MODE` (`api`, `worker`, `all`) |
-| `--with` | `postgres`, `mysql`, `redis`, `sqs`, `http-client`, `rabbitmq`, `otel` (comma-separated or repeated) | SQL persistence (named instances: `postgres:<name>`, `mysql:<name>`, e.g. `--with mysql:orders,mysql:catalog`), a read-through cache, queue publishing, an outbound HTTP validation call, broker publishing/consuming with retry and dead-letter queues, OpenTelemetry tracing |
+| `--with` | `postgres`, `mysql`, `redis`, `sqs`, `http-client`, `rabbitmq`, `otel`, `s3` (comma-separated or repeated) | SQL persistence (named instances: `postgres:<name>`, `mysql:<name>`, e.g. `--with mysql:orders,mysql:catalog`), a read-through cache, queue publishing, an outbound HTTP validation call, broker publishing/consuming with retry and dead-letter queues, OpenTelemetry tracing, object storage for item attachments through presigned upload and download urls |
 | `--server` | `fiber` (default), `gin` | the HTTP server of the api |
 | `--auth` | `jwt` (default), `none` | token validation on the authenticated route group |
 | `--db-schema` | `external` (default), `owned`, or per instance (`orders=owned,catalog=external`) | `owned` adds versioned migrations run on startup and `make migrate-up*` targets |

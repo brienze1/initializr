@@ -1,94 +1,66 @@
 ---
-name: Mock - S3 (AWS S3)
-description: Use when creating or referencing the AWS S3 mock for BDD tests.
+name: Mock - S3 (object storage)
+description: Use when creating or referencing the in-memory object storage fake for BDD tests, or writing scenarios that upload to or download from presigned urls.
 version: 1.0.0
 ---
 
-# Mock: S3 (AWS Simple Storage Service)
+# Mock: S3 (object storage)
 
-In-memory S3 mock with bucket/key object storage, supporting PUT, GET, DELETE, LIST, and presigned URL operations. Thread-safe.
+In-memory object store implementing `aws.S3Api` and `aws.S3PresignApi` with the SDK's own input and output types. It
+signs urls deterministically and serves them from an `httptest` server, so scenarios upload and download through the
+urls the API returns — no container.
 
 **Location:** `test/integration/mock/s3.go`
 
-> **Note:** Comments in code examples throughout this skill are for teaching purposes only. In actual code, follow the comments skill — no inline comments inside function bodies (see `comments.md`).
+## API
 
 ```go
-package mock
-
-import (
-    "bytes"
-    "context"
-    "fmt"
-    "io"
-    "strings"
-    "sync"
-
-    "github.com/aws/aws-sdk-go-v2/service/s3"
-)
-
-type S3Object struct {
-    Body        []byte
-    ContentType string
-}
-
-type S3Client struct {
-    mu      sync.RWMutex
-    objects map[string]map[string]S3Object  // bucket -> key -> object
-}
-
-func NewS3Client() *S3Client {
-    return &S3Client{objects: make(map[string]map[string]S3Object)}
-}
-
-func (s *S3Client) PutObject(ctx context.Context, params *s3.PutObjectInput, optFns ...func(*s3.Options)) (*s3.PutObjectOutput, error) {
-    s.mu.Lock()
-    defer s.mu.Unlock()
-
-    bucket := *params.Bucket
-    if s.objects[bucket] == nil {
-        s.objects[bucket] = make(map[string]S3Object)
-    }
-
-    body, _ := io.ReadAll(params.Body)
-    contentType := ""
-    if params.ContentType != nil { contentType = *params.ContentType }
-
-    s.objects[bucket][*params.Key] = S3Object{Body: body, ContentType: contentType}
-    return &s3.PutObjectOutput{}, nil
-}
-
-func (s *S3Client) GetObject(ctx context.Context, params *s3.GetObjectInput, optFns ...func(*s3.Options)) (*s3.GetObjectOutput, error) {
-    s.mu.RLock()
-    defer s.mu.RUnlock()
-
-    obj, exists := s.objects[*params.Bucket][*params.Key]
-    if !exists {
-        return nil, fmt.Errorf("NoSuchKey: %s", *params.Key)
-    }
-    return &s3.GetObjectOutput{
-        Body:        io.NopCloser(bytes.NewReader(obj.Body)),
-        ContentType: &obj.ContentType,
-    }, nil
-}
-
-func (s *S3Client) DeleteObjectsByPrefix(ctx context.Context, bucket, prefix string) error { ... }
-func (s *S3Client) PresignGetObject(ctx context.Context, bucket, key string) (string, error) {
-    return fmt.Sprintf("https://%s.s3.amazonaws.com/%s?presigned=true", bucket, key), nil
-}
-
-// Inspection methods
-func (s *S3Client) GetObjectCount(bucket string) int { ... }
-func (s *S3Client) GetAllKeys(bucket string) []string { ... }
-
-func (s *S3Client) Reset() {
-    s.mu.Lock()
-    defer s.mu.Unlock()
-    s.objects = make(map[string]map[string]S3Object)
-}
+func NewS3(now func() time.Time) *S3                    // starts the httptest server; clock = the harness mock.Time
+func (s *S3) Put(bucket, key, contentType string, body []byte)
+func (s *S3) Object(bucket, key string) (contentType string, body []byte, found bool)
+func (s *S3) Fail(message string)                        // every client and presign call fails
+func (s *S3) FailDeletes(message string)                 // only DeleteObject fails
+func (s *S3) Reset()                                     // clears objects and failures, keeps the server
 ```
 
-**Lifecycle:** The S3 mock is created once and injected once in `InitializeScenario`. The `Reset()` method clears all stored objects between BDD scenarios. The mock instance is never recreated or re-injected — only its internal state is cleared.
+## Presigned urls
 
----
+`<server>/<bucket>/<key>?X-Fake-Expires=<unix>[&response-content-disposition=<v>]&X-Fake-Signature=<hex>`, signed
+with HMAC-SHA256 over method, path, expiry, content type (PUT) and disposition (GET). The server answers:
 
-- [ ] Follows the comments skill — no inline comments, no unnecessary Go doc comments (see comments.md)
+| Request | Answer |
+|---|---|
+| PUT with the signed `Content-Type` before expiry | 200, object stored |
+| GET of a stored object before expiry | 200, stored `Content-Type`, `Content-Disposition` from the url, body |
+| other content type, modified or extra parameter, past expiry (`now() > expires`) | 403 |
+| GET of a missing object | 404 |
+
+`HeadObject` on a missing object returns `*types.NotFound`, like real S3.
+
+## Harness wiring
+
+```go
+test.s3 = mock.NewS3(test.time.Now)
+database.SetS3(aws.S3Clients{Client: test.s3, Presign: test.s3})
+```
+
+`before()` calls `t.s3.Reset()`; `resetEnv` sets `ATTACHMENTS_BUCKET=attachments` (`storageBucket`).
+
+## Steps
+
+| Step |
+|---|
+| `the storage is unavailable` |
+| `the storage fails to delete objects` |
+| `the storage contains the object "<key>" with content type "<ct>" and the content "<body>"` |
+| `the storage contains the object "<key>" with content type "<ct>" and a size of <n> bytes` |
+| `I upload "<body>" with content type "<ct>" to the url "<url>"` |
+| `I download the url "<url>"` |
+| `the storage should contain the object "<key>"` / `should not contain the object "<key>"` |
+| `the storage object "<key>" should have the content "<body>"` |
+| `the response body should be "<body>"` |
+| `the response field "<path>" should not exist` |
+| `the response header "<name>" should contain "<value>"` |
+
+Keys and urls interpolate saved values (`{{upload_url}}`). Upload and download responses land in `t.response`, so
+`the status returned should be N` applies; use `the clock is advanced by "6m"` to expire a url.
