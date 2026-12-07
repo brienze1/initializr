@@ -65,7 +65,7 @@ The same binary runs on AWS Lambda (`provided.al2023`, `arm64`) when `RUN_MODE=l
 [[- end]]
 
 Build the deployable with `make build-lambda` (`bin/bootstrap`, `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 -tags lambda.norpc`)
-and set `RUN_MODE=lambda` in the function's environment. Leave `AWS_ENDPOINT_URL` unset there so AWS clients reach the
+and set `RUN_MODE=lambda` in the function's environment. Leave `AWS_ENDPOINT_URL`[[if has "s3"]] and `S3_ENDPOINT_URL`[[end]] unset there so AWS clients reach the
 real regional endpoints.
 [[- end]]
 [[- if eq (option "deploy") "lambda-cloudformation"]]
@@ -141,7 +141,7 @@ All configuration comes from environment variables; `.env.example` lists them wi
 [[- if not (has "sqs")]]
 | `AWS_REGION` | `us-east-1` | AWS region of the storage |
 [[- end]]
-| `S3_ENDPOINT_URL` / `S3_USE_PATH_STYLE` | `http://localhost:9100` / `true` | storage endpoint (empty: the AWS default) and path-style addressing; the local endpoint is a stateless Lyrebird mock |
+| `S3_ENDPOINT_URL` / `S3_USE_PATH_STYLE` | [[if has "lambda"]]empty / `false`[[else]]`http://localhost:9100` / `true`[[end]] | storage endpoint (empty: the AWS default) and path-style addressing; [[if has "lambda"]]set them to `http://localhost:9100` / `true` locally to reach[[else]]the local endpoint is[[end]] a stateless Lyrebird mock |
 | `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | `local` / `local` | dummy local credentials; in AWS use the default credential chain (role) instead |
 | `ATTACHMENTS_BUCKET` | `[[.Name]]-attachments` | private bucket holding the attachments |
 | `ATTACHMENTS_UPLOAD_URL_TTL` / `ATTACHMENTS_DOWNLOAD_URL_TTL` | `5m` / `1m` | how long presigned urls stay valid (at most 7 days) |

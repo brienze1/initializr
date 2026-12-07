@@ -267,8 +267,8 @@ func Properties() *properties {
 			ItemsQueueUrl: getEnv("ITEMS_QUEUE_URL", "http://localhost:9324/000000000000/items"),
 [[- end]]
 [[- if has "s3"]]
-			S3EndpointUrl:  getEnv("S3_ENDPOINT_URL", "http://localhost:9100"),
-			S3UsePathStyle: parseBool(os.Getenv("S3_USE_PATH_STYLE"), true),
+			S3EndpointUrl:  getEnv("S3_ENDPOINT_URL", "[[if not (has "lambda")]]http://localhost:9100[[end]]"),
+			S3UsePathStyle: parseBool(os.Getenv("S3_USE_PATH_STYLE"), [[not (has "lambda")]]),
 [[- end]]
 		},
 [[- end]]
