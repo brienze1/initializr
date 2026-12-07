@@ -254,3 +254,16 @@ Feature: Generate a project through the MCP new tool
     And the response JSON field "result.structuredContent.error.field" should be "runtime"
     And the response should contain "use one of server, lambda"
     And the path "mcp" should not exist
+
+  @mcp_generate_offline
+  Scenario: The new tool still succeeds when tidy cannot run and carries the tidy warning
+    Given the "GOPROXY" env var is set to "off"
+    And the "GOMODCACHE" env var is set to "{{root}}/modcache"
+    And I start the MCP server
+    When I call the MCP tool "new" with arguments:
+      """
+      {"language": "go", "name": "orders", "module": "github.com/acme/orders", "dir": "{{root}}/out"}
+      """
+    Then the response JSON field "result.isError" should not exist
+    And the response JSON array "result.structuredContent.result.warnings" should have 1 items where "code" is "INIT-48502"
+    And the file "out/go.mod" should contain "github.com/gofiber/fiber"

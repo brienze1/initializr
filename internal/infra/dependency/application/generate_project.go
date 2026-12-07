@@ -20,6 +20,7 @@ func GetGenerateProjectService() adapter.GenerateProjectService {
 				integration.GetTargetPersistence(),
 				integration.GetProjectRenderer(),
 				integration.GetTargetPersistence(),
+				integration.GetModulePersistence(),
 				integration.GetTargetPersistence(),
 				integration.GetGitHubWebservice(),
 				integration.GetGitHubWebservice(),

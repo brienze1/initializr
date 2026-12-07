@@ -31,7 +31,18 @@ func (p *presenter) success(command string, result any, text func(io.Writer)) in
 		return exitSuccess
 	}
 	text(p.stdout)
+	warningsText(p.stderr, result)
 	return exitSuccess
+}
+
+func warningsText(writer io.Writer, result any) {
+	response, generated := result.(*dto.GenerateResponse)
+	if !generated {
+		return
+	}
+	for _, warning := range response.Warnings {
+		fmt.Fprintf(writer, "Warning: %s\n", warning.Message)
+	}
 }
 
 func (p *presenter) failure(command string, err errs.BaseError) int {

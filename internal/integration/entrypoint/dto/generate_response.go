@@ -13,6 +13,7 @@ type GenerateResponse struct {
 	Integrations []string          `json:"integrations"`
 	Created      []string          `json:"created"`
 	Overwritten  []string          `json:"overwritten"`
+	Warnings     []Warning         `json:"warnings"`
 	FileCount    int               `json:"-"`
 	DryRun       bool              `json:"dryRun"`
 }
@@ -27,6 +28,7 @@ func NewGenerateResponse(result entity.GenerationResult) GenerateResponse {
 		Options:      nonNilOptions(result.Options),
 		Created:      nonNil(result.Created),
 		Overwritten:  nonNil(result.Overwritten),
+		Warnings:     NewWarnings(result.Warnings),
 		DryRun:       result.DryRun,
 		Git:          NewGitResult(result.Publication),
 		GitHub:       NewGitHubResult(result.Publication),

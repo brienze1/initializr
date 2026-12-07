@@ -25,7 +25,7 @@ initializr/
 ├── templates/
 │   ├── shared/              ← language-neutral: Spec Kit files, speckit-* skills, github-issues
 │   └── go/                  ← catalog.json, base/, blocks/<block>/, claude/{skills,commands,root}, modules/<lock key>/
-├── scripts/                 ← templates-gomod.sh (lockfiles), sync-skills.sh, coverdir
+├── scripts/                 ← lockfiles (make templates-gomod), sync-skills.sh, coverdir
 ├── test/integration/        ← Godog BDD suite — runs the real binary as a subprocess
 ├── test/unit/               ← domain + pkg unit tests
 ├── specs/<ID>-<slug>/       ← Spec Kit feature specs
@@ -46,10 +46,11 @@ initializr/
   whose dependencies change with the other add-ons (e.g. `otel`: the GORM plugin with a DB, redisotel with redis)
   declares `"pairs": true` in `catalog.json`, which adds **pair atoms**, base plus it plus one other add-on
   (`api.server-gin+otel+redis`); the renderer and the script both honour the flag. A generated repo's
-  `go.mod`/`go.sum` is the union of its atoms. After changing anything that affects imports or adding a
-  block/option, run `make templates-gomod` (`scripts/lockfiles`): it resolves every atom against one shared set of
-  versions, then tidies every allowed combination and records what the union got wrong in
-  `modules/corrections.json` — the gate's `go mod tidy` check proves the result.
+  `go.mod`/`go.sum` starts as the union of its atoms, and generation then runs `go mod tidy` in the new repository
+  (before the `--git` commit); when tidy cannot run (offline, no Go, 5-minute timeout) the repo keeps the union and the
+  result carries an `INIT-48502` warning. After changing anything that affects imports or adding a block/option, run
+  `make templates-gomod` (`scripts/lockfiles`): it resolves every atom against one shared set of versions and writes
+  the atom lockfiles only — the gate's `go mod tidy` check proves every gated combination arrives tidy.
 - The default output is pinned by `test/integration/testdata/golden/` (checksums, `go.mod`/`go.sum` excluded). Change
   it only on purpose, regenerating both files from a default `new go --name orders --module github.com/acme/orders`.
 - Rendered Go is formatted with `go/format` by the renderer (a template that does not format fails generation with

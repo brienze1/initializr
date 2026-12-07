@@ -15,6 +15,7 @@ type generateProject struct {
 	inspectTarget             usecase.InspectTarget
 	renderProject             usecase.RenderProject
 	writeProject              usecase.WriteProject
+	tidyProject               usecase.TidyProject
 	restoreTarget             usecase.RestoreTarget
 	findAccount               usecase.FindAccount
 	ensureRepositoryAvailable usecase.EnsureRepositoryAvailable
@@ -30,6 +31,7 @@ func NewGenerateProjectService(
 	inspectTarget usecase.InspectTarget,
 	renderProject usecase.RenderProject,
 	writeProject usecase.WriteProject,
+	tidyProject usecase.TidyProject,
 	restoreTarget usecase.RestoreTarget,
 	findAccount usecase.FindAccount,
 	ensureRepositoryAvailable usecase.EnsureRepositoryAvailable,
@@ -44,6 +46,7 @@ func NewGenerateProjectService(
 		inspectTarget:             inspectTarget,
 		renderProject:             renderProject,
 		writeProject:              writeProject,
+		tidyProject:               tidyProject,
 		restoreTarget:             restoreTarget,
 		findAccount:               findAccount,
 		ensureRepositoryAvailable: ensureRepositoryAvailable,
@@ -89,15 +92,17 @@ func (g *generateProject) Generate(ctx context.Context, request entity.Generatio
 
 	plan := entity.GenerationPlan{Request: validRequest, Files: files}
 	publicationResult := validPublication.ResultFor("", entity.RemoteRepository{})
+	var warnings []entity.Warning
 	if validRequest.ShouldWrite() {
 		if err := g.writeProject.Write(ctx, target, files); err != nil {
 			return entity.GenerationResult{}, err
 		}
+		warnings = g.tidyProject.Tidy(ctx, target)
 		if publicationResult, err = g.publish(ctx, validPublication, account, target, files); err != nil {
 			return entity.GenerationResult{}, err
 		}
 	}
-	result := plan.ResultFor(target).WithPublication(publicationResult)
+	result := plan.ResultFor(target).WithPublication(publicationResult).WithWarnings(warnings)
 
 	logger.Info(ctx, "Finished", request, publication, result)
 	return result, nil
