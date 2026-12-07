@@ -16,17 +16,19 @@ Feature: The s3 block stores item attachments through presigned URLs behind one 
     And the file "out/internal/domain/entity/attachment.go" should contain "func AttachmentKey(itemId string) string"
     And the file "out/internal/domain/entity/attachment.go" should contain "ContentDisposition()"
     And the file "out/internal/domain/entity/attachment_policy.go" should contain "type AttachmentPolicy struct"
-    And the file "out/internal/domain/entity/item.go" should contain "Attachment *Attachment"
+    And the file "out/internal/domain/entity/item.go" should contain "func (i *Item) Attach(attachment Attachment)"
     And the file "out/internal/application/usecase/presign_attachment_upload.go" should contain "type PresignAttachmentUpload interface"
     And the file "out/internal/application/usecase/find_stored_object.go" should contain "type FindStoredObject interface"
     And the file "out/internal/application/usecase/copy_stored_object.go" should contain "type CopyStoredObject interface"
     And the file "out/internal/application/usecase/delete_stored_object.go" should contain "type DeleteStoredObject interface"
     And the file "out/internal/application/usecase/presign_attachment_download.go" should contain "type PresignAttachmentDownload interface"
+    And the file "out/internal/application/usecase/validate_attachment.go" should contain "type ValidateAttachment interface"
+    And the file "out/internal/integration/validator/attachment.go" should contain "func NewAttachmentValidator() adapter.AttachmentValidator"
     And the file "out/internal/application/service/request_attachment_upload.go" should exist
     And the file "out/internal/application/service/confirm_attachment.go" should exist
     And the file "out/internal/application/service/get_attachment_download.go" should exist
-    And the file "out/internal/integration/adapter/attachment_storage.go" should contain "type AttachmentStorage interface"
-    And the file "out/internal/integration/persistence/attachment.go" should contain "func NewAttachmentStorage(s3 aws.S3HelperAdapter, bucket string) adapter.AttachmentStorage"
+    And the file "out/internal/integration/adapter/attachment_persistence.go" should contain "type AttachmentPersistence interface"
+    And the file "out/internal/integration/persistence/attachment.go" should contain "func NewAttachmentPersistence(s3 aws.S3HelperAdapter) adapter.AttachmentPersistence"
     And the file "out/internal/integration/persistence/attachment.go" should contain "ATT-02404"
     And the file "out/internal/integration/persistence/attachment.go" should contain "STO-01500"
     And the file "out/internal/integration/persistence/attachment.go" should contain "STO-02500"
@@ -38,9 +40,9 @@ Feature: The s3 block stores item attachments through presigned URLs behind one 
     And the file "out/internal/integration/entrypoint/controller/item_attachment.go" should exist
     And the file "out/internal/integration/entrypoint/dto/item.go" should contain "attachment,omitempty"
     And the file "out/internal/integration/entrypoint/validator/custom.go" should contain "file_name"
-    And the file "out/internal/infra/dependency/integration/attachment_storage.go" should contain "func GetAttachmentStorage() adapter.AttachmentStorage"
+    And the file "out/internal/infra/dependency/integration/attachment_persistence.go" should contain "func GetAttachmentPersistence() adapter.AttachmentPersistence"
     And the file "out/internal/infra/dependency/server/router.go" should contain "route.ItemAttachment("
-    And the file "out/internal/infra/dependency/application/delete_item.go" should contain "integration.GetAttachmentStorage()"
+    And the file "out/internal/infra/dependency/application/delete_item.go" should contain "integration.GetAttachmentPersistence()"
     And the file "out/test/integration/mock/s3.go" should contain "func NewS3("
     And the file "out/test/integration/features/items/items_attachments.feature" should contain "@items_attachments"
     And the file "out/test/unit/domain/attachment_test.go" should exist
