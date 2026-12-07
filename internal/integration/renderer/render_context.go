@@ -12,6 +12,7 @@ type renderContext struct {
 	Options         map[string]string
 	optionOwners    map[string]string
 	instanceOptions map[string]bool
+	neutralOptions  []string
 	instanceAtoms   []string
 	pairings        []string
 	Databases       []databaseContext
@@ -53,6 +54,7 @@ func newRenderContext(request entity.GenerationRequest) renderContext {
 		Options:         maps.Clone(request.Options),
 		optionOwners:    maps.Clone(request.OptionOwners),
 		instanceOptions: instanceOptionNames(request.Instances),
+		neutralOptions:  slices.Clone(request.NeutralOptions),
 		instanceAtoms:   instanceAtoms(request.Instances),
 		Databases:       newDatabaseContexts(request.Instances),
 	}
@@ -126,6 +128,10 @@ func (r renderContext) optionNames() []string {
 	return names
 }
 
+func (r renderContext) lockOptionNames() []string {
+	return slices.DeleteFunc(r.optionNames(), func(name string) bool { return slices.Contains(r.neutralOptions, name) })
+}
+
 func (r renderContext) lockKey() string {
 	return strings.Join(append([]string{r.lockBase()}, r.lockSuffixes()...), "+")
 }
@@ -152,7 +158,7 @@ func (r renderContext) lockAtoms() []string {
 
 func (r renderContext) lockBase() string {
 	base := r.Entrypoints[0]
-	for _, name := range r.optionNames() {
+	for _, name := range r.lockOptionNames() {
 		if owner, owned := r.optionOwners[name]; !owned || slices.Contains(r.Entrypoints, owner) {
 			base += "." + name + "-" + r.Options[name]
 		}
@@ -162,7 +168,7 @@ func (r renderContext) lockBase() string {
 
 func (r renderContext) integrationAtom(integration string) string {
 	atom := integration
-	for _, name := range r.optionNames() {
+	for _, name := range r.lockOptionNames() {
 		if r.optionOwners[name] == integration {
 			atom += "." + name + "-" + r.Options[name]
 		}

@@ -22,21 +22,22 @@ const (
 )
 
 type GenerationRequest struct {
-	Options      map[string]string
-	OptionOwners map[string]string
-	Name         ProjectName
-	Module       ModulePath
-	Language     string
-	TargetDir    string
-	Entrypoint   string
-	Runtime      string
-	Entrypoints  []string
-	Integrations []string
-	Families     []string
-	Pairings     []string
-	Instances    []BlockInstance
-	DryRun       bool
-	Force        bool
+	Options        map[string]string
+	OptionOwners   map[string]string
+	Name           ProjectName
+	Module         ModulePath
+	Language       string
+	TargetDir      string
+	Entrypoint     string
+	Runtime        string
+	Entrypoints    []string
+	Integrations   []string
+	Families       []string
+	Pairings       []string
+	NeutralOptions []string
+	Instances      []BlockInstance
+	DryRun         bool
+	Force          bool
 }
 
 func (g *GenerationRequest) Normalize() {
@@ -230,6 +231,7 @@ func (g *GenerationRequest) ResolveOptions(language Language) {
 	g.sortEntrypoints(language)
 	options := map[string]string{}
 	owners := map[string]string{}
+	neutral := []string{}
 	for _, block := range g.selectedBlocks(language) {
 		for _, option := range block.Options {
 			if option.PerInstance {
@@ -238,6 +240,9 @@ func (g *GenerationRequest) ResolveOptions(language Language) {
 			}
 			owners[option.Name] = block.Id
 			options[option.Name] = option.Default
+			if option.DependencyNeutral && !slices.Contains(neutral, option.Name) {
+				neutral = append(neutral, option.Name)
+			}
 			if value, chosen := g.Options[option.Name]; chosen {
 				options[option.Name] = value
 			}
@@ -245,6 +250,7 @@ func (g *GenerationRequest) ResolveOptions(language Language) {
 	}
 	g.Options = options
 	g.OptionOwners = owners
+	g.NeutralOptions = neutral
 	g.Families = g.families(language)
 	g.Pairings = g.pairings(language)
 	g.Instances = g.instances(language)
