@@ -48,6 +48,7 @@ type integrationAtom struct {
 	options    [][2]string
 	instances  bool
 	entrypoint bool
+	runtime    bool
 	pairs      bool
 }
 
@@ -278,6 +279,9 @@ func addOnEntrypoints(language catalog, base string) []integrationAtom {
 		if block.Status == "available" && block.Kind == "entrypoint" && slices.Contains(block.Requires, base) {
 			addOns = append(addOns, integrationAtom{suffix: block.Id, block: block.Id, entrypoint: true})
 		}
+		if block.Status == "available" && block.Kind == "runtime" && slices.Contains(block.Requires, base) {
+			addOns = append(addOns, integrationAtom{suffix: block.Id, block: block.Id, runtime: true})
+		}
 	}
 	return addOns
 }
@@ -292,6 +296,10 @@ func withIntegrations(base atom, integrations []integrationAtom) atom {
 		if integration.entrypoint {
 			entrypointArg := slices.Index(args, "--entrypoint") + 1
 			args[entrypointArg] += "," + integration.block
+			continue
+		}
+		if integration.runtime {
+			args = append(args, "--runtime", integration.block)
 			continue
 		}
 		if !integration.instances {

@@ -7,16 +7,17 @@ import (
 )
 
 type Block struct {
-	Id          string
-	Description string
-	Kind        enums.BlockKind
-	Status      enums.BlockStatus
-	Family      string
-	Options     []BlockOption
-	Skills      []string
-	Requires    []string
-	Instances   bool
-	Pairs       bool
+	Id             string
+	Description    string
+	Kind           enums.BlockKind
+	Status         enums.BlockStatus
+	Family         string
+	Options        []BlockOption
+	Skills         []string
+	Requires       []string
+	FamilyRequires []string
+	Instances      bool
+	Pairs          bool
 }
 
 func (b Block) IsAvailable() bool {
@@ -29,6 +30,10 @@ func (b Block) IsEntrypoint() bool {
 
 func (b Block) IsIntegration() bool {
 	return b.Kind == blockkind.Integration
+}
+
+func (b Block) IsRuntime() bool {
+	return b.Kind == blockkind.Runtime
 }
 
 func (b Block) FindOption(name string) (BlockOption, bool) {

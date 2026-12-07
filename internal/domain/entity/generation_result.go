@@ -5,6 +5,7 @@ type GenerationResult struct {
 	TargetDir    string
 	Language     string
 	Entrypoint   string
+	Runtime      string
 	Publication  PublicationResult
 	Integrations []string
 	Created      []string

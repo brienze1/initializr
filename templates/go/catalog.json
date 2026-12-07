@@ -212,11 +212,20 @@
     },
     {
       "id": "lambda",
-      "kind": "entrypoint",
-      "status": "planned",
-      "description": "AWS Lambda entrypoint",
+      "kind": "runtime",
+      "status": "available",
+      "requires": [
+        "api"
+      ],
+      "family": "messaging",
+      "familyRequires": [
+        "worker"
+      ],
+      "description": "Runs the service on AWS Lambda: Function URL requests, and with worker SQS events and scheduled jobs, from one binary selected by RUN_MODE=lambda",
       "options": [],
-      "skills": []
+      "skills": [
+        "lambda.md"
+      ]
     }
   ]
 }

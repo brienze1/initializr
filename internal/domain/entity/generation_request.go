@@ -8,6 +8,7 @@ import (
 const (
 	defaultEntrypoint   = "api"
 	entrypointSeparator = ","
+	ServerRuntime       = "server"
 )
 
 const (
@@ -17,6 +18,7 @@ const (
 	FieldDir        = "dir"
 	FieldEntrypoint = "entrypoint"
 	FieldWith       = "with"
+	FieldRuntime    = "runtime"
 )
 
 type GenerationRequest struct {
@@ -27,6 +29,7 @@ type GenerationRequest struct {
 	Language     string
 	TargetDir    string
 	Entrypoint   string
+	Runtime      string
 	Entrypoints  []string
 	Integrations []string
 	Families     []string
@@ -39,6 +42,7 @@ type GenerationRequest struct {
 func (g *GenerationRequest) Normalize() {
 	g.Language = strings.ToLower(strings.TrimSpace(g.Language))
 	g.parseEntrypoints()
+	g.Runtime = g.RuntimeId()
 	if strings.TrimSpace(g.TargetDir) == "" {
 		g.TargetDir = g.Name.Value
 	}
@@ -58,6 +62,21 @@ func (g *GenerationRequest) parseEntrypoints() {
 		g.Entrypoints = []string{defaultEntrypoint}
 	}
 	g.Entrypoint = strings.Join(g.Entrypoints, entrypointSeparator)
+}
+
+func (g *GenerationRequest) RuntimeId() string {
+	runtime := strings.ToLower(strings.TrimSpace(g.Runtime))
+	if runtime == "" {
+		return ServerRuntime
+	}
+	return runtime
+}
+
+func (g *GenerationRequest) RuntimeBlockId() string {
+	if runtime := g.RuntimeId(); runtime != ServerRuntime {
+		return runtime
+	}
+	return ""
 }
 
 func (g *GenerationRequest) ensureEntrypoints() {
@@ -84,6 +103,7 @@ func (g *GenerationRequest) Validate(catalog Catalog, moduleIsValid bool) []Fiel
 	for _, integration := range g.Integrations {
 		fieldErrors = append(fieldErrors, g.validateIntegration(language, ParseBlockInstance(integration))...)
 	}
+	fieldErrors = append(fieldErrors, g.validateRuntime(language)...)
 	if len(fieldErrors) > 0 {
 		return fieldErrors
 	}
@@ -105,11 +125,46 @@ func (g *GenerationRequest) validateRequires(language Language) []FieldError {
 			}
 		}
 	}
+	if runtime := g.RuntimeBlockId(); runtime != "" {
+		block, _ := language.FindBlock(runtime)
+		for _, required := range block.Requires {
+			if !g.selects(required) {
+				return []FieldError{{Field: FieldRuntime, Message: "runtime \"" + runtime + "\" needs \"" + required + "\": use --entrypoint " + required}}
+			}
+		}
+	}
+	return nil
+}
+
+func (g *GenerationRequest) validateRuntime(language Language) []FieldError {
+	runtime := g.RuntimeBlockId()
+	if runtime == "" {
+		return nil
+	}
+	block, found := language.FindBlock(runtime)
+	switch {
+	case !found || !block.IsRuntime():
+		return []FieldError{{Field: FieldRuntime, Message: "unknown runtime \"" + runtime + "\": use one of " + strings.Join(language.RuntimeIds(), ", ")}}
+	case !block.IsAvailable():
+		return []FieldError{{Field: FieldRuntime, Message: "block \"" + runtime + "\" is planned and not available yet"}}
+	}
 	return nil
 }
 
 func (g *GenerationRequest) selects(id string) bool {
+	if runtime := g.RuntimeBlockId(); runtime != "" && runtime == id {
+		return true
+	}
 	return slices.Contains(g.Entrypoints, id) || slices.ContainsFunc(g.Integrations, func(integration string) bool { return ParseBlockInstance(integration).Block == id })
+}
+
+func (g *GenerationRequest) selectsAll(ids []string) bool {
+	for _, id := range ids {
+		if !g.selects(id) {
+			return false
+		}
+	}
+	return true
 }
 
 func (g *GenerationRequest) sortEntrypoints(language Language) {
@@ -122,7 +177,7 @@ func (g *GenerationRequest) sortEntrypoints(language Language) {
 func (g *GenerationRequest) families(language Language) []string {
 	families := []string{}
 	for _, block := range language.Blocks {
-		if block.Family != "" && g.selects(block.Id) && !slices.Contains(families, block.Family) {
+		if block.Family != "" && g.selects(block.Id) && g.selectsAll(block.FamilyRequires) && !slices.Contains(families, block.Family) {
 			families = append(families, block.Family)
 		}
 	}
@@ -361,6 +416,9 @@ func (g *GenerationRequest) selectedBlocks(language Language) []Block {
 	ids := slices.Clone(g.Entrypoints)
 	for _, integration := range g.Integrations {
 		ids = append(ids, ParseBlockInstance(integration).Block)
+	}
+	if runtime := g.RuntimeBlockId(); runtime != "" {
+		ids = append(ids, runtime)
 	}
 	for _, id := range ids {
 		if block, found := language.FindBlock(id); found && !slices.ContainsFunc(blocks, func(selected Block) bool { return selected.Id == block.Id }) {

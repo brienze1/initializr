@@ -44,6 +44,7 @@ func (g GenerationPlan) ResultFor(target TargetState) GenerationResult {
 		TargetDir:    target.Path,
 		Language:     g.Request.Language,
 		Entrypoint:   g.Request.Entrypoint,
+		Runtime:      g.Request.RuntimeId(),
 		Integrations: slices.Clone(g.Request.Integrations),
 		Options:      maps.Clone(g.Request.Options),
 		Created:      g.Creates(target),

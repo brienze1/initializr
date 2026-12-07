@@ -9,6 +9,7 @@ type GenerateResponse struct {
 	TargetDir    string            `json:"targetDir"`
 	Language     string            `json:"language"`
 	Entrypoint   string            `json:"entrypoint"`
+	Runtime      string            `json:"runtime"`
 	Integrations []string          `json:"integrations"`
 	Created      []string          `json:"created"`
 	Overwritten  []string          `json:"overwritten"`
@@ -21,6 +22,7 @@ func NewGenerateResponse(result entity.GenerationResult) GenerateResponse {
 		TargetDir:    result.TargetDir,
 		Language:     result.Language,
 		Entrypoint:   result.Entrypoint,
+		Runtime:      result.Runtime,
 		Integrations: nonNil(result.Integrations),
 		Options:      nonNilOptions(result.Options),
 		Created:      nonNil(result.Created),

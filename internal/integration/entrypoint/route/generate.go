@@ -17,6 +17,7 @@ var generateInputs = []Input{
 	{Name: "module", Flag: "module", Kind: inputkind.Text, Help: "Go module path, e.g. github.com/acme/orders"},
 	{Name: "dir", Flag: "dir", Kind: inputkind.Text, Help: "target directory (default ./<name>)", AgentNote: "Relative paths resolve against the server's working directory, so prefer absolute paths"},
 	{Name: "entrypoint", Flag: "entrypoint", Kind: inputkind.Text, Help: "entrypoint blocks, comma-separated (default api), e.g. api,worker"},
+	{Name: "runtime", Flag: "runtime", Kind: inputkind.Text, Help: "hosting runtime: server or lambda (default server)"},
 	{Name: "with", Flag: "with", Kind: inputkind.List, Help: "integration blocks"},
 	{Name: "options", Kind: inputkind.Map, Help: `block options by name, e.g. {"server": "gin", "auth": "none"} (see the catalog for each block's options)`},
 	{Name: "auth", Flag: "auth", Option: "auth", Kind: inputkind.Text, Help: "authentication of the api's authenticated route group: jwt or none (default jwt)"},
