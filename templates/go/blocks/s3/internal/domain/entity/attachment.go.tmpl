@@ -21,7 +21,13 @@ func NewAttachment(fileName string, object StoredObject) Attachment {
 }
 
 func (a *Attachment) ContentDisposition() string {
-	return `attachment; filename="` + asciiFileName(a.FileName) + `"; filename*=UTF-8''` + url.PathEscape(a.FileName)
+	asciiFileName := strings.Map(func(character rune) rune {
+		if character > unicode.MaxASCII {
+			return '_'
+		}
+		return character
+	}, a.FileName)
+	return `attachment; filename="` + asciiFileName + `"; filename*=UTF-8''` + url.PathEscape(a.FileName)
 }
 
 func AttachmentStagingKey(itemId, uploadId string) string {
@@ -30,13 +36,4 @@ func AttachmentStagingKey(itemId, uploadId string) string {
 
 func AttachmentKey(itemId string) string {
 	return "items/" + itemId + "/attachment"
-}
-
-func asciiFileName(fileName string) string {
-	return strings.Map(func(character rune) rune {
-		if character > unicode.MaxASCII {
-			return '_'
-		}
-		return character
-	}, fileName)
 }

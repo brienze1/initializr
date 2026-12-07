@@ -36,6 +36,8 @@ Feature: The s3 block stores item attachments through presigned URLs behind one 
     And the file "out/internal/integration/entrypoint/route/item_attachment.go" should contain "/:id/attachment/upload-url"
     And the file "out/internal/integration/entrypoint/route/item_attachment.go" should contain "/:id/attachment/download-url"
     And the file "out/internal/integration/entrypoint/route/item_attachment.go" should contain "ATT-08400"
+    And the file "out/internal/integration/entrypoint/route/item_attachment.go" should contain "Handle(func(ctx adapter.MiddlewareContext) error {"
+    And the file "out/internal/integration/entrypoint/route/item_attachment.go" should not contain "Handle(i."
     And the file "out/internal/integration/entrypoint/route/router.go" should contain "itemAttachment"
     And the file "out/internal/integration/entrypoint/controller/item_attachment.go" should exist
     And the file "out/internal/integration/entrypoint/dto/item.go" should contain "attachment,omitempty"
