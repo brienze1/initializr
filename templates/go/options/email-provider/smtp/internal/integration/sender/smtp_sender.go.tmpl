@@ -1,0 +1,50 @@
+package sender
+
+import (
+	"context"
+
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/email"
+	"[[.Module]]/pkg/logger"
+	"[[.Module]]/pkg/smtp"
+)
+
+type smtpSender struct {
+	helper smtp.Helper
+	from   string
+}
+
+func NewSmtpSender(helper smtp.Helper, from string) adapter.EmailSender {
+	return &smtpSender{helper: helper, from: from}
+}
+
+func (s *smtpSender) Send(ctx context.Context, msg email.Message) error {
+	logger.Debug(ctx, "Started", msg.LogMetadata())
+
+	if err := msg.Validate(); err != nil {
+		return err
+	}
+	if err := s.helper.Send(ctx, s.smtpEmail(msg)); err != nil {
+		logger.Error(ctx, email.ErrSendFailed, "email send failed", msg.LogMetadata())
+		return email.ErrSendFailed
+	}
+
+	logger.Debug(ctx, "Finished", msg.LogMetadata())
+	return nil
+}
+
+func (s *smtpSender) smtpEmail(msg email.Message) smtp.Email {
+	tags := make([]smtp.Tag, 0, len(msg.Tags))
+	for _, tag := range msg.Tags {
+		tags = append(tags, smtp.Tag{Name: tag.Name, Value: tag.Value})
+	}
+	return smtp.Email{
+		From:    s.from,
+		To:      msg.To,
+		ReplyTo: msg.ReplyTo,
+		Subject: msg.Subject,
+		Text:    msg.Text,
+		Html:    msg.Html,
+		Tags:    tags,
+	}
+}

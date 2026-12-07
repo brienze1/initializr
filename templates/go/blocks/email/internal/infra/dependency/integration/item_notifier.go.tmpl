@@ -1,0 +1,21 @@
+package integration
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/infra/properties"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/sender"
+)
+
+var itemNotifierOnce sync.Once
+var itemNotifierInstance adapter.ItemNotifier
+
+func GetItemNotifier() adapter.ItemNotifier {
+	if itemNotifierInstance == nil {
+		itemNotifierOnce.Do(func() {
+			itemNotifierInstance = sender.NewItemNotifier(GetEmailSender(), properties.Properties().Email.NotifyTo)
+		})
+	}
+	return itemNotifierInstance
+}

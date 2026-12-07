@@ -2,16 +2,12 @@ package steps
 
 import (
 	"context"
-	"fmt"
-	"os"
-	"strings"
 [[- if has "redis"]]
 	"time"
 [[- end]]
 
 	"github.com/cucumber/godog"
 
-	application "[[.Module]]/internal/infra"
 	"[[.Module]]/internal/infra/dependency/server"
 [[- if has "redis"]]
 	"[[.Module]]/internal/infra/properties"
@@ -20,10 +16,6 @@ import (
 
 func registerGivenWorkerSteps(ctx *godog.ScenarioContext, test *testUtils) {
 	ctx.Step(`^the scheduled job "([^"]*)" runs$`, test.theScheduledJobRuns)
-	ctx.Step(
-		`^starting the application with "([^"]*)" set to "([^"]*)" should fail with "([^"]*)"$`,
-		test.startingTheApplicationWithSetToShouldFailWith,
-	)
 [[- if has "redis"]]
 	ctx.Step(`^the job lock "([^"]*)" is held$`, test.theJobLockIsHeld)
 [[- end]]
@@ -31,25 +23,6 @@ func registerGivenWorkerSteps(ctx *godog.ScenarioContext, test *testUtils) {
 
 func (t *testUtils) theScheduledJobRuns(name string) error {
 	_ = server.GetWorker().RunJob(context.Background(), name)
-	return nil
-}
-
-func (t *testUtils) startingTheApplicationWithSetToShouldFailWith(name, value, expected string) error {
-	previous, set := os.LookupEnv(name)
-	if err := os.Setenv(name, value); err != nil {
-		return err
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	err := application.Start(ctx)
-	if set {
-		_ = os.Setenv(name, previous)
-	} else {
-		_ = os.Unsetenv(name)
-	}
-	if err == nil || !strings.Contains(err.Error(), t.expand(expected)) {
-		return fmt.Errorf("expected the start to fail with %q, got %v", t.expand(expected), err)
-	}
 	return nil
 }
 [[- if has "redis"]]

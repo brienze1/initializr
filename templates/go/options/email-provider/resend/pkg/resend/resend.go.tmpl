@@ -1,0 +1,68 @@
+package resend
+
+import (
+	"context"
+
+	resendSdk "github.com/resend/resend-go/v3"
+)
+
+type Api interface {
+	SendWithContext(ctx context.Context, params *resendSdk.SendEmailRequest) (*resendSdk.SendEmailResponse, error)
+}
+
+type Tag struct {
+	Name  string
+	Value string
+}
+
+type Email struct {
+	From    string
+	ReplyTo string
+	Subject string
+	Text    string
+	Html    string
+	To      []string
+	Tags    []Tag
+}
+
+type Helper interface {
+	Send(ctx context.Context, email Email) error
+}
+
+type loggerAdapter interface {
+	Debug(ctx context.Context, message string, metadata ...any)
+}
+
+type helper struct {
+	api    Api
+	logger loggerAdapter
+}
+
+func Resend(api Api, logger loggerAdapter) Helper {
+	return &helper{api: api, logger: logger}
+}
+
+func (h *helper) Send(ctx context.Context, email Email) error {
+	h.logger.Debug(ctx, "Started", map[string]any{"recipients": len(email.To)})
+	if _, err := h.api.SendWithContext(ctx, request(email)); err != nil {
+		return err
+	}
+	h.logger.Debug(ctx, "Finished", map[string]any{"recipients": len(email.To)})
+	return nil
+}
+
+func request(email Email) *resendSdk.SendEmailRequest {
+	tags := make([]resendSdk.Tag, 0, len(email.Tags))
+	for _, tag := range email.Tags {
+		tags = append(tags, resendSdk.Tag{Name: tag.Name, Value: tag.Value})
+	}
+	return &resendSdk.SendEmailRequest{
+		From:    email.From,
+		To:      email.To,
+		Subject: email.Subject,
+		Text:    email.Text,
+		Html:    email.Html,
+		ReplyTo: email.ReplyTo,
+		Tags:    tags,
+	}
+}

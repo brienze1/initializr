@@ -10,6 +10,7 @@ import (
 
 type renderContext struct {
 	Options         map[string]string
+	optionOwners    map[string]string
 	instanceOptions map[string]bool
 	instanceAtoms   []string
 	pairings        []string
@@ -48,6 +49,7 @@ func newRenderContext(request entity.GenerationRequest) renderContext {
 		Integrations:    blockIds(request.Integrations),
 		pairings:        slices.Clone(request.Pairings),
 		Options:         maps.Clone(request.Options),
+		optionOwners:    maps.Clone(request.OptionOwners),
 		instanceOptions: instanceOptionNames(request.Instances),
 		instanceAtoms:   instanceAtoms(request.Instances),
 		Databases:       newDatabaseContexts(request.Instances),
@@ -134,6 +136,7 @@ func (r renderContext) lockAtoms() []string {
 		atoms = append(atoms, base+"+"+suffix)
 	}
 	for _, pairing := range r.pairings {
+		pairing = r.integrationAtom(pairing)
 		for _, suffix := range suffixes {
 			if suffix != pairing {
 				pair := []string{pairing, suffix}
@@ -148,16 +151,28 @@ func (r renderContext) lockAtoms() []string {
 func (r renderContext) lockBase() string {
 	base := r.Entrypoints[0]
 	for _, name := range r.optionNames() {
-		base += "." + name + "-" + r.Options[name]
+		if owner, owned := r.optionOwners[name]; !owned || slices.Contains(r.Entrypoints, owner) {
+			base += "." + name + "-" + r.Options[name]
+		}
 	}
 	return base
+}
+
+func (r renderContext) integrationAtom(integration string) string {
+	atom := integration
+	for _, name := range r.optionNames() {
+		if r.optionOwners[name] == integration {
+			atom += "." + name + "-" + r.Options[name]
+		}
+	}
+	return atom
 }
 
 func (r renderContext) lockSuffixes() []string {
 	suffixes := slices.Clone(r.instanceAtoms)
 	for _, integration := range r.Integrations {
 		if !slices.ContainsFunc(r.Databases, func(database databaseContext) bool { return database.Kind == integration }) {
-			suffixes = append(suffixes, integration)
+			suffixes = append(suffixes, r.integrationAtom(integration))
 		}
 	}
 	suffixes = append(suffixes, r.Entrypoints[1:]...)

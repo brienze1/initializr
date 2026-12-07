@@ -1,0 +1,16 @@
+package steps
+
+import (
+	"errors"
+
+	"github.com/cucumber/godog"
+)
+
+func registerGivenEmailSteps(ctx *godog.ScenarioContext, test *testUtils) {
+	ctx.Step(`^the email client is unavailable$`, test.theEmailClientIsUnavailable)
+}
+
+func (t *testUtils) theEmailClientIsUnavailable() error {
+	t.email.Fail(errors.New("email client unavailable"))
+	return nil
+}

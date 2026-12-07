@@ -20,6 +20,7 @@ Feature: Terminal help comes from the one command contract shared with agents
       | with       | \sstrings | integration blocks, comma-separated or repeated                                                                                      |
       | auth       | \sstring | authentication of the api's authenticated route group: jwt or none \(default jwt\)                                                    |
       | db-schema  | \sstring | who owns each database schema: external or owned, for all instances or per instance \(orders=owned,catalog=external\); default external |
+      | email-provider | \sstring | email client of the email block: smtp or resend \(default smtp\)                                                                   |
       | server     | \sstring | HTTP server of the api entrypoint: fiber or gin \(default fiber\)                                                                     |
       | dry-run    |          | list the files without writing anything                                                                                               |
       | force      |          | generate into a non-empty directory                                                                                                   |

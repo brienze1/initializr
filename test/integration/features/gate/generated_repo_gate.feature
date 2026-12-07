@@ -36,6 +36,8 @@ Feature: Generated repositories are green on arrival
       | --with postgres,redis,sqs,http-client |
       | --with mysql                          |
       | --with otel,postgres,redis,sqs,http-client |
+      | --with email                          |
+      | --with email --email-provider resend  |
 
     @gate_full
     Examples:
@@ -69,3 +71,11 @@ Feature: Generated repositories are green on arrival
       | --auth none --with otel,http-client |
       | --server gin --entrypoint api,worker --with otel,mysql,redis,rabbitmq |
       | --auth none --server gin --entrypoint api,worker --with otel,sqs,rabbitmq,postgres:orders,mysql:catalog |
+      | --server gin --with email         |
+      | --auth none --with email,http-client |
+      | --entrypoint api,worker --with email,rabbitmq,redis |
+      | --with email,postgres,sqs         |
+      | --with email,otel                 |
+      | --server gin --auth none --with email,otel,mysql,redis,sqs,http-client |
+      | --server gin --auth none --with email,otel --email-provider resend |
+      | --entrypoint api,worker --with email,rabbitmq,postgres --email-provider resend |

@@ -1,0 +1,70 @@
+package mock
+
+import (
+	"context"
+	"strconv"
+	"sync"
+
+	resendSdk "github.com/resend/resend-go/v3"
+)
+
+type SentEmail struct {
+	Tags    map[string]string
+	From    string
+	ReplyTo string
+	Subject string
+	Text    string
+	Html    string
+	To      []string
+}
+
+type EmailClient struct {
+	failure error
+	sent    []SentEmail
+	mu      sync.RWMutex
+}
+
+func NewEmailClient() *EmailClient {
+	return &EmailClient{}
+}
+
+func (e *EmailClient) SendWithContext(_ context.Context, params *resendSdk.SendEmailRequest) (*resendSdk.SendEmailResponse, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.failure != nil {
+		return nil, e.failure
+	}
+	tags := map[string]string{}
+	for _, tag := range params.Tags {
+		tags[tag.Name] = tag.Value
+	}
+	e.sent = append(e.sent, SentEmail{
+		From:    params.From,
+		To:      params.To,
+		ReplyTo: params.ReplyTo,
+		Subject: params.Subject,
+		Text:    params.Text,
+		Html:    params.Html,
+		Tags:    tags,
+	})
+	return &resendSdk.SendEmailResponse{Id: strconv.Itoa(len(e.sent))}, nil
+}
+
+func (e *EmailClient) Sent() []SentEmail {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	return append([]SentEmail{}, e.sent...)
+}
+
+func (e *EmailClient) Fail(err error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.failure = err
+}
+
+func (e *EmailClient) Reset() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.failure = nil
+	e.sent = nil
+}

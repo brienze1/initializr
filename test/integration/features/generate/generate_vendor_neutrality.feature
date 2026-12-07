@@ -23,6 +23,8 @@ Feature: Generated repositories name no vendor beyond the modules they import
       | --with rabbitmq                                                                                       | server=fiber,auth=jwt,rabbitmq                                                  |
       | --with otel                                                                                           | server=fiber,auth=jwt,otel                                                      |
       | --entrypoint api,worker --with rabbitmq                                                               | server=fiber,auth=jwt,worker,rabbitmq                                           |
+      | --with email                                                                                          | server=fiber,auth=jwt,email                                                     |
+      | --with email --email-provider resend                                                                  | server=fiber,auth=jwt,email,email-provider=resend                               |
       | --server gin --entrypoint api,worker --with postgres,mysql:b,redis,sqs,http-client,rabbitmq,otel      | server=gin,auth=jwt,worker,postgres,mysql,redis,sqs,http-client,rabbitmq,otel   |
 
   @vendor_neutrality_scope_guard

@@ -41,7 +41,8 @@ initializr/
 - Overlays: `blocks/<id>/` per selected block, `options/<option>/<value>/` per chosen option value (e.g.
   `options/server/gin/`); skills likewise under `claude/skills/{blocks,options}/`.
 - Dependencies are locked per **atom** in `templates/go/modules/<atom>/{go.mod.lock,go.sum}`: the entrypoint with one
-  value per option (`api.server-gin`), and that base plus one integration (`api.server-gin+redis`). An integration
+  value per option (`api.server-gin`), and that base plus one integration (`api.server-gin+redis`); an integration's
+  own options stay on its atom, one atom per value (`api.server-gin+email.email-provider-smtp`). An integration
   whose dependencies change with the other add-ons (e.g. `otel`: the GORM plugin with a DB, redisotel with redis)
   declares `"pairs": true` in `catalog.json`, which adds **pair atoms**, base plus it plus one other add-on
   (`api.server-gin+otel+redis`); the renderer and the script both honour the flag. A generated repo's

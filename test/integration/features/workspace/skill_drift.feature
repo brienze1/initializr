@@ -14,6 +14,7 @@ Feature: initializr's own skills never drift from the shipped ones
       | core                 |
       | blocks               |
       | options/server/fiber |
+      | options/email-provider/smtp |
 
   @skill_drift_shared
   Scenario: Every shipped language-neutral skill is identical to the one this repository uses

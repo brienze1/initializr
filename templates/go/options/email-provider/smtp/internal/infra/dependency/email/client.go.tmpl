@@ -1,0 +1,26 @@
+package email
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/infra/properties"
+	"[[.Module]]/pkg/smtp"
+)
+
+var clientOnce sync.Once
+var clientInstance smtp.Api
+
+func GetEmailClient() smtp.Api {
+	if clientInstance == nil {
+		clientOnce.Do(func() {
+			props := properties.Properties().Smtp
+			clientInstance = smtp.Client(props.Host, props.Port, props.Username, props.Password)
+		})
+	}
+	return clientInstance
+}
+
+func SetEmailClient(client smtp.Api) {
+	clientOnce.Do(func() {})
+	clientInstance = client
+}

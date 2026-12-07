@@ -1,0 +1,180 @@
+package smtp
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"mime"
+	"mime/multipart"
+	"mime/quotedprintable"
+	"net"
+	netSmtp "net/smtp"
+	"net/textproto"
+	"strings"
+	"time"
+)
+
+const sendTimeout = 10 * time.Second
+
+type Api interface {
+	SendMail(ctx context.Context, from string, to []string, message []byte) error
+}
+
+type Tag struct {
+	Name  string
+	Value string
+}
+
+type Email struct {
+	From    string
+	ReplyTo string
+	Subject string
+	Text    string
+	Html    string
+	To      []string
+	Tags    []Tag
+}
+
+type Helper interface {
+	Send(ctx context.Context, email Email) error
+}
+
+type loggerAdapter interface {
+	Debug(ctx context.Context, message string, metadata ...any)
+}
+
+type helper struct {
+	api    Api
+	logger loggerAdapter
+}
+
+func Smtp(api Api, logger loggerAdapter) Helper {
+	return &helper{api: api, logger: logger}
+}
+
+func (h *helper) Send(ctx context.Context, email Email) error {
+	h.logger.Debug(ctx, "Started", map[string]any{"recipients": len(email.To)})
+	message, err := compose(email)
+	if err != nil {
+		return err
+	}
+	if err := h.api.SendMail(ctx, email.From, email.To, message); err != nil {
+		return err
+	}
+	h.logger.Debug(ctx, "Finished", map[string]any{"recipients": len(email.To)})
+	return nil
+}
+
+func compose(email Email) ([]byte, error) {
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	if err := writePart(writer, "text/plain", email.Text); err != nil {
+		return nil, err
+	}
+	if err := writePart(writer, "text/html", email.Html); err != nil {
+		return nil, err
+	}
+	if err := writer.Close(); err != nil {
+		return nil, err
+	}
+	var message bytes.Buffer
+	writeHeader(&message, "From", email.From)
+	writeHeader(&message, "To", strings.Join(email.To, ", "))
+	if email.ReplyTo != "" {
+		writeHeader(&message, "Reply-To", email.ReplyTo)
+	}
+	writeHeader(&message, "Subject", mime.QEncoding.Encode("utf-8", email.Subject))
+	for _, tag := range email.Tags {
+		writeHeader(&message, "X-Tag-"+textproto.CanonicalMIMEHeaderKey(tag.Name), tag.Value)
+	}
+	writeHeader(&message, "MIME-Version", "1.0")
+	writeHeader(&message, "Content-Type", "multipart/alternative; boundary="+writer.Boundary())
+	message.WriteString("\r\n")
+	message.Write(body.Bytes())
+	return message.Bytes(), nil
+}
+
+func writeHeader(message *bytes.Buffer, name, value string) {
+	message.WriteString(name + ": " + strings.NewReplacer("\r", "", "\n", "").Replace(value) + "\r\n")
+}
+
+func writePart(writer *multipart.Writer, contentType, content string) error {
+	header := textproto.MIMEHeader{}
+	header.Set("Content-Type", contentType+"; charset=utf-8")
+	header.Set("Content-Transfer-Encoding", "quoted-printable")
+	part, err := writer.CreatePart(header)
+	if err != nil {
+		return err
+	}
+	encoder := quotedprintable.NewWriter(part)
+	if _, err := encoder.Write([]byte(content)); err != nil {
+		return err
+	}
+	return encoder.Close()
+}
+
+type client struct {
+	host     string
+	port     string
+	username string
+	password string
+}
+
+func Client(host, port, username, password string) Api {
+	return &client{host: host, port: port, username: username, password: password}
+}
+
+func (c *client) SendMail(ctx context.Context, from string, to []string, message []byte) error {
+	deadline := time.Now().Add(sendTimeout)
+	if contextDeadline, bounded := ctx.Deadline(); bounded && contextDeadline.Before(deadline) {
+		deadline = contextDeadline
+	}
+	dialer := net.Dialer{Deadline: deadline}
+	connection, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(c.host, c.port))
+	if err != nil {
+		return err
+	}
+	if err := connection.SetDeadline(deadline); err != nil {
+		_ = connection.Close()
+		return err
+	}
+	smtpClient, err := netSmtp.NewClient(connection, c.host)
+	if err != nil {
+		_ = connection.Close()
+		return err
+	}
+	defer smtpClient.Close()
+	return c.exchange(smtpClient, from, to, message)
+}
+
+func (c *client) exchange(smtpClient *netSmtp.Client, from string, to []string, message []byte) error {
+	if startTls, _ := smtpClient.Extension("STARTTLS"); startTls {
+		if err := smtpClient.StartTLS(&tls.Config{ServerName: c.host, MinVersion: tls.VersionTLS12}); err != nil {
+			return err
+		}
+	}
+	if c.username != "" {
+		if err := smtpClient.Auth(netSmtp.PlainAuth("", c.username, c.password, c.host)); err != nil {
+			return err
+		}
+	}
+	if err := smtpClient.Mail(from); err != nil {
+		return err
+	}
+	for _, recipient := range to {
+		if err := smtpClient.Rcpt(recipient); err != nil {
+			return err
+		}
+	}
+	data, err := smtpClient.Data()
+	if err != nil {
+		return err
+	}
+	if _, err := data.Write(message); err != nil {
+		return err
+	}
+	if err := data.Close(); err != nil {
+		return err
+	}
+	return smtpClient.Quit()
+}

@@ -21,6 +21,7 @@ const (
 
 type GenerationRequest struct {
 	Options      map[string]string
+	OptionOwners map[string]string
 	Name         ProjectName
 	Module       ModulePath
 	Language     string
@@ -173,12 +174,14 @@ func (g *GenerationRequest) ResolveOptions(language Language) {
 	g.ensureEntrypoints()
 	g.sortEntrypoints(language)
 	options := map[string]string{}
+	owners := map[string]string{}
 	for _, block := range g.selectedBlocks(language) {
 		for _, option := range block.Options {
 			if option.PerInstance {
 				options[option.Name] = g.resolveInstanceOption(language, option)
 				continue
 			}
+			owners[option.Name] = block.Id
 			options[option.Name] = option.Default
 			if value, chosen := g.Options[option.Name]; chosen {
 				options[option.Name] = value
@@ -186,6 +189,7 @@ func (g *GenerationRequest) ResolveOptions(language Language) {
 		}
 	}
 	g.Options = options
+	g.OptionOwners = owners
 	g.Families = g.families(language)
 	g.Pairings = g.pairings(language)
 	g.Instances = g.instances(language)

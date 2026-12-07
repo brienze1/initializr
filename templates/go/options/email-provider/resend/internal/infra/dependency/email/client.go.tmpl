@@ -1,0 +1,48 @@
+package email
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"sync"
+	"time"
+
+	resendSdk "github.com/resend/resend-go/v3"
+
+	"[[.Module]]/internal/infra/dependency/lifecycle"
+	"[[.Module]]/internal/infra/properties"
+	"[[.Module]]/pkg/resend"
+)
+
+const clientTimeout = 10 * time.Second
+
+var clientOnce sync.Once
+var clientInstance resend.Api
+
+func GetEmailClient() resend.Api {
+	if clientInstance == nil {
+		clientOnce.Do(func() {
+			props := properties.Properties().Resend
+			transport := http.DefaultTransport.(*http.Transport).Clone()
+			client := resendSdk.NewCustomClient(&http.Client{Transport: transport, Timeout: clientTimeout}, props.ApiKey)
+			if props.BaseUrl != "" {
+				baseUrl, err := url.Parse(props.BaseUrl)
+				if err != nil {
+					panic("failed to parse RESEND_BASE_URL: " + err.Error())
+				}
+				client.BaseURL = baseUrl
+			}
+			clientInstance = client.Emails
+			lifecycle.GetRegistry().Register("email client", func(context.Context) error {
+				transport.CloseIdleConnections()
+				return nil
+			})
+		})
+	}
+	return clientInstance
+}
+
+func SetEmailClient(client resend.Api) {
+	clientOnce.Do(func() {})
+	clientInstance = client
+}

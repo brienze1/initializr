@@ -1,0 +1,68 @@
+package pkg_test
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"testing"
+
+	resendSdk "github.com/resend/resend-go/v3"
+
+	"[[.Module]]/pkg/resend"
+)
+
+type resendApi struct {
+	err      error
+	requests []*resendSdk.SendEmailRequest
+}
+
+func (r *resendApi) SendWithContext(_ context.Context, params *resendSdk.SendEmailRequest) (*resendSdk.SendEmailResponse, error) {
+	r.requests = append(r.requests, params)
+	if r.err != nil {
+		return nil, r.err
+	}
+	return &resendSdk.SendEmailResponse{Id: "1"}, nil
+}
+
+type silentLogger struct{}
+
+func (silentLogger) Debug(context.Context, string, ...any) {}
+
+func resendEmail() resend.Email {
+	return resend.Email{
+		From:    "no-reply@example.com",
+		To:      []string{"a@example.com"},
+		ReplyTo: "support@example.com",
+		Subject: "Item created: Announced",
+		Text:    "plain body",
+		Html:    "<p>html body</p>",
+		Tags:    []resend.Tag{{Name: "type", Value: "item-created"}},
+	}
+}
+
+func TestResendSendMapsEveryFieldOntoTheRequest(t *testing.T) {
+	api := &resendApi{}
+	if err := resend.Resend(api, silentLogger{}).Send(context.Background(), resendEmail()); err != nil {
+		t.Fatalf("Send() = %v, want nil", err)
+	}
+	want := &resendSdk.SendEmailRequest{
+		From:    "no-reply@example.com",
+		To:      []string{"a@example.com"},
+		Subject: "Item created: Announced",
+		Text:    "plain body",
+		Html:    "<p>html body</p>",
+		ReplyTo: "support@example.com",
+		Tags:    []resendSdk.Tag{{Name: "type", Value: "item-created"}},
+	}
+	if len(api.requests) != 1 || !reflect.DeepEqual(api.requests[0], want) {
+		t.Fatalf("requests = %+v, want [%+v]", api.requests, want)
+	}
+}
+
+func TestResendSendReturnsTheClientError(t *testing.T) {
+	failure := errors.New("422 validation_error")
+	err := resend.Resend(&resendApi{err: failure}, silentLogger{}).Send(context.Background(), resendEmail())
+	if !errors.Is(err, failure) {
+		t.Fatalf("Send() = %v, want %v", err, failure)
+	}
+}

@@ -46,6 +46,17 @@ Feature: Requests and messages are traced through the global provider
     And the span named "publish items.events" should be in the same trace as the span named "POST /v1/items"
     And the broker destination "items.events" should have received the 1 message with the attribute "traceparent"
 [[- end]]
+[[- if has "email"]]
+
+  @tracing_email
+  Scenario: Sending the item created email is a span in the request trace
+    When I call "POST" "/v1/items" with the following payload
+      """
+      {"name": "Mailed"}
+      """
+    Then the status returned should be 201
+    And the span named "send email" should be in the same trace as the span named "POST /v1/items"
+[[- end]]
 [[- if and (has "worker") (has "rabbitmq")]]
 
   @tracing_consume

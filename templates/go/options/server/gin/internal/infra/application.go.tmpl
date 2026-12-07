@@ -6,7 +6,8 @@ import (
 	"net/http"
 	"time"
 
-	"[[.Module]]/internal/infra/dependency/lifecycle"
+[[if has "email"]]	"[[.Module]]/internal/infra/dependency/email"
+[[end]]	"[[.Module]]/internal/infra/dependency/lifecycle"
 	"[[.Module]]/internal/infra/dependency/server"
 [[- if has "otel"]]
 	"[[.Module]]/internal/infra/dependency/telemetry"
@@ -19,6 +20,11 @@ import (
 )
 
 func Start(ctx context.Context) error {
+[[- if has "email"]]
+	if err := email.Validate(); err != nil {
+		return err
+	}
+[[- end]]
 [[- if has "worker"]]
 	if err := worker.Validate(); err != nil {
 		return err

@@ -1,0 +1,11 @@
+package usecase
+
+import (
+	"context"
+
+	"[[.Module]]/internal/domain/entity"
+)
+
+type NotifyItemCreated interface {
+	Notify(ctx context.Context, item entity.Item) error
+}

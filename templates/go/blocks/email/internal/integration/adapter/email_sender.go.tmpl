@@ -1,0 +1,11 @@
+package adapter
+
+import (
+	"context"
+
+	"[[.Module]]/internal/integration/email"
+)
+
+type EmailSender interface {
+	Send(ctx context.Context, msg email.Message) error
+}

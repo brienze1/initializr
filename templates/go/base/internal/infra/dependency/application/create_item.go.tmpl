@@ -22,6 +22,9 @@ func GetCreateItemService() adapter.CreateItemService {
 [[- if has "sqs" "rabbitmq"]]
 				integration.GetItemPublisher(),
 [[- end]]
+[[- if has "email"]]
+				integration.GetItemNotifier(),
+[[- end]]
 			)
 		})
 	}

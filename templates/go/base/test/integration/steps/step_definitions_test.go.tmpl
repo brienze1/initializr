@@ -19,6 +19,9 @@ import (
 
 	application "[[.Module]]/internal/infra"
 	"[[.Module]]/internal/infra/dependency/database"
+[[- if has "email"]]
+	emailDependency "[[.Module]]/internal/infra/dependency/email"
+[[- end]]
 [[- if or (eq (option "auth") "jwt") (has "http-client")]]
 	httpDependency "[[.Module]]/internal/infra/dependency/http"
 [[- end]]
@@ -87,6 +90,9 @@ type testUtils struct {
 [[- end]]
 [[- if has "otel"]]
 	spans       *mock.SpanRecorder
+[[- end]]
+[[- if has "email"]]
+	email       *mock.EmailClient
 [[- end]]
 	client      *http.Client
 	response    *response
@@ -157,6 +163,9 @@ func newTestUtils() *testUtils {
 [[- if has "otel"]]
 			spans:  mock.NewSpanRecorder(),
 [[- end]]
+[[- if has "email"]]
+			email:  mock.NewEmailClient(),
+[[- end]]
 			client: &http.Client{Timeout: 10 * time.Second},
 			port:   port,
 			uri:    "http://localhost:" + port,
@@ -206,6 +215,9 @@ func newTestUtils() *testUtils {
 		)
 [[- end]]
 [[- end]]
+[[- if has "email"]]
+		emailDependency.SetEmailClient(test.email)
+[[- end]]
 	})
 	return test
 }
@@ -238,6 +250,12 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 [[- if has "worker"]]
 	registerGivenWorkerSteps(ctx, test)
 [[- end]]
+[[- if has "worker" "email"]]
+	registerGivenStartSteps(ctx, test)
+[[- end]]
+[[- if has "email"]]
+	registerGivenEmailSteps(ctx, test)
+[[- end]]
 	registerWhenHttpSteps(ctx, test)
 	registerThenResponseSteps(ctx, test)
 	registerThenApiSteps(ctx, test)
@@ -259,6 +277,9 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 [[- if has "otel"]]
 	registerThenSpanSteps(ctx, test)
 [[- end]]
+[[- if has "email"]]
+	registerThenEmailSteps(ctx, test)
+[[- end]]
 }
 
 func (t *testUtils) before() error {
@@ -276,6 +297,9 @@ func (t *testUtils) before() error {
 [[- end]]
 [[- if has "otel"]]
 	t.spans.Reset()
+[[- end]]
+[[- if has "email"]]
+	t.email.Reset()
 [[- end]]
 [[- if has "redis"]]
 	if err := t.redis.Reset(); err != nil {
@@ -324,6 +348,15 @@ func (t *testUtils) resetEnv() error {
 [[- end]]
 [[- if has "sqs"]]
 		"ITEMS_QUEUE_URL":      itemsQueueUrl,
+[[- end]]
+[[- if has "email"]]
+		"EMAIL_FROM":           "no-reply@example.com",
+		"EMAIL_NOTIFY_TO":      "team@example.com",
+[[- if eq (option "email-provider") "smtp"]]
+		"SMTP_HOST":            "localhost",
+[[- else]]
+		"RESEND_API_KEY":       "re_test_key",
+[[- end]]
 [[- end]]
 	} {
 		if err := os.Setenv(name, value); err != nil {

@@ -102,6 +102,36 @@ consumers, the worker and the BDD in-memory broker keep working unchanged.
 Keep setting the global provider and propagator in the getter (`otel.SetTracerProvider`, `otel.SetTextMapPropagator`):
 the instrumented clients read them.
 [[- end]]
+[[- if has "email"]]
+
+## Email client
+
+| | |
+|---|---|
+| File | `internal/infra/dependency/email/client.go` |
+| Function | `GetEmailClient() [[option "email-provider"]].Api` |
+[[- if eq (option "email-provider") "smtp"]]
+| Returns | `smtp.Api` (`pkg/smtp`) — `SendMail(ctx, from, to, message)` with the composed MIME message |
+| Closer | none (one connection per send) |
+[[- else]]
+| Returns | `resend.Api` (`pkg/resend`) — the SDK's email service (`SendWithContext`) |
+| Closer | idle connections of the HTTP transport |
+[[- end]]
+| Test hook | `SetEmailClient` (BDD injects an in-memory client) |
+
+The sender built on top of it is `GetEmailSender()` in `internal/infra/dependency/integration/email_sender.go`; it
+returns the `adapter.EmailSender` port the item notifier uses.
+
+### Swapping in a provider's HTTP API
+
+1. Keep `GetEmailClient`'s signature and implement `[[option "email-provider"]].Api` over the provider's SDK or
+   `net/http` inside the getter (map the recipients, subject, bodies, reply-to and tags onto its request), or return a
+   different `adapter.EmailSender` from `GetEmailSender` when the provider needs another message shape.
+2. Keep `SetEmailClient` and the `EMAIL_*` properties; add the provider's credential to `internal/infra/properties`
+   and to the required list in `internal/infra/dependency/email/validate.go`.
+3. Never log or return the provider's error text (it can name an address): return `email.ErrSendFailed`.
+4. Prove it with `make validate` and `make bdd`.
+[[- end]]
 
 ## Authenticated route group middleware
 

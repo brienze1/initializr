@@ -30,6 +30,9 @@ The `item` resource is an example: study it, then replace it with your own domai
 [[- if has "worker"]]
 | `worker` | message consumers and scheduled jobs (`count-items`) in the same binary, selected at runtime by `RUN_MODE`[[if has "redis"]]; each job tick runs on one replica only (Redis lock)[[end]] |
 [[- end]]
+[[- if has "email"]]
+| `email` | creating an item sends a text + HTML notification email to `EMAIL_NOTIFY_TO` through [[if eq (option "email-provider") "smtp"]]SMTP (any provider that offers SMTP)[[else]]the Resend API[[end]]; a failed send returns 500 (`EML-01500`) and the item stays stored |
+[[- end]]
 [[- if has "http-client"]]
 | `http-client` | new items are validated by an outbound HTTP API (`POST $OUTBOUND_API_URL/v1/validate-item`) before they are stored |
 [[- end]]
@@ -103,6 +106,17 @@ All configuration comes from environment variables; `.env.example` lists them wi
 [[- end]]
 [[- if has "http-client"]]
 | `OUTBOUND_API_URL` / `OUTBOUND_API_TIMEOUT` | `http://localhost:9001` / `2s` | the validation API and its timeout |
+[[- end]]
+[[- if has "email"]]
+| `EMAIL_FROM` | — (required) | sender address of every email |
+| `EMAIL_NOTIFY_TO` | — (required) | comma-separated recipients of the item-created notification |
+[[- if eq (option "email-provider") "smtp"]]
+| `SMTP_HOST` / `SMTP_PORT` | — (required) / `587` | SMTP server of your mail provider; STARTTLS is used when the server offers it |
+| `SMTP_USERNAME` / `SMTP_PASSWORD` | empty | SMTP credentials; leave empty for a relay without authentication |
+[[- else]]
+| `RESEND_API_KEY` | — (required) | Resend API key |
+| `RESEND_BASE_URL` | the SDK default | override of the Resend API base URL |
+[[- end]]
 [[- end]]
 
 [[if eq (option "auth") "jwt" -]]

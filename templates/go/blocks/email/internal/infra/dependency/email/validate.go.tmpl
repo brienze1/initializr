@@ -1,0 +1,36 @@
+package email
+
+import (
+	"errors"
+
+	"[[.Module]]/internal/infra/properties"
+)
+
+func Validate() error {
+	props := properties.Properties()
+	required := []struct {
+		name  string
+		value string
+	}{
+		{name: "EMAIL_FROM", value: props.Email.From},
+		{name: "EMAIL_NOTIFY_TO", value: firstOrEmpty(props.Email.NotifyTo)},
+[[- if eq (option "email-provider") "smtp"]]
+		{name: "SMTP_HOST", value: props.Smtp.Host},
+[[- else]]
+		{name: "RESEND_API_KEY", value: props.Resend.ApiKey},
+[[- end]]
+	}
+	for _, property := range required {
+		if property.value == "" {
+			return errors.New(property.name + " is required")
+		}
+	}
+	return nil
+}
+
+func firstOrEmpty(values []string) string {
+	if len(values) == 0 {
+		return ""
+	}
+	return values[0]
+}

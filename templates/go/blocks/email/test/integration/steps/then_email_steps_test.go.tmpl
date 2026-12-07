@@ -1,0 +1,101 @@
+package steps
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/cucumber/godog"
+
+	"[[.Module]]/test/integration/mock"
+)
+
+func registerThenEmailSteps(ctx *godog.ScenarioContext, test *testUtils) {
+	ctx.Step(`^(\d+) emails? should have been sent$`, test.emailsShouldHaveBeenSent)
+	ctx.Step(`^the (\d+) email sent should be addressed to "([^"]*)"$`, test.theEmailSentShouldBeAddressedTo)
+	ctx.Step(`^the (\d+) email sent should have the field "([^"]*)" containing "([^"]*)"$`, test.theEmailSentShouldHaveTheFieldContaining)
+	ctx.Step(
+		`^the (\d+) email sent should have the field "([^"]*)" equal to the file "([^"]*)"$`,
+		test.theEmailSentShouldHaveTheFieldEqualToTheFile,
+	)
+}
+
+func (t *testUtils) emailsShouldHaveBeenSent(count int) error {
+	if actual := len(t.email.Sent()); actual != count {
+		return fmt.Errorf("%d emails were sent, expected %d", actual, count)
+	}
+	return nil
+}
+
+func (t *testUtils) theEmailSentShouldBeAddressedTo(index int, address string) error {
+	sent, err := t.sentEmail(index)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(sent.To, t.expand(address)) {
+		return fmt.Errorf("email %d was sent to %v, expected %q among the recipients", index, sent.To, t.expand(address))
+	}
+	return nil
+}
+
+func (t *testUtils) theEmailSentShouldHaveTheFieldContaining(index int, field, expected string) error {
+	value, err := t.sentEmailField(index, field)
+	if err != nil {
+		return err
+	}
+	if !strings.Contains(value, t.expand(expected)) {
+		return fmt.Errorf("email %d field %q: expected it to contain %q, got %q", index, field, t.expand(expected), value)
+	}
+	return nil
+}
+
+func (t *testUtils) theEmailSentShouldHaveTheFieldEqualToTheFile(index int, field, path string) error {
+	value, err := t.sentEmailField(index, field)
+	if err != nil {
+		return err
+	}
+	content, err := os.ReadFile(filepath.Join("..", "testdata", path))
+	if err != nil {
+		return err
+	}
+	if expected := normalizeLines(t.expand(string(content))); normalizeLines(value) != expected {
+		return fmt.Errorf("email %d field %q differs from %s:\nexpected %q\ngot      %q", index, field, path, expected, normalizeLines(value))
+	}
+	return nil
+}
+
+func (t *testUtils) sentEmail(index int) (mock.SentEmail, error) {
+	sent := t.email.Sent()
+	if index < 1 || index > len(sent) {
+		return mock.SentEmail{}, fmt.Errorf("%d emails were sent, no email %d", len(sent), index)
+	}
+	return sent[index-1], nil
+}
+
+func (t *testUtils) sentEmailField(index int, field string) (string, error) {
+	sent, err := t.sentEmail(index)
+	if err != nil {
+		return "", err
+	}
+	if tag, isTag := strings.CutPrefix(field, "tags."); isTag {
+		return sent.Tags[tag], nil
+	}
+	fields := map[string]string{
+		"from":    sent.From,
+		"replyTo": sent.ReplyTo,
+		"subject": sent.Subject,
+		"text":    sent.Text,
+		"html":    sent.Html,
+	}
+	value, known := fields[field]
+	if !known {
+		return "", fmt.Errorf("unknown email field %q: use from, replyTo, subject, text, html or tags.<name>", field)
+	}
+	return value, nil
+}
+
+func normalizeLines(value string) string {
+	return strings.TrimRight(strings.ReplaceAll(value, "\r\n", "\n"), "\n")
+}

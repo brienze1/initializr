@@ -1,0 +1,107 @@
+package mock
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"mime"
+	"mime/multipart"
+	"net/mail"
+	"strings"
+	"sync"
+)
+
+const tagHeaderPrefix = "X-Tag-"
+
+type SentEmail struct {
+	Tags    map[string]string
+	From    string
+	ReplyTo string
+	Subject string
+	Text    string
+	Html    string
+	To      []string
+}
+
+type EmailClient struct {
+	failure error
+	sent    []SentEmail
+	mu      sync.RWMutex
+}
+
+func NewEmailClient() *EmailClient {
+	return &EmailClient{}
+}
+
+func (e *EmailClient) SendMail(_ context.Context, from string, to []string, message []byte) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.failure != nil {
+		return e.failure
+	}
+	sent, err := parseEmail(from, to, message)
+	if err != nil {
+		return err
+	}
+	e.sent = append(e.sent, sent)
+	return nil
+}
+
+func (e *EmailClient) Sent() []SentEmail {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	return append([]SentEmail{}, e.sent...)
+}
+
+func (e *EmailClient) Fail(err error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.failure = err
+}
+
+func (e *EmailClient) Reset() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.failure = nil
+	e.sent = nil
+}
+
+func parseEmail(from string, to []string, message []byte) (SentEmail, error) {
+	parsed, err := mail.ReadMessage(bytes.NewReader(message))
+	if err != nil {
+		return SentEmail{}, err
+	}
+	subject, err := new(mime.WordDecoder).DecodeHeader(parsed.Header.Get("Subject"))
+	if err != nil {
+		return SentEmail{}, err
+	}
+	sent := SentEmail{From: from, To: to, ReplyTo: parsed.Header.Get("Reply-To"), Subject: subject, Tags: map[string]string{}}
+	for name, values := range parsed.Header {
+		if strings.HasPrefix(name, tagHeaderPrefix) {
+			sent.Tags[strings.ToLower(strings.TrimPrefix(name, tagHeaderPrefix))] = values[0]
+		}
+	}
+	_, params, err := mime.ParseMediaType(parsed.Header.Get("Content-Type"))
+	if err != nil {
+		return SentEmail{}, err
+	}
+	reader := multipart.NewReader(parsed.Body, params["boundary"])
+	for {
+		part, err := reader.NextPart()
+		if err == io.EOF {
+			return sent, nil
+		}
+		if err != nil {
+			return SentEmail{}, err
+		}
+		content, err := io.ReadAll(part)
+		if err != nil {
+			return SentEmail{}, err
+		}
+		if strings.HasPrefix(part.Header.Get("Content-Type"), "text/html") {
+			sent.Html = string(content)
+		} else {
+			sent.Text = string(content)
+		}
+	}
+}

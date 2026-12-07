@@ -19,6 +19,7 @@ Feature: Template trees stay consistent with the catalog
       | sqs         |
       | http-client |
       | otel        |
+      | email       |
 
   @template_block_skills
   Scenario Outline: The <block> block ships its skill set
@@ -38,6 +39,8 @@ Feature: Template trees stay consistent with the catalog
       | sqs       | mock-sqs.md         |
       | messaging | publishers.md       |
       | rabbitmq  | pkg-rabbitmq.md     |
+      | email     | email.md            |
+      | email     | mock-email.md       |
       | rabbitmq  | mock-broker.md      |
       | worker    | consumers.md        |
       | worker    | jobs.md             |
@@ -47,7 +50,7 @@ Feature: Template trees stay consistent with the catalog
   Scenario: Every available block in the catalog has an overlay folder
     When I run initializr with args "catalog -o json"
     Then the exit code should be 0
-    And the stdout JSON array "result.languages.0.blocks" should have 9 items where "status" is "available"
+    And the stdout JSON array "result.languages.0.blocks" should have 10 items where "status" is "available"
     And the directory "{{repo}}/templates/go/blocks/api" should exist
     And the directory "{{repo}}/templates/go/blocks/postgres" should exist
     And the directory "{{repo}}/templates/go/blocks/mysql" should exist
