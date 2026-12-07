@@ -107,14 +107,9 @@ project-root/
 │   │   │   │   ├── trace.go
 │   │   │   │   ├── authentication.go
 │   │   │   │   ├── scope_validator.go
-│   │   │   │   ├── payload_validator.go
-│   │   │   │   ├── query_validator.go
-│   │   │   │   ├── path_validator.go
-│   │   │   │   └── form_validator.go
-│   │   │   └── enums/                          → Skill: enums
-│   │   │       ├── var_type.go
-│   │   │       └── vartype/
-│   │   │           └── value.go
+│   │   │   │   └── payload_validator.go
+│   │   │   └── pathvar/                        → Skill: rest-router (Path variables)
+│   │   │       └── var.go                      ← path variables: New, Validate, ValidateWith, Get
 │   │   ├── persistence/                     ← Database access
 │   │   │   ├── model/                          → Skill: models
 │   │   │   │   ├── user.go
@@ -172,6 +167,7 @@ project-root/
 │   ├── http/                                   → Skill: pkg-http
 │   ├── <cache>/                                → Skill: pkg-<cache> (shipped with the cache block)
 │   ├── timeutils/                              → Skill: pkg-timeutils
+│   ├── varkind/                                → Skill: rest-router (Path variables) — one value per kind
 │   ├── lifecycle/                              → Skill: pkg-lifecycle
 │   ├── <cloud>/                                → Skill: pkg-<cloud> (shipped with the queue block)
 │   ├── dbutils/                                → Skill: pkg-dbutils
@@ -293,6 +289,8 @@ Returns domain entity (entity.User)
 | Custom middleware | `internal/integration/entrypoint/middleware/` | rest-router |
 | Input validator | `internal/integration/entrypoint/validator/` | rest-router |
 | HTTP route declarations | `internal/integration/entrypoint/route/` | rest-router |
+| Path variable (declared once with its kind) | package-level `pathvar.New(varkind.<Kind>, name)` in the route file | rest-router |
+| Kind of request variable (path, query, form) | one value in `pkg/varkind/` | rest-router |
 | HTTP router (binding) | `internal/infra/server/router/` | rest-router |
 | Framework context wrapper | `internal/infra/server/context/` | rest-router |
 | Dependency factory | `internal/infra/dependency/{type}/` | dependency-injection |
@@ -316,7 +314,8 @@ HTTP Request
     ↓
 [infra] The framework middleware adapter converts the framework's handler → adapter.Middleware
     ↓
-[integration] Controller receives validated data via ctx.Locals()
+[integration] The route reads validated values typed (path variables with their pathvar declaration's Get(ctx),
+              the payload from ctx.Locals()) and calls the controller with them
     ↓ converts DTO → entity via dto.ToEntity()
     ↓
 [application] Service orchestrates use cases, delegates business logic to entities
@@ -329,6 +328,10 @@ HTTP Request
     ↓
 Response flows back up: entity → DTO → JSON response
 ```
+
+Path variables are declared once with their kind and read typed (`rest-router.md`, Path variables). Review
+findings: `ctx.Locals(<path var>).(T)`; `ctx.PathParam` outside `pathvar` and the context adapter; a controller that
+parses a path string; `Get` on a variable the route never validated.
 
 ### Event/Message Processing
 

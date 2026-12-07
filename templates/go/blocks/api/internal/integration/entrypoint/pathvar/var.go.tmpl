@@ -1,0 +1,59 @@
+package pathvar
+
+import (
+	"fmt"
+
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/pkg/errs"
+	"[[.Module]]/pkg/varkind"
+)
+
+type key string
+
+type Var[T any] struct {
+	kind varkind.Kind[T]
+	name string
+}
+
+type validation[T any] struct {
+	refusal  error
+	variable Var[T]
+}
+
+func New[T any](kind varkind.Kind[T], name string) Var[T] {
+	return Var[T]{kind: kind, name: name}
+}
+
+func (v Var[T]) Validate(errorCode string) adapter.Middleware {
+	return v.ValidateWith(errs.BadRequestError(
+		"invalid path variable "+v.name,
+		errorCode,
+		errs.ErrorDetails{Attribute: v.name, Messages: []string{v.kind.Rule()}},
+	))
+}
+
+// ValidateWith panics when refusal is nil: a nil refusal would end the chain without a response.
+func (v Var[T]) ValidateWith(refusal error) adapter.Middleware {
+	if refusal == nil {
+		panic(fmt.Sprintf("path variable %q needs a non-nil refusal", v.name))
+	}
+	return validation[T]{refusal: refusal, variable: v}
+}
+
+// Get panics when the route did not validate the variable.
+func (v Var[T]) Get(ctx adapter.MiddlewareContext) T {
+	value, ok := ctx.Locals(key(v.name)).(T)
+	if !ok {
+		panic(fmt.Sprintf("path variable %q read without Validate", v.name))
+	}
+	return value
+}
+
+func (m validation[T]) Handle(ctx adapter.MiddlewareContext) error {
+	value, err := m.variable.kind.Parse(ctx.PathParam(m.variable.name))
+	if err != nil {
+		return m.refusal
+	}
+	ctx.Locals(key(m.variable.name), value)
+	return ctx.Next()
+}

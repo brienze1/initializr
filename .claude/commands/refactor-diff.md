@@ -83,6 +83,11 @@ every result in the report, even when it finds nothing:
    `InTransaction` (`test/unit/application/lock_first_test.go` green); every `Lock` method's doc comment names its
    competing writer, and a non-PK one its exact index (with `EXPLAIN` in the PR); no lock on a single-writer path, on
    another service's table, or held across an outbound call; no `…ForUpdate` find exists (`persistence.md` Rule 14).
+8. **Path variables**: every HTTP path variable is declared once with its kind (`pathvar.New(varkind.<Kind>, name)`),
+   validated in the route's middlewares (`Validate(code)` / `ValidateWith(refusal)`) and read typed with `Get(ctx)`.
+   Findings: a `ctx.Locals(<path var>).(T)` assertion; `ctx.PathParam` outside `pathvar` and the context adapter; a
+   controller that parses a path string; `Get` on a variable the route never validated; a kind kept in sync by an
+   enum or an `if` chain instead of one value in `pkg/varkind` (`rest-router.md`, Path variables).
 
 Fix what the pass finds with the Step 4 cycle (fix → test → self-review), inside the same diff-scope boundary.
 
@@ -97,7 +102,7 @@ the next verification pass.
 1. `make validate` — must be green.
 2. Write `REFACTORING_REPORT.md` (git-ignored, never committed):
    - scope (file list), findings fixed per layer with the skill/rule, findings skipped (out of scope / stuck) and why,
-   - cross-layer pass results — each of the seven Step 5 checks with its findings or "none",
+   - cross-layer pass results — each of the eight Step 5 checks with its findings or "none",
    - skill inconsistencies noticed (rule vs example, contradictions between skills, missing rules) — these are
      suggestions for improving `.claude/skills/`, not changes to make now,
    - final verdict: **CLEAN** or **NOT CLEAN** (with what remains).

@@ -5,23 +5,16 @@ import (
 
 	"[[.Module]]/internal/integration/adapter"
 	"[[.Module]]/internal/integration/entrypoint/dto"
-	"[[.Module]]/internal/integration/entrypoint/enums/vartype"
 )
 
 type itemAttachment struct {
 	controller adapter.ItemAttachmentController
 	scope      adapter.ScopeValidator
 	payload    adapter.PayloadValidator
-	path       adapter.PathValidator
 }
 
-func ItemAttachment(
-	controller adapter.ItemAttachmentController,
-	scope adapter.ScopeValidator,
-	payload adapter.PayloadValidator,
-	path adapter.PathValidator,
-) Routes {
-	return &itemAttachment{controller: controller, scope: scope, payload: payload, path: path}
+func ItemAttachment(controller adapter.ItemAttachmentController, scope adapter.ScopeValidator, payload adapter.PayloadValidator) Routes {
+	return &itemAttachment{controller: controller, scope: scope, payload: payload}
 }
 
 func (i *itemAttachment) Register(v1 adapter.Router) {
@@ -30,12 +23,12 @@ func (i *itemAttachment) Register(v1 adapter.Router) {
 	items.Post("/:id/attachment/upload-url").
 		WithMiddlewares(
 			i.scope.Validate(scopeItemsWrite),
-			i.path.Validate("ATT-05400", vartype.UUID, "id"),
+			itemId.Validate("ATT-05400"),
 			i.payload.Validate("ATT-06400", dto.CreateAttachmentUpload{}),
 		).
 		Handle(func(ctx adapter.MiddlewareContext) error {
 			request := ctx.Locals("CreateAttachmentUpload").(*dto.CreateAttachmentUpload)
-			response, err := i.controller.RequestUpload(ctx.Context(), ctx.Locals("id").(string), *request)
+			response, err := i.controller.RequestUpload(ctx.Context(), itemId.Get(ctx), *request)
 			if err != nil {
 				return err
 			}
@@ -45,12 +38,12 @@ func (i *itemAttachment) Register(v1 adapter.Router) {
 	items.Post("/:id/attachment").
 		WithMiddlewares(
 			i.scope.Validate(scopeItemsWrite),
-			i.path.Validate("ATT-07400", vartype.UUID, "id"),
+			itemId.Validate("ATT-07400"),
 			i.payload.Validate("ATT-08400", dto.ConfirmAttachment{}),
 		).
 		Handle(func(ctx adapter.MiddlewareContext) error {
 			request := ctx.Locals("ConfirmAttachment").(*dto.ConfirmAttachment)
-			response, err := i.controller.Confirm(ctx.Context(), ctx.Locals("id").(string), *request)
+			response, err := i.controller.Confirm(ctx.Context(), itemId.Get(ctx), *request)
 			if err != nil {
 				return err
 			}
@@ -58,9 +51,9 @@ func (i *itemAttachment) Register(v1 adapter.Router) {
 		})
 
 	items.Get("/:id/attachment/download-url").
-		WithMiddlewares(i.scope.Validate(scopeItemsRead), i.path.Validate("ATT-09400", vartype.UUID, "id")).
+		WithMiddlewares(i.scope.Validate(scopeItemsRead), itemId.Validate("ATT-09400")).
 		Handle(func(ctx adapter.MiddlewareContext) error {
-			response, err := i.controller.Download(ctx.Context(), ctx.Locals("id").(string))
+			response, err := i.controller.Download(ctx.Context(), itemId.Get(ctx))
 			if err != nil {
 				return err
 			}

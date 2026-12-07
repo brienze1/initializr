@@ -49,11 +49,13 @@ Routes — and the groups with their middlewares — are declared outside the fr
 internal/integration/
 ├── adapter/
 │   └── router.go                       ← Handler, Router (Group, Get, Post, Put, Patch, Delete), Route (WithMiddlewares, Handle)
+├── entrypoint/pathvar/
+│   └── var.go                          ← Var[T]: New, Validate, ValidateWith, Get (Path variables)
 └── entrypoint/route/
     ├── route.go                        ← Routes
     ├── router.go                       ← Router(...) Routes: the groups and their middlewares
-    ├── item.go                         ← Item(controller, scope, payload, path) Routes
-    ├── item_internal.go                ← ItemInternal(controller, path) Routes
+    ├── item.go                         ← Item(controller, scope, payload) Routes; declares itemId (pathvar)
+    ├── item_internal.go                ← ItemInternal(controller) Routes
     └── health.go                       ← Health(controller) Routes
 ```
 
@@ -135,7 +137,7 @@ How the wrapper maps the contract onto `*fiber.Ctx`:
 - **`Locals()`, `Next()`, `Status()`, `JSON()` and `SendStatus()` delegate directly** — Fiber's own handlers already return `error`, so no error plumbing is needed. A value a native Fiber handler stores with `c.Locals` is readable through `Locals(key)` (Rule 8, *Moving native locals into the request context*).
 - **`Written()` reports a non-empty response body** (`len(c.Response().Body()) > 0`) — true once a response has been written, for example by a native handler that returned `c.Status(...).JSON(...)`. The error handler and `UnhandledErrors` use it to never overwrite a written response.
 
-The query and form validators below also read `Query` and `FormParam` (and file uploads `FormFile`). When a route first needs one of them, add the method to `MiddlewareContext` and delegate it in `fiberCtx` to `c.Query`, `c.FormValue` and `c.FormFile`.
+Typed query and form values (`queryvar`, `formvar` — Path variables below) also read `Query` and `FormParam`, and the file type validator reads file uploads (`FormFile`). When a route first needs one of them, add the method to `MiddlewareContext` and delegate it in `fiberCtx` to `c.Query`, `c.FormValue` and `c.FormFile`.
 
 This way, swapping the framework means only replacing `infra/server/context/` and `infra/server/middleware/` — the entire integration layer (controllers, middlewares, validators) stays untouched. For example, another framework's wrapper would implement the same `MiddlewareContext` interface delegating to that framework's request context type.
 
@@ -205,6 +207,8 @@ binding, the context wrapper and the middleware adapter.
 ```
 internal/integration/
 ├── adapter/router.go                  ← Handler, Router, Route
+├── entrypoint/pathvar/
+│   └── var.go                          ← Var[T]: New, Validate, ValidateWith, Get (Path variables)
 └── entrypoint/route/
     ├── route.go                       ← Routes
     ├── router.go                      ← func Router(health, item, itemInternal, trace, ...) Routes
@@ -286,11 +290,11 @@ func (i *item) Register(v1 adapter.Router) {
     items.Put("/:id").
         WithMiddlewares(
             i.scope.Validate(scopeItemsWrite),
-            i.path.Validate("ITM-03400", vartype.UUID, "id"),
+            itemId.Validate("ITM-03400"),
             i.payload.Validate("ITM-04400", dto.UpdateItem{}),
         ).
         Handle(func(ctx adapter.MiddlewareContext) error {
-            response, err := i.controller.Update(ctx.Context(), ctx.Locals("id").(string), *ctx.Locals("UpdateItem").(*dto.UpdateItem))
+            response, err := i.controller.Update(ctx.Context(), itemId.Get(ctx), *ctx.Locals("UpdateItem").(*dto.UpdateItem))
             if err != nil {
                 return err
             }
@@ -316,11 +320,14 @@ func (i *item) Register(v1 adapter.Router) {
   they get neither the native `Route(requirement)` handlers nor a scope middleware.
 - **The same handler for two declarations is a function declared once** (`getItem(ctx, controller)`) and called from
   each declaration's `Handle` closure.
-- Handlers use only `adapter.MiddlewareContext`: read validated values with `ctx.Locals(...)`, pass `ctx.Context()` to
+- Handlers use only `adapter.MiddlewareContext`: read a path variable with its declaration's `Get(ctx)` and the payload with `ctx.Locals(...)`, pass `ctx.Context()` to
   the controller (it carries what `SetContext` stored, e.g. the correlation id), return controller errors unchanged
   (the error handler middleware maps them) and answer with `ctx.Status(status).JSON(body)` or `ctx.SendStatus(status)`.
-- The path validator stores the parameter as a plain `string`: `ctx.Locals("id").(string)`.
+- A path variable is declared once at package level (`var itemId = pathvar.New(varkind.UUID, "id")`), validated with
+  `itemId.Validate(code)` (or `ValidateWith(refusal)`) and read typed with `itemId.Get(ctx)` — never
+  `ctx.Locals("id").(T)` (Path variables).
 - A route constructor receives the controller and the validators it uses as parameters — never a framework type.
+  Path variables are declarations, not validators: nothing is injected for them.
 - Scope constants and error codes live next to the routes that use them.
 
 **Binding** — `fiberRoutes` implements `adapter.Router` over a `fiber.Router` and `fiberRoute` implements the
@@ -426,18 +433,19 @@ not change.
 ### Rule 5: Validation in Routes via Middleware Chain
 
 Routes validate input with the middlewares passed to `WithMiddlewares`, built from the validators injected into the
-route constructor. Validators parse and validate input and store the result in `ctx.Locals()` for the handler to use.
+route constructor. Validators parse and validate input and store the result for the handler to use: path variables through their
+`pathvar` declaration (read with `Get(ctx)`), the payload in `ctx.Locals()`.
 
 **Route chain**: native `Route(requirement)` → scope → path/query validation → payload validation → handler
 ```go
 items.Put("/:id").
     WithMiddlewares(
         i.scope.Validate(scopeItemsWrite),
-        i.path.Validate("ITM-03400", vartype.UUID, "id"),
+        itemId.Validate("ITM-03400"),
         i.payload.Validate("ITM-04400", dto.UpdateItem{}),
     ).
     Handle(func(ctx adapter.MiddlewareContext) error {
-        response, err := i.controller.Update(ctx.Context(), ctx.Locals("id").(string), *ctx.Locals("UpdateItem").(*dto.UpdateItem))
+        response, err := i.controller.Update(ctx.Context(), itemId.Get(ctx), *ctx.Locals("UpdateItem").(*dto.UpdateItem))
         if err != nil {
             return err
         }
@@ -446,9 +454,8 @@ items.Put("/:id").
 ```
 
 The middlewares run in the order they are passed, so the order written is the order executed; the handler passed to
-`Handle` always runs last. A route that validates query parameters receives an `adapter.QueryValidator` (Rule 7) as a
-parameter of its route constructor and passes `i.query.Validate("ITM-07400", vartype.Int, "page", 1)` to
-`WithMiddlewares`; `GetApp()` passes `entrypoint.GetQueryValidator()`.
+`Handle` always runs last. A route that validates a query parameter declares it once with `queryvar.New(varkind.PositiveInt, "page", 1)` and
+passes `page.Validate("ITM-07400")` to `WithMiddlewares` (Path variables); nothing is injected.
 
 ---
 
@@ -476,10 +483,11 @@ The infra layer converts them: `middleware.FiberMiddleware(integrationMiddleware
 
 ### Rule 7: Validator Adapter Interfaces Live in the Integration Layer
 
-The validators (scope, payload, path, query, form, file type) are implemented in
+The validators (scope, payload, file type) are implemented in
 `internal/integration/entrypoint/middleware/`, so their adapter interfaces live in `internal/integration/adapter/` —
 the implementing layer owns the adapter (`adapters.md` Rule 2), and integration code never imports infrastructure
-(`architecture.md` dependency rule). The router in `infra/server/router/` depends on these integration adapters. The
+(`architecture.md` dependency rule). Path, query and form variables need no adapter interface: they are
+typed declarations (`pathvar`, `queryvar`, `formvar`) with nothing to inject. The router in `infra/server/router/` depends on these integration adapters. The
 same holds for the `Router` port (Rule 4): routes are declared in the integration layer, so it owns the port and the
 infra binding implements it.
 
@@ -535,17 +543,6 @@ package adapter
 
 type PayloadValidator interface {
     Validate(errCode string, entity any) Middleware
-}
-```
-
-```go
-// File: internal/integration/adapter/query_validator.go
-package adapter
-
-import "myproject/internal/integration/entrypoint/enums"
-
-type QueryValidator interface {
-    Validate(errCode string, varType enums.VarType, param string, defaultVal ...any) Middleware
 }
 ```
 
@@ -770,34 +767,247 @@ func (discardedRoute) Handle(adapter.Handler) {}
 
 ## Pre-Built Validator Implementations
 
-These validators are ready to copy into any new project. They live in `internal/integration/entrypoint/middleware/` and implement `adapter.Middleware`. A generated repo ships the payload and path validators; the query, form and file type validators are added when a route first needs them, together with their adapter interface, a validator parameter on the route constructor (Rule 5) and the `MiddlewareContext` methods they read (Rule 2).
+These validators are ready to copy into any new project. They live in `internal/integration/entrypoint/middleware/` and implement `adapter.Middleware`. A generated repo ships the payload validator and the typed path variables (`varkind`, `pathvar`); typed query and form values and the file type validator are added when a route first needs them — the file type validator together with its adapter interface, a validator parameter on the route constructor (Rule 5) and the `MiddlewareContext` methods they read (Rule 2).
 
-### VarType Enum (used by query, path, and form validators)
+### Path variables — `pathvar` and `varkind`
+
+A path variable is declared **once, with its kind**. The same declaration validates it and reads it back typed, so a
+handler never asserts what it hopes is stored. A generated repo ships both packages.
+
+**Kinds** are framework-free values in `pkg/varkind` (`pkg-generic.md`): a parse function plus the one-line rule a
+refused value broke. **A new kind is one value** in this package — no enum, no `if` chain, no second place to keep in
+sync.
 
 ```go
-// File: internal/integration/entrypoint/enums/var_type.go
-package enums
+// File: pkg/varkind/kind.go
+package varkind
 
-type VarType string
+import (
+    "errors"
+    "strconv"
+
+    "github.com/google/uuid"
+)
+
+// Kind parses a request variable into T; Rule is the one-line rule a refused value broke.
+type Kind[T any] interface {
+    Parse(value string) (T, error)
+    Rule() string
+}
+
+type kind[T any] struct {
+    parse func(string) (T, error)
+    rule  string
+}
+
+var (
+    PositiveInt Kind[uint64] = kind[uint64]{
+        rule: "must be a positive integer",
+        parse: func(value string) (uint64, error) {
+            number, err := strconv.ParseUint(value, 10, 64)
+            if err != nil {
+                return 0, err
+            }
+            if number == 0 {
+                return 0, errors.New("zero")
+            }
+            return number, nil
+        },
+    }
+    Uint Kind[uint64] = kind[uint64]{
+        rule: "must be a non-negative integer",
+        parse: func(value string) (uint64, error) {
+            number, err := strconv.ParseUint(value, 10, 64)
+            if err != nil {
+                return 0, err
+            }
+            return number, nil
+        },
+    }
+    UUID Kind[uuid.UUID] = kind[uuid.UUID]{
+        rule:  "must be a valid UUID",
+        parse: uuid.Parse,
+    }
+    Text Kind[string] = kind[string]{
+        rule: "must not be empty",
+        parse: func(value string) (string, error) {
+            if value == "" {
+                return "", errors.New("empty")
+            }
+            return value, nil
+        },
+    }
+)
+
+func (k kind[T]) Parse(value string) (T, error) {
+    return k.parse(value)
+}
+
+func (k kind[T]) Rule() string {
+    return k.rule
+}
 ```
 
+**Variables** live in `internal/integration/entrypoint/pathvar`. `Validate(code)` answers a refused value with the
+detailed 400 (`invalid path variable <name>`, the route's code, details `{attribute: <name>, messages: [<rule>]}`);
+`ValidateWith(refusal)` returns the route's own error instead (a fixed message ported from another service).
+`Get(ctx)` returns the typed value. There is nothing to inject: no adapter interface, no dependency getter.
+
 ```go
-// File: internal/integration/entrypoint/enums/vartype/value.go
-package vartype
+// File: internal/integration/entrypoint/pathvar/var.go
+package pathvar
 
-import "myproject/internal/integration/entrypoint/enums"
+import (
+    "fmt"
 
-const (
-    Date                      enums.VarType = "date"
-    String                    enums.VarType = "string"
-    UUID                      enums.VarType = "uuid"
-    CommaDelimitedStringArray enums.VarType = "comma_delimited_string_array"
-    Int                       enums.VarType = "int"
-    Bool                      enums.VarType = "bool"
-    Float64                   enums.VarType = "float64"
-    Any                       enums.VarType = "any"
+    "myproject/internal/integration/adapter"
+    "myproject/pkg/errs"
+    "myproject/pkg/varkind"
+)
+
+type key string
+
+type Var[T any] struct {
+    kind varkind.Kind[T]
+    name string
+}
+
+type validation[T any] struct {
+    refusal  error
+    variable Var[T]
+}
+
+func New[T any](kind varkind.Kind[T], name string) Var[T] {
+    return Var[T]{kind: kind, name: name}
+}
+
+func (v Var[T]) Validate(errorCode string) adapter.Middleware {
+    return v.ValidateWith(errs.BadRequestError(
+        "invalid path variable "+v.name,
+        errorCode,
+        errs.ErrorDetails{Attribute: v.name, Messages: []string{v.kind.Rule()}},
+    ))
+}
+
+// ValidateWith panics when refusal is nil: a nil refusal would end the chain without a response.
+func (v Var[T]) ValidateWith(refusal error) adapter.Middleware {
+    if refusal == nil {
+        panic(fmt.Sprintf("path variable %q needs a non-nil refusal", v.name))
+    }
+    return validation[T]{refusal: refusal, variable: v}
+}
+
+// Get panics when the route did not validate the variable.
+func (v Var[T]) Get(ctx adapter.MiddlewareContext) T {
+    value, ok := ctx.Locals(key(v.name)).(T)
+    if !ok {
+        panic(fmt.Sprintf("path variable %q read without Validate", v.name))
+    }
+    return value
+}
+
+func (m validation[T]) Handle(ctx adapter.MiddlewareContext) error {
+    value, err := m.variable.kind.Parse(ctx.PathParam(m.variable.name))
+    if err != nil {
+        return m.refusal
+    }
+    ctx.Locals(key(m.variable.name), value)
+    return ctx.Next()
+}
+```
+
+A route declares the variable at package level, next to its scope constants, validates it in `WithMiddlewares` and
+reads it with `Get`:
+
+```go
+var itemId = pathvar.New(varkind.UUID, "id")
+
+items.Get("/:id").
+    WithMiddlewares(i.scope.Validate(scopeItemsRead), itemId.Validate("ITM-02400")).
+    Handle(func(ctx adapter.MiddlewareContext) error {
+        response, err := i.controller.Get(ctx.Context(), itemId.Get(ctx))
+        if err != nil {
+            return err
+        }
+        return ctx.Status(http.StatusOK).JSON(response)
+    })
+```
+
+Changing a variable's kind is a one-word change at the declaration: every reader then fails to compile instead of
+panicking at runtime. A controller that receives a path variable takes the typed value (`id uuid.UUID`) and converts
+it where the application service needs another type (`id.String()`).
+
+**Pick the kind by contract:**
+
+| Kind | Use when |
+|---|---|
+| `varkind.PositiveInt` (`uint64`) | an id that can never be `0` |
+| `varkind.Uint` (`uint64`) | callers may send `0` and expect it to reach the lookup |
+| `varkind.UUID` (`uuid.UUID`) | a UUID id |
+| `varkind.Text` (`string`) | any non-empty text |
+
+When a route is ported from another service, the kind follows what the original route parsed (an original that
+accepted `0` is `Uint`, not `PositiveInt`). A kind the service needs and `varkind` lacks — a slug, a date, a
+boolean — is one more value:
+
+```go
+// File: pkg/varkind/kind.go — added when a route first needs it
+var (
+    Bool Kind[bool] = kind[bool]{
+        rule:  "must be true or false",
+        parse: strconv.ParseBool,
+    }
+    Float Kind[float64] = kind[float64]{
+        rule: "must be a number",
+        parse: func(value string) (float64, error) {
+            return strconv.ParseFloat(value, 64)
+        },
+    }
+    Date Kind[time.Time] = kind[time.Time]{
+        rule: "must be a date (YYYY-MM-DD)",
+        parse: func(value string) (time.Time, error) {
+            return time.Parse(time.DateOnly, value)
+        },
+    }
+    CommaList Kind[[]string] = kind[[]string]{
+        rule: "must be a comma-separated list",
+        parse: func(value string) ([]string, error) {
+            if value == "" {
+                return nil, errors.New("empty")
+            }
+            return strings.Split(value, ","), nil
+        },
+    }
 )
 ```
+
+**Query and form values** follow the same pattern and are added when a route first needs one (a generated repo ships
+neither): `internal/integration/entrypoint/queryvar` and `internal/integration/entrypoint/formvar`, each with
+`New(kind varkind.Kind[T], name string, fallback T) Var[T]`, `Validate(code)`, `ValidateWith(refusal)` and `Get(ctx)`.
+A missing or empty value yields the fallback; a present value that breaks the kind's rule is refused. They read the
+value with `ctx.Query(name)` / `ctx.FormParam(name)` (add the method to `adapter.MiddlewareContext` and the
+context wrapper, Rule 2), and store it under their own private key.
+
+```go
+var page = queryvar.New(varkind.PositiveInt, "page", 1)
+
+items.Get("").
+    WithMiddlewares(i.scope.Validate(scopeItemsRead), page.Validate("ITM-07400")).
+    Handle(func(ctx adapter.MiddlewareContext) error {
+        response, err := i.controller.List(ctx.Context(), page.Get(ctx))
+        ...
+    })
+
+var tags = formvar.New(varkind.CommaList, "tags", []string{})
+```
+
+**Review findings** — each is a defect, fixed by declaring the variable with `pathvar.New(varkind.<Kind>, name)`,
+validating it with `Validate` / `ValidateWith` and reading it with `Get`:
+
+- `ctx.Locals(<path var>).(T)` — a raw stored-value assertion for a path variable;
+- `ctx.PathParam` outside `pathvar` and the context adapter;
+- a controller that parses a path string;
+- `Get` on a variable the route never validated (it panics with `path variable "<name>" read without Validate`).
 
 ---
 
@@ -825,39 +1035,6 @@ package adapter
 
 type PayloadValidator interface {
     Validate(errorCode string, entity any) Middleware
-}
-```
-
-```go
-// File: internal/integration/adapter/query_validator.go
-package adapter
-
-import "myproject/internal/integration/entrypoint/enums"
-
-type QueryValidator interface {
-    Validate(errorCode string, variable enums.VarType, name string, defaultVal ...any) Middleware
-}
-```
-
-```go
-// File: internal/integration/adapter/path_validator.go
-package adapter
-
-import "myproject/internal/integration/entrypoint/enums"
-
-type PathValidator interface {
-    Validate(errorCode string, variable enums.VarType, name string) Middleware
-}
-```
-
-```go
-// File: internal/integration/adapter/form_validator.go
-package adapter
-
-import "myproject/internal/integration/entrypoint/enums"
-
-type FormValidator interface {
-    Validate(errorCode string, variable enums.VarType, name string, defaultValOpt ...any) Middleware
 }
 ```
 
@@ -943,350 +1120,6 @@ func (p *payloadValidatorHandler) Handle(ctx adapter.MiddlewareContext) error {
     }
 
     ctx.Locals(p.entity.Name(), entity)
-
-    return ctx.Next()
-}
-```
-
----
-
-### Query Validator (query param parsing with type conversion)
-
-```go
-// File: internal/integration/entrypoint/middleware/query_validator.go
-package middleware
-
-import (
-    "encoding/json"
-    "fmt"
-    "reflect"
-    "strconv"
-    "strings"
-    "time"
-
-    "myproject/internal/integration/adapter"
-    "myproject/internal/integration/entrypoint/enums"
-    "myproject/internal/integration/entrypoint/enums/vartype"
-    "myproject/pkg/errs"
-    "github.com/google/uuid"
-)
-
-type queryValidator struct{}
-
-type queryValidatorHandler struct {
-    defaultVal   any
-    errorCode    string
-    variableType enums.VarType
-    name         string
-}
-
-func QueryValidator() adapter.QueryValidator {
-    return &queryValidator{}
-}
-
-func (q *queryValidator) Validate(errorCode string, variable enums.VarType, name string, defaultValOpt ...any) adapter.Middleware {
-    var defaultVal any
-    if len(defaultValOpt) > 0 {
-        defaultVal = defaultValOpt[0]
-    }
-
-    return &queryValidatorHandler{
-        errorCode:    errorCode,
-        variableType: variable,
-        name:         name,
-        defaultVal:   defaultVal,
-    }
-}
-
-func (q *queryValidatorHandler) Handle(ctx adapter.MiddlewareContext) error {
-    if q.name == "" {
-        return ctx.Next()
-    }
-
-    queryValue := ctx.Query(q.name)
-
-    if queryValue == "" {
-        ctx.Locals(q.name, typedValue(q.variableType, q.defaultVal))
-        return ctx.Next()
-    }
-
-    entity, err := q.parseAndValidateQueryValue(queryValue)
-    if err != nil {
-        return err
-    }
-
-    if isNilOrZero(entity) {
-        ctx.Locals(q.name, typedValue(q.variableType, q.defaultVal))
-    } else {
-        ctx.Locals(q.name, entity)
-    }
-
-    return ctx.Next()
-}
-
-func (q *queryValidatorHandler) parseAndValidateQueryValue(val string) (any, error) {
-    errorDetails := errs.ErrorDetails{
-        Attribute: q.name,
-        Messages:  []string{"INVALID_VALUE"},
-    }
-
-    switch q.variableType {
-    case vartype.String:
-        return &val, nil
-    case vartype.UUID:
-        if _, err := uuid.Parse(val); err != nil {
-            return nil, errs.BadRequestError(
-                fmt.Sprintf("Invalid value for query parameter '%s': must be a valid UUID", q.name),
-                q.errorCode, errorDetails,
-            )
-        }
-        return &val, nil
-    case vartype.CommaDelimitedStringArray:
-        if val == "" {
-            return []string{}, nil
-        }
-        return strings.Split(val, ","), nil
-    case vartype.Int:
-        parsed, err := strconv.Atoi(val)
-        if err != nil {
-            return nil, errs.BadRequestError(
-                fmt.Sprintf("Invalid value for query parameter '%s': must be a valid integer", q.name),
-                q.errorCode, errorDetails,
-            )
-        }
-        if q.name == "page" || q.name == "limit" {
-            if parsed < 1 {
-                return nil, errs.BadRequestError(
-                    fmt.Sprintf("Invalid value for query parameter '%s': must be greater than 0", q.name),
-                    q.errorCode, errorDetails,
-                )
-            }
-            if q.name == "limit" && parsed > 1000 {
-                return nil, errs.BadRequestError(
-                    fmt.Sprintf("Invalid value for query parameter '%s': must not exceed 1000", q.name),
-                    q.errorCode, errorDetails,
-                )
-            }
-        }
-        return &parsed, nil
-    case vartype.Bool:
-        parsed, err := strconv.ParseBool(val)
-        if err != nil {
-            return nil, errs.BadRequestError(
-                fmt.Sprintf("Invalid value for query parameter '%s': must be a valid boolean (true, false, 1, 0)", q.name),
-                q.errorCode, errorDetails,
-            )
-        }
-        return &parsed, nil
-    case vartype.Float64:
-        parsed, err := strconv.ParseFloat(val, 64)
-        if err != nil {
-            return nil, errs.BadRequestError(
-                fmt.Sprintf("Invalid value for query parameter '%s': must be a valid number", q.name),
-                q.errorCode, errorDetails,
-            )
-        }
-        return &parsed, nil
-    case vartype.Date:
-        parsed, err := time.Parse("2006-01-02", val)
-        if err != nil {
-            return nil, errs.BadRequestError(
-                fmt.Sprintf("Invalid value for query parameter '%s': must be a valid date (YYYY-MM-DD)", q.name),
-                q.errorCode, errorDetails,
-            )
-        }
-        return &parsed, nil
-    default:
-        var obj any
-        if err := json.Unmarshal([]byte(val), &obj); err != nil {
-            return nil, errs.BadRequestError(
-                fmt.Sprintf("Invalid value for query parameter '%s': must be valid JSON", q.name),
-                q.errorCode, errorDetails,
-            )
-        }
-        return obj, nil
-    }
-}
-
-func isNilOrZero(value any) bool {
-    return value == nil || reflect.ValueOf(value).IsZero()
-}
-
-func typedValue(t enums.VarType, val any) any {
-    if val != nil {
-        v := reflect.ValueOf(val)
-        ptr := reflect.New(v.Type())
-        ptr.Elem().Set(v)
-        return ptr.Interface()
-    }
-
-    switch t {
-    case vartype.String, vartype.UUID:
-        var v *string
-        return v
-    case vartype.Int:
-        var v *int
-        return v
-    case vartype.Bool:
-        var v *bool
-        return v
-    case vartype.Float64:
-        var v *float64
-        return v
-    case vartype.Date:
-        var v *time.Time
-        return v
-    default:
-        return nil
-    }
-}
-```
-
----
-
-### Path Validator (path param parsing & validation)
-
-```go
-// File: internal/integration/entrypoint/middleware/path_validator.go
-package middleware
-
-import (
-    "github.com/google/uuid"
-
-    "myproject/internal/integration/adapter"
-    "myproject/internal/integration/entrypoint/enums"
-    "myproject/internal/integration/entrypoint/enums/vartype"
-    "myproject/pkg/errs"
-)
-
-type pathValidator struct{}
-
-type pathValidatorHandler struct {
-    variableType enums.VarType
-    name         string
-    errorCode    string
-}
-
-func PathValidator() adapter.PathValidator {
-    return &pathValidator{}
-}
-
-func (p *pathValidator) Validate(errorCode string, variable enums.VarType, name string) adapter.Middleware {
-    return &pathValidatorHandler{errorCode: errorCode, variableType: variable, name: name}
-}
-
-func (p *pathValidatorHandler) Handle(ctx adapter.MiddlewareContext) error {
-    value := ctx.PathParam(p.name)
-    if p.variableType == vartype.UUID {
-        if _, err := uuid.Parse(value); err != nil {
-            return errs.BadRequestError("invalid path variable "+p.name, p.errorCode, errs.ErrorDetails{Attribute: p.name, Messages: []string{"must be a valid UUID"}})
-        }
-    }
-    ctx.Locals(p.name, value)
-    return ctx.Next()
-}
-```
-
-The path value is stored as a plain `string` (route handlers read `ctx.Locals("id").(string)`). To validate another
-`vartype`, add its check before `ctx.Locals`.
-
----
-
-### Form Validator (form param parsing)
-
-```go
-// File: internal/integration/entrypoint/middleware/form_validator.go
-package middleware
-
-import (
-    "encoding/json"
-    "errors"
-    "reflect"
-    "strconv"
-    "strings"
-
-    "myproject/internal/integration/adapter"
-    "myproject/internal/integration/entrypoint/enums"
-    "myproject/internal/integration/entrypoint/enums/vartype"
-)
-
-type formValidator struct{}
-
-type formValidatorHandler struct {
-    defaultVal   any
-    variableType enums.VarType
-    name         string
-    errorCode    string
-}
-
-func FormValidator() adapter.FormValidator {
-    return &formValidator{}
-}
-
-func (f *formValidator) Validate(errorCode string, variable enums.VarType, name string, defaultValOpt ...any) adapter.Middleware {
-    var defaultVal any
-    if len(defaultValOpt) > 0 {
-        defaultVal = defaultValOpt[0]
-    }
-
-    return &formValidatorHandler{
-        errorCode:    errorCode,
-        variableType: variable,
-        name:         name,
-        defaultVal:   defaultVal,
-    }
-}
-
-func (f *formValidatorHandler) Handle(ctx adapter.MiddlewareContext) error {
-    if f.name == "" {
-        return ctx.Next()
-    }
-
-    formValue := ctx.FormParam(f.name)
-    var entity any
-    switch f.variableType {
-    case vartype.CommaDelimitedStringArray:
-        if formValue != "" {
-            entity = strings.Split(formValue, ",")
-        } else {
-            entity = []string{}
-        }
-    case vartype.String:
-        entity = formValue
-    case vartype.Int:
-        var err error
-        entity, err = strconv.Atoi(formValue)
-        if err != nil {
-            entity = nil
-        }
-    case vartype.Bool:
-        var err error
-        entity, err = strconv.ParseBool(formValue)
-        if err != nil {
-            entity = nil
-        }
-    case vartype.Float64:
-        var err error
-        entity, err = strconv.ParseFloat(formValue, 64)
-        if err != nil {
-            entity = nil
-        }
-    default:
-        err := json.Unmarshal([]byte(formValue), entity)
-        if err != nil {
-            entity = nil
-        }
-    }
-
-    if entity == nil || reflect.ValueOf(entity).IsZero() {
-        if f.defaultVal == nil {
-            return errors.New("invalid form variable")
-        } else {
-            ctx.Locals(f.name, f.defaultVal)
-        }
-    } else {
-        ctx.Locals(f.name, entity)
-    }
 
     return ctx.Next()
 }
@@ -1581,7 +1414,8 @@ import (
 
     "myproject/internal/integration/adapter"
     "myproject/internal/integration/entrypoint/dto"
-    "myproject/internal/integration/entrypoint/enums/vartype"
+    "myproject/internal/integration/entrypoint/pathvar"
+    "myproject/pkg/varkind"
 )
 
 const (
@@ -1589,15 +1423,16 @@ const (
     scopeItemsWrite = "items:write"
 )
 
+var itemId = pathvar.New(varkind.UUID, "id")
+
 type item struct {
     controller adapter.ItemController
     scope      adapter.ScopeValidator
     payload    adapter.PayloadValidator
-    path       adapter.PathValidator
 }
 
-func Item(controller adapter.ItemController, scope adapter.ScopeValidator, payload adapter.PayloadValidator, path adapter.PathValidator) Routes {
-    return &item{controller: controller, scope: scope, payload: payload, path: path}
+func Item(controller adapter.ItemController, scope adapter.ScopeValidator, payload adapter.PayloadValidator) Routes {
+    return &item{controller: controller, scope: scope, payload: payload}
 }
 
 func (i *item) Register(v1 adapter.Router) {
@@ -1624,7 +1459,7 @@ func (i *item) Register(v1 adapter.Router) {
         })
 
     items.Get("/:id").
-        WithMiddlewares(i.scope.Validate(scopeItemsRead), i.path.Validate("ITM-02400", vartype.UUID, "id")).
+        WithMiddlewares(i.scope.Validate(scopeItemsRead), itemId.Validate("ITM-02400")).
         Handle(func(ctx adapter.MiddlewareContext) error {
             return getItem(ctx, i.controller)
         })
@@ -1632,11 +1467,11 @@ func (i *item) Register(v1 adapter.Router) {
     items.Put("/:id").
         WithMiddlewares(
             i.scope.Validate(scopeItemsWrite),
-            i.path.Validate("ITM-03400", vartype.UUID, "id"),
+            itemId.Validate("ITM-03400"),
             i.payload.Validate("ITM-04400", dto.UpdateItem{}),
         ).
         Handle(func(ctx adapter.MiddlewareContext) error {
-            response, err := i.controller.Update(ctx.Context(), ctx.Locals("id").(string), *ctx.Locals("UpdateItem").(*dto.UpdateItem))
+            response, err := i.controller.Update(ctx.Context(), itemId.Get(ctx), *ctx.Locals("UpdateItem").(*dto.UpdateItem))
             if err != nil {
                 return err
             }
@@ -1644,9 +1479,9 @@ func (i *item) Register(v1 adapter.Router) {
         })
 
     items.Delete("/:id").
-        WithMiddlewares(i.scope.Validate(scopeItemsWrite, "step-up"), i.path.Validate("ITM-05400", vartype.UUID, "id")).
+        WithMiddlewares(i.scope.Validate(scopeItemsWrite, "step-up"), itemId.Validate("ITM-05400")).
         Handle(func(ctx adapter.MiddlewareContext) error {
-            if err := i.controller.Delete(ctx.Context(), ctx.Locals("id").(string)); err != nil {
+            if err := i.controller.Delete(ctx.Context(), itemId.Get(ctx)); err != nil {
                 return err
             }
             return ctx.SendStatus(http.StatusNoContent)
@@ -1654,7 +1489,7 @@ func (i *item) Register(v1 adapter.Router) {
 }
 
 func getItem(ctx adapter.MiddlewareContext, controller adapter.ItemController) error {
-    response, err := controller.Get(ctx.Context(), ctx.Locals("id").(string))
+    response, err := controller.Get(ctx.Context(), itemId.Get(ctx))
     if err != nil {
         return err
     }
@@ -1668,25 +1503,21 @@ The same controller's internal routes are a separate declaration, registered on 
 // File: internal/integration/entrypoint/route/item_internal.go
 package route
 
-import (
-    "myproject/internal/integration/adapter"
-    "myproject/internal/integration/entrypoint/enums/vartype"
-)
+import "myproject/internal/integration/adapter"
 
 type itemInternal struct {
     controller adapter.ItemController
-    path       adapter.PathValidator
 }
 
-func ItemInternal(controller adapter.ItemController, path adapter.PathValidator) Routes {
-    return &itemInternal{controller: controller, path: path}
+func ItemInternal(controller adapter.ItemController) Routes {
+    return &itemInternal{controller: controller}
 }
 
 func (i *itemInternal) Register(internal adapter.Router) {
     items := internal.Group("/items")
 
     items.Get("/:id").
-        WithMiddlewares(i.path.Validate("ITM-06400", vartype.UUID, "id")).
+        WithMiddlewares(itemId.Validate("ITM-06400")).
         Handle(func(ctx adapter.MiddlewareContext) error {
             return getItem(ctx, i.controller)
         })
@@ -1769,9 +1600,8 @@ func GetApp() *fiber.App {
                         entrypoint.GetItemController(),
                         entrypoint.GetScopeValidator(),
                         entrypoint.GetPayloadValidator(),
-                        entrypoint.GetPathValidator(),
                     ),
-                    route.ItemInternal(entrypoint.GetItemController(), entrypoint.GetPathValidator()),
+                    route.ItemInternal(entrypoint.GetItemController()),
                     middleware.NewTraceMiddleware(),
                     middleware.NewErrorHandlerMiddleware(entrypoint.GetErrorHandler()),
                     entrypoint.GetAuthentication(),
@@ -1976,9 +1806,9 @@ type itemRoute struct {
 
 // GOOD — the scope check and validations are middleware arguments, in run order, handler last
 items.Delete("/:id").
-    WithMiddlewares(i.scope.Validate(scopeItemsWrite, "step-up"), i.path.Validate("ITM-05400", vartype.UUID, "id")).
+    WithMiddlewares(i.scope.Validate(scopeItemsWrite, "step-up"), itemId.Validate("ITM-05400")).
     Handle(func(ctx adapter.MiddlewareContext) error {
-        if err := i.controller.Delete(ctx.Context(), ctx.Locals("id").(string)); err != nil {
+        if err := i.controller.Delete(ctx.Context(), itemId.Get(ctx)); err != nil {
             return err
         }
         return ctx.SendStatus(http.StatusNoContent)
@@ -1995,11 +1825,11 @@ ever carries it as a separate value.
 ```go
 // BAD — no handler: the builder is discarded and nothing is registered
 items.Get("/:id").
-    WithMiddlewares(i.scope.Validate(scopeItemsRead), i.path.Validate("ITM-02400", vartype.UUID, "id"))
+    WithMiddlewares(i.scope.Validate(scopeItemsRead), itemId.Validate("ITM-02400"))
 
 // GOOD — Handle is the call that registers the route, with its handler last
 items.Get("/:id").
-    WithMiddlewares(i.scope.Validate(scopeItemsRead), i.path.Validate("ITM-02400", vartype.UUID, "id")).
+    WithMiddlewares(i.scope.Validate(scopeItemsRead), itemId.Validate("ITM-02400")).
     Handle(func(ctx adapter.MiddlewareContext) error {
         return getItem(ctx, i.controller)
     })
@@ -2021,11 +1851,13 @@ When creating or reviewing router infrastructure, verify every item:
 - [ ] `fiberRoutes` / `fiberRoute` implement `adapter.Router` / `adapter.Route`; `bind` keys the native `Authenticated` / `Internal` lists by `/v1` / `/internal/v1` and `Group` appends them after the group's middlewares (child routers get none); `handlers` inserts `Route(requirement)` before every `adapter.ScopeMiddleware`
 - [ ] In worker-only mode the routes register through `publicOnlyRoutes` and the `RTE-01404` catch-all is installed after `Register`
 - [ ] Token validation is the `/v1` group authentication middleware; `/v1` routes pass `i.scope.Validate(scope[, tags...])` as their first middleware; public and internal routes take none
-- [ ] Validation via middlewares built from injected validators (payload, path; query once a route needs it), passed before the handler
+- [ ] Validation via middlewares passed before the handler: the injected payload validator, and path variables declared once with `pathvar.New(varkind.<Kind>, name)` and validated with `Validate(code)` / `ValidateWith(refusal)`
 - [ ] Route handlers are inline closures (architecture principle 12); handler logic shared by two declarations is one function (`getItem(ctx, controller)`) called from each declaration's closure
-- [ ] Validated data accessed via `ctx.Locals()` in route handlers
+- [ ] Path variables read typed with their declaration's `Get(ctx)`; the payload read via `ctx.Locals()`
+- [ ] A new kind is one value in `pkg/varkind`; the kind is picked by contract (`PositiveInt` never 0, `Uint` when 0 must reach the lookup, `UUID`, `Text`)
+- [ ] No review finding: `ctx.Locals(<path var>).(T)`, `ctx.PathParam` outside `pathvar` and the context adapter, a controller that parses a path string, `Get` on a variable the route never validated
 - [ ] Custom middlewares live in `integration/entrypoint/middleware/`
-- [ ] Validator adapter interfaces live in `integration/adapter/` (the implementing layer)
+- [ ] Validator adapter interfaces live in `integration/adapter/` (the implementing layer); `pathvar` has none and no dependency getter
 - [ ] Error codes passed to validators for consistent error responses
 - [ ] Native HTTP order: recovery → `Engine` → `Global` → unhandled errors (app error handler) → CORS → trace → error handler → authentication + `Authenticated` / API-key check + `Internal` → `Route(requirement)` → scope → validation → handler
 - [ ] Native Fiber handlers attached only in `GetNativeHttp()` (`internal/infra/dependency/server/http_native.go`), never by editing the router

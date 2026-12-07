@@ -116,7 +116,7 @@ Feature: Shipped skills carry the row-locking rule
     And the file "out/.claude/commands/refactor-diff.md" should contain "<check>"
     And the file "out/.claude/commands/refactor-diff.md" should contain "**Locks**"
     And the file "out/.claude/commands/refactor-diff.md" should contain "locks through the"
-    And the file "out/.claude/commands/refactor-diff.md" should contain "each of the seven Step 5 checks"
+    And the file "out/.claude/commands/refactor-diff.md" should contain "each of the eight Step 5 checks"
     And the file "out/.claude/commands/refactor-diff.md" should not contain "each of the six Step 5 checks"
     And the file "out/.claude/commands/refactor-diff.md" should not contain "service locks with"
 
@@ -134,7 +134,7 @@ Feature: Shipped skills carry the row-locking rule
     Then the file "{{repo}}/.claude/commands/refactor-diff.md" should contain "<check>"
     And the file "{{repo}}/.claude/commands/refactor-diff.md" should contain "**Locks**"
     And the file "{{repo}}/.claude/commands/refactor-diff.md" should contain "locks through the"
-    And the file "{{repo}}/.claude/commands/refactor-diff.md" should contain "each of the seven Step 5 checks"
+    And the file "{{repo}}/.claude/commands/refactor-diff.md" should contain "each of the eight Step 5 checks"
     And the file "{{repo}}/.claude/commands/refactor-diff.md" should not contain "each of the six Step 5 checks"
     And the file "{{repo}}/.claude/commands/refactor-diff.md" should not contain "service locks with"
 

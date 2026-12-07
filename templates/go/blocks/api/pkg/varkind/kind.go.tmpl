@@ -1,0 +1,66 @@
+package varkind
+
+import (
+	"errors"
+	"strconv"
+
+	"github.com/google/uuid"
+)
+
+// Kind parses a request variable into T; Rule is the one-line rule a refused value broke.
+type Kind[T any] interface {
+	Parse(value string) (T, error)
+	Rule() string
+}
+
+type kind[T any] struct {
+	parse func(string) (T, error)
+	rule  string
+}
+
+var (
+	PositiveInt Kind[uint64] = kind[uint64]{
+		rule: "must be a positive integer",
+		parse: func(value string) (uint64, error) {
+			number, err := strconv.ParseUint(value, 10, 64)
+			if err != nil {
+				return 0, err
+			}
+			if number == 0 {
+				return 0, errors.New("zero")
+			}
+			return number, nil
+		},
+	}
+	Uint Kind[uint64] = kind[uint64]{
+		rule: "must be a non-negative integer",
+		parse: func(value string) (uint64, error) {
+			number, err := strconv.ParseUint(value, 10, 64)
+			if err != nil {
+				return 0, err
+			}
+			return number, nil
+		},
+	}
+	UUID Kind[uuid.UUID] = kind[uuid.UUID]{
+		rule:  "must be a valid UUID",
+		parse: uuid.Parse,
+	}
+	Text Kind[string] = kind[string]{
+		rule: "must not be empty",
+		parse: func(value string) (string, error) {
+			if value == "" {
+				return "", errors.New("empty")
+			}
+			return value, nil
+		},
+	}
+)
+
+func (k kind[T]) Parse(value string) (T, error) {
+	return k.parse(value)
+}
+
+func (k kind[T]) Rule() string {
+	return k.rule
+}

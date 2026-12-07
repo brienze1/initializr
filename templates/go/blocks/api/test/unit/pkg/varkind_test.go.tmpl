@@ -1,0 +1,122 @@
+package pkg_test
+
+import (
+	"testing"
+
+	"github.com/google/uuid"
+
+	"[[.Module]]/pkg/varkind"
+)
+
+func TestPositiveInt(t *testing.T) {
+	cases := []struct {
+		value string
+		want  uint64
+		valid bool
+	}{
+		{value: "42", want: 42, valid: true},
+		{value: "007", want: 7, valid: true},
+		{value: "18446744073709551615", want: 18446744073709551615, valid: true},
+		{value: "0"},
+		{value: "-1"},
+		{value: "abc"},
+		{value: " 5"},
+		{value: "+5"},
+		{value: "18446744073709551616"},
+		{value: ""},
+	}
+	for _, c := range cases {
+		t.Run(c.value, func(t *testing.T) {
+			got, err := varkind.PositiveInt.Parse(c.value)
+			if (err == nil) != c.valid || got != c.want {
+				t.Fatalf("PositiveInt.Parse(%q) = %d, %v; want %d, valid %t", c.value, got, err, c.want, c.valid)
+			}
+		})
+	}
+}
+
+func TestUint(t *testing.T) {
+	cases := []struct {
+		value string
+		want  uint64
+		valid bool
+	}{
+		{value: "0", want: 0, valid: true},
+		{value: "42", want: 42, valid: true},
+		{value: "-1"},
+		{value: "abc"},
+		{value: " 5"},
+		{value: "+5"},
+		{value: "18446744073709551616"},
+		{value: ""},
+	}
+	for _, c := range cases {
+		t.Run(c.value, func(t *testing.T) {
+			got, err := varkind.Uint.Parse(c.value)
+			if (err == nil) != c.valid || got != c.want {
+				t.Fatalf("Uint.Parse(%q) = %d, %v; want %d, valid %t", c.value, got, err, c.want, c.valid)
+			}
+		})
+	}
+}
+
+func TestUUID(t *testing.T) {
+	valid := "123e4567-e89b-12d3-a456-426614174000"
+	cases := []struct {
+		value string
+		want  uuid.UUID
+		valid bool
+	}{
+		{value: valid, want: uuid.MustParse(valid), valid: true},
+		{value: "not-a-uuid"},
+		{value: ""},
+	}
+	for _, c := range cases {
+		t.Run(c.value, func(t *testing.T) {
+			got, err := varkind.UUID.Parse(c.value)
+			if (err == nil) != c.valid || got != c.want {
+				t.Fatalf("UUID.Parse(%q) = %s, %v; want %s, valid %t", c.value, got, err, c.want, c.valid)
+			}
+		})
+	}
+}
+
+func TestText(t *testing.T) {
+	cases := []struct {
+		value string
+		want  string
+		valid bool
+	}{
+		{value: "abc", want: "abc", valid: true},
+		{value: " ", want: " ", valid: true},
+		{value: ""},
+	}
+	for _, c := range cases {
+		t.Run(c.value, func(t *testing.T) {
+			got, err := varkind.Text.Parse(c.value)
+			if (err == nil) != c.valid || got != c.want {
+				t.Fatalf("Text.Parse(%q) = %q, %v; want %q, valid %t", c.value, got, err, c.want, c.valid)
+			}
+		})
+	}
+}
+
+func TestKindRules(t *testing.T) {
+	cases := []struct {
+		name string
+		got  string
+		want string
+	}{
+		{name: "PositiveInt", got: varkind.PositiveInt.Rule(), want: "must be a positive integer"},
+		{name: "Uint", got: varkind.Uint.Rule(), want: "must be a non-negative integer"},
+		{name: "UUID", got: varkind.UUID.Rule(), want: "must be a valid UUID"},
+		{name: "Text", got: varkind.Text.Rule(), want: "must not be empty"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if c.got != c.want {
+				t.Fatalf("%s.Rule() = %q, want %q", c.name, c.got, c.want)
+			}
+		})
+	}
+}

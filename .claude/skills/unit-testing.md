@@ -44,8 +44,12 @@ test/
     ├── domain/           ← package domain_test — tests for internal/domain/**
     │   └── item_test.go
     └── pkg/              ← package pkg_test — tests for pkg/**
-        └── errs_test.go
+        ├── errs_test.go
+        └── varkind_test.go   ← every kind: valid, refused and edge inputs, plus its Rule()
 ```
+
+- A new kind in `pkg/varkind` gets its table in `varkind_test.go` (valid values, refused values — `0`, `-1`,
+  letters, a leading space, a plus sign, overflow, empty — and its `Rule()` text).
 
 - One `_test.go` file per subject (`item_test.go` for `entity.Item`).
 - Black-box packages (`domain_test`, `pkg_test`): test only the exported API.
