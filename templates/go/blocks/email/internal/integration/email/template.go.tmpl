@@ -1,0 +1,45 @@
+package email
+
+import (
+	"bytes"
+	"embed"
+	htmlTemplate "html/template"
+	textTemplate "text/template"
+)
+
+//go:embed templates
+var templates embed.FS
+
+type Body struct {
+	Text string
+	Html string
+}
+
+type Template[T any] struct {
+	text *textTemplate.Template
+	html *htmlTemplate.Template
+	name string
+}
+
+func NewTemplate[T any](name string) Template[T] {
+	return Template[T]{
+		name: name,
+		text: textTemplate.Must(textTemplate.ParseFS(templates, "templates/"+name+".txt")),
+		html: htmlTemplate.Must(htmlTemplate.ParseFS(templates, "templates/"+name+".html")),
+	}
+}
+
+func (t Template[T]) Name() string {
+	return t.name
+}
+
+func (t Template[T]) Render(data T) (Body, error) {
+	var text, html bytes.Buffer
+	if err := t.text.Execute(&text, data); err != nil {
+		return Body{}, err
+	}
+	if err := t.html.Execute(&html, data); err != nil {
+		return Body{}, err
+	}
+	return Body{Text: text.String(), Html: html.String()}, nil
+}

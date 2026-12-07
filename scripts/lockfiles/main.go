@@ -211,6 +211,9 @@ func combinations(atoms []atom) []atom {
 		subsets := [][]integrationAtom{{}}
 		for _, candidate := range candidates {
 			for _, subset := range slices.Clone(subsets) {
+				if !candidate.instances && slices.ContainsFunc(subset, func(chosen integrationAtom) bool { return chosen.block == candidate.block }) {
+					continue
+				}
 				subsets = append(subsets, append(slices.Clone(subset), candidate))
 			}
 		}

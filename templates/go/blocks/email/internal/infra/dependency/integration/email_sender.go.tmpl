@@ -1,0 +1,43 @@
+package integration
+
+import (
+	"sync"
+
+	emailDependency "[[.Module]]/internal/infra/dependency/email"
+	"[[.Module]]/internal/infra/properties"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/sender"
+	"[[.Module]]/pkg/logger"
+[[- if eq (option "email-provider") "smtp"]]
+	"[[.Module]]/pkg/smtp"
+[[- else]]
+	"[[.Module]]/pkg/resend"
+[[- end]]
+)
+
+var emailSenderOnce sync.Once
+var emailSenderInstance adapter.EmailSender
+
+func GetEmailSender() adapter.EmailSender {
+	if emailSenderInstance == nil {
+		emailSenderOnce.Do(func() {
+[[- if eq (option "email-provider") "smtp"]]
+			providerSender := sender.NewSmtpSender(
+				smtp.Smtp(emailDependency.GetEmailClient(), logger.LoggerWrapper()),
+				properties.Properties().Email.From,
+			)
+[[- else]]
+			providerSender := sender.NewResendSender(
+				resend.Resend(emailDependency.GetEmailClient(), logger.LoggerWrapper()),
+				properties.Properties().Email.From,
+			)
+[[- end]]
+[[- if has "otel"]]
+			emailSenderInstance = sender.NewTracedSender(providerSender)
+[[- else]]
+			emailSenderInstance = providerSender
+[[- end]]
+		})
+	}
+	return emailSenderInstance
+}

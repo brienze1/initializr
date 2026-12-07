@@ -81,8 +81,9 @@ Mirrors the messaging block exactly (usecase → integration adapter → integra
   registers `transport.CloseIdleConnections` as closer `"email client"`; returns `client.Emails`.
 - **Rationale**: verified in the module zip (`resend.go`: `NewCustomClient`, `BaseURL *url.URL`; `emails.go`:
   `SendWithContext`, `SendEmailRequest`, `Tag{Name, Value}`).
-- **Unit test**: `test/unit/pkg/resend_test.go` points a real SDK client at an `httptest.Server` via `BaseURL` and
-  asserts the posted JSON (and an error status → error).
+- **Unit test**: `test/unit/pkg/resend_test.go` drives the helper with an in-test `Api` and asserts every field of
+  the `SendEmailRequest`, and that a client error is returned unchanged. No server: the generated `unit-testing.md`
+  (Rule 4) forbids network I/O in unit tests.
 
 ## R6 — SMTP on the standard library
 
@@ -91,9 +92,9 @@ Mirrors the messaging block exactly (usecase → integration adapter → integra
 - Timeout: dial and exchange bounded by the context deadline or 10 s, whichever is sooner (FR-012a); subject encoded
   with `mime.QEncoding.Encode("utf-8", subject)`, which encodes any CR/LF so no header can be injected.
 - **Rationale**: FR-010; no new lockfile entries for `smtp` atoms beyond the base; `net/smtp` is frozen but supported.
-- **Unit test**: `test/unit/pkg/smtp_test.go` runs a minimal in-process SMTP responder on `net.Listen("tcp",
-  "127.0.0.1:0")` (EHLO/MAIL/RCPT/DATA/QUIT) and asserts the received MIME (both parts, headers); plus a refused
-  connection → error.
+- **Unit test**: `test/unit/pkg/smtp_test.go` drives the helper with an in-test `Api` and parses the composed message
+  (envelope, both parts, `Reply-To`, `X-Tag-Type`, encoded subject with no injected `Bcc`), plus a client error
+  returned unchanged. No listener: the generated `unit-testing.md` (Rule 4) forbids network I/O in unit tests.
 
 ## R7 — Failure mapping and worker behaviour
 
@@ -134,7 +135,7 @@ Mirrors the messaging block exactly (usecase → integration adapter → integra
 
 ## R10 — Tracing with otel
 
-- **Decision**: `templates/go/blocks/otel/internal/integration/email/traced.go.tmpl` (renders only `[[if has
+- **Decision**: `templates/go/blocks/otel/internal/integration/sender/traced.go.tmpl` (renders only `[[if has
   "email"]]`): `NewTracedSender(sender adapter.EmailSender) adapter.EmailSender`, span `send email`, kind client,
   attributes `email.template` and `email.recipient.count` only; errors recorded like `publisher/traced.go`. The message
   carries its template name (`Message.Template`) for this and for logging.

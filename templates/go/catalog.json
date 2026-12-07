@@ -158,6 +158,27 @@
       ]
     },
     {
+      "id": "email",
+      "kind": "integration",
+      "status": "available",
+      "description": "Transactional email behind a vendor-neutral sender port, item-created notification, SMTP (default) or Resend client (in-memory client in BDD)",
+      "options": [
+        {
+          "name": "email-provider",
+          "description": "Email client package: smtp (any provider offering SMTP, standard library) or resend (Resend SDK)",
+          "default": "smtp",
+          "values": [
+            "smtp",
+            "resend"
+          ]
+        }
+      ],
+      "skills": [
+        "email.md",
+        "mock-email.md"
+      ]
+    },
+    {
       "id": "kafka-consumer",
       "kind": "entrypoint",
       "status": "planned",

@@ -20,6 +20,9 @@ type createItem struct {
 [[- if has "sqs" "rabbitmq"]]
 	publishItemEvent usecase.PublishItemEvent
 [[- end]]
+[[- if has "email"]]
+	notifyItemCreated usecase.NotifyItemCreated
+[[- end]]
 }
 
 func NewCreateItemService(
@@ -30,6 +33,9 @@ func NewCreateItemService(
 [[- if has "sqs" "rabbitmq"]]
 	publishItemEvent usecase.PublishItemEvent,
 [[- end]]
+[[- if has "email"]]
+	notifyItemCreated usecase.NotifyItemCreated,
+[[- end]]
 ) adapter.CreateItemService {
 	return &createItem{
 [[- if has "http-client"]]
@@ -38,6 +44,9 @@ func NewCreateItemService(
 		createItem:       createItemUseCase,
 [[- if has "sqs" "rabbitmq"]]
 		publishItemEvent: publishItemEvent,
+[[- end]]
+[[- if has "email"]]
+		notifyItemCreated: notifyItemCreated,
 [[- end]]
 	}
 }
@@ -58,6 +67,12 @@ func (c *createItem) Create(ctx context.Context, item entity.Item) (entity.Item,
 [[- if has "sqs" "rabbitmq"]]
 
 	if err := c.publishItemEvent.Publish(ctx, itemeventtype.Created, created); err != nil {
+		return entity.Item{}, err
+	}
+[[- end]]
+[[- if has "email"]]
+
+	if err := c.notifyItemCreated.Notify(ctx, created); err != nil {
 		return entity.Item{}, err
 	}
 [[- end]]

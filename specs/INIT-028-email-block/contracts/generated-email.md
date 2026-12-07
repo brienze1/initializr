@@ -6,9 +6,9 @@
 |---|---|
 | + | `internal/application/usecase/notify_item_created.go` |
 | + | `internal/integration/adapter/email_sender.go`, `internal/integration/adapter/item_notifier.go` |
-| + | `internal/integration/email/{message.go,template.go,item_notifier.go}` + `templates/item_created.{txt,html}` |
-| S | `internal/integration/email/smtp_sender.go`, `pkg/smtp/smtp.go`, `test/unit/pkg/smtp_test.go`, `.claude/skills/pkg-smtp.md` |
-| R | `internal/integration/email/resend_sender.go`, `pkg/resend/resend.go`, `test/unit/pkg/resend_test.go`, `.claude/skills/pkg-resend.md` |
+| + | `internal/integration/email/{message.go,template.go}`, `internal/integration/sender/item_notifier.go` + `templates/item_created.{txt,html}` |
+| S | `internal/integration/sender/smtp_sender.go`, `pkg/smtp/smtp.go`, `test/unit/pkg/smtp_test.go`, `test/integration/features/items/email_client.feature` (`SMTP_HOST is required`), `.claude/skills/pkg-smtp.md` |
+| R | `internal/integration/sender/resend_sender.go`, `pkg/resend/resend.go`, `test/unit/pkg/resend_test.go`, `test/integration/features/items/email_client.feature` (`RESEND_API_KEY is required`), `.claude/skills/pkg-resend.md` |
 | + | `internal/infra/dependency/email/{client.go,validate.go}` (client.go differs per provider) |
 | + | `internal/infra/dependency/integration/{email_sender.go,item_notifier.go}` |
 | + | `test/integration/mock/email.go` (per provider, same exported API) |
@@ -16,14 +16,14 @@
 | + | `test/integration/features/items/items_email.feature` (identical for both providers) |
 | + | `test/integration/testdata/email/{item_created.txt,item_created.html,item_created_escaped.html}` |
 | + | `.claude/skills/{email.md,mock-email.md}`; `replacing-a-client.md` "Email client" section |
-| otel | `internal/integration/email/traced.go`; `tracing.feature` `send email` scenario |
+| otel | `internal/integration/sender/traced.go`; `tracing.feature` `send email` scenario |
 
 Without `email` none of these exist, and every shared template renders byte-identically to today.
 
 ## Runtime behaviour
 
 - `POST /v1/items` → item stored → (events published) → one email: To = `EMAIL_NOTIFY_TO` list, From = `EMAIL_FROM`,
-  Subject `Item created: <name>`, text and HTML from the `item_created` templates, tag `type=item.created`.
+  Subject `Item created: <name>`, text and HTML from the `item_created` templates, tag `type=item-created`.
 - `PUT`/`DELETE` → no email.
 - Send failure → `500 {"error": {"code": "EML-01500", …}}`; item stays.
 - Missing `EMAIL_FROM` / `EMAIL_NOTIFY_TO` / `SMTP_HOST` (smtp) / `RESEND_API_KEY` (resend) → `application.Start`

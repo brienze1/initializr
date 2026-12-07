@@ -1,0 +1,45 @@
+package email
+
+import (
+	"errors"
+	"strings"
+)
+
+var ErrSendFailed = errors.New("email send failed")
+
+type Tag struct {
+	Name  string
+	Value string
+}
+
+type Message struct {
+	Template string
+	Subject  string
+	Text     string
+	Html     string
+	ReplyTo  string
+	To       []string
+	Tags     []Tag
+}
+
+func (m Message) Validate() error {
+	if len(m.To) == 0 {
+		return errors.New("email has no recipient")
+	}
+	for _, recipient := range m.To {
+		if strings.TrimSpace(recipient) == "" {
+			return errors.New("email has an empty recipient")
+		}
+	}
+	if strings.TrimSpace(m.Subject) == "" {
+		return errors.New("email has no subject")
+	}
+	if m.Text == "" && m.Html == "" {
+		return errors.New("email has no body")
+	}
+	return nil
+}
+
+func (m Message) LogMetadata() map[string]any {
+	return map[string]any{"template": m.Template, "recipients": len(m.To)}
+}

@@ -1,0 +1,126 @@
+package pkg_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"mime"
+	"mime/multipart"
+	"net/mail"
+	"strings"
+	"testing"
+
+	"[[.Module]]/pkg/smtp"
+)
+
+type smtpCall struct {
+	from    string
+	to      []string
+	message []byte
+}
+
+type smtpApi struct {
+	err   error
+	calls []smtpCall
+}
+
+func (s *smtpApi) SendMail(_ context.Context, from string, to []string, message []byte) error {
+	s.calls = append(s.calls, smtpCall{from: from, to: to, message: message})
+	return s.err
+}
+
+type silentLogger struct{}
+
+func (silentLogger) Debug(context.Context, string, ...any) {}
+
+func smtpEmail(subject string) smtp.Email {
+	return smtp.Email{
+		From:    "no-reply@example.com",
+		To:      []string{"a@example.com", "b@example.com"},
+		ReplyTo: "support@example.com",
+		Subject: subject,
+		Text:    "plain body",
+		Html:    "<p>html body</p>",
+		Tags:    []smtp.Tag{{Name: "type", Value: "item-created"}},
+	}
+}
+
+func TestSmtpSendComposesAMultipartAlternativeMessage(t *testing.T) {
+	api := &smtpApi{}
+	if err := smtp.Smtp(api, silentLogger{}).Send(context.Background(), smtpEmail("Item created: Café")); err != nil {
+		t.Fatalf("Send() = %v, want nil", err)
+	}
+	if len(api.calls) != 1 {
+		t.Fatalf("SendMail called %d times, want 1", len(api.calls))
+	}
+	call := api.calls[0]
+	if call.from != "no-reply@example.com" || strings.Join(call.to, ",") != "a@example.com,b@example.com" {
+		t.Fatalf("envelope = %q -> %v, want no-reply@example.com -> [a@example.com b@example.com]", call.from, call.to)
+	}
+	message, err := mail.ReadMessage(bytes.NewReader(call.message))
+	if err != nil {
+		t.Fatalf("ReadMessage() = %v", err)
+	}
+	subject, err := new(mime.WordDecoder).DecodeHeader(message.Header.Get("Subject"))
+	if err != nil || subject != "Item created: Café" {
+		t.Fatalf("Subject = %q (%v), want %q", subject, err, "Item created: Café")
+	}
+	headers := map[string]string{"Reply-To": "support@example.com", "X-Tag-Type": "item-created", "MIME-Version": "1.0"}
+	for name, want := range headers {
+		if got := message.Header.Get(name); got != want {
+			t.Fatalf("header %s = %q, want %q", name, got, want)
+		}
+	}
+	parts := readParts(t, message)
+	if parts["text/plain"] != "plain body" || parts["text/html"] != "<p>html body</p>" {
+		t.Fatalf("parts = %v, want the text and the HTML body", parts)
+	}
+}
+
+func TestSmtpSendEncodesLineBreaksInTheSubject(t *testing.T) {
+	api := &smtpApi{}
+	if err := smtp.Smtp(api, silentLogger{}).Send(context.Background(), smtpEmail("Hi\r\nBcc: x@example.com")); err != nil {
+		t.Fatalf("Send() = %v, want nil", err)
+	}
+	message, err := mail.ReadMessage(bytes.NewReader(api.calls[0].message))
+	if err != nil {
+		t.Fatalf("ReadMessage() = %v", err)
+	}
+	if bcc := message.Header.Get("Bcc"); bcc != "" {
+		t.Fatalf("Bcc header = %q, want none", bcc)
+	}
+}
+
+func TestSmtpSendReturnsTheClientError(t *testing.T) {
+	failure := errors.New("550 rejected")
+	err := smtp.Smtp(&smtpApi{err: failure}, silentLogger{}).Send(context.Background(), smtpEmail("subject"))
+	if !errors.Is(err, failure) {
+		t.Fatalf("Send() = %v, want %v", err, failure)
+	}
+}
+
+func readParts(t *testing.T, message *mail.Message) map[string]string {
+	t.Helper()
+	_, params, err := mime.ParseMediaType(message.Header.Get("Content-Type"))
+	if err != nil {
+		t.Fatalf("ParseMediaType() = %v", err)
+	}
+	parts := map[string]string{}
+	reader := multipart.NewReader(message.Body, params["boundary"])
+	for {
+		part, err := reader.NextPart()
+		if err == io.EOF {
+			return parts
+		}
+		if err != nil {
+			t.Fatalf("NextPart() = %v", err)
+		}
+		content, err := io.ReadAll(part)
+		if err != nil {
+			t.Fatalf("ReadAll() = %v", err)
+		}
+		contentType, _, _ := mime.ParseMediaType(part.Header.Get("Content-Type"))
+		parts[contentType] = string(content)
+	}
+}

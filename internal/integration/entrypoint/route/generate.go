@@ -21,6 +21,7 @@ var generateInputs = []Input{
 	{Name: "options", Kind: inputkind.Map, Help: `block options by name, e.g. {"server": "gin", "auth": "none"} (see the catalog for each block's options)`},
 	{Name: "auth", Flag: "auth", Option: "auth", Kind: inputkind.Text, Help: "authentication of the api's authenticated route group: jwt or none (default jwt)"},
 	{Name: "dbSchema", Flag: "db-schema", Option: "db-schema", Kind: inputkind.Text, Help: "who owns each database schema: external or owned, for all instances or per instance (orders=owned,catalog=external); default external"},
+	{Name: "emailProvider", Flag: "email-provider", Option: "email-provider", Kind: inputkind.Text, Help: "email client of the email block: smtp or resend (default smtp)"},
 	{Name: "server", Flag: "server", Option: "server", Kind: inputkind.Text, Help: "HTTP server of the api entrypoint: fiber or gin (default fiber)"},
 	{Name: "dryRun", Flag: "dry-run", Kind: inputkind.Flag, Help: "list the files without writing anything"},
 	{Name: "force", Flag: "force", Kind: inputkind.Flag, Help: "generate into a non-empty directory"},

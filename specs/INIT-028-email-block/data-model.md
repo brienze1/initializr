@@ -61,7 +61,8 @@ inputs (`auth`, `dbSchema`, `emailProvider`, `server`).
 
 `Validate() error` returns the first violated rule (plain error naming the rule, never a value; the notifier maps it
 to `EML-01500`). `ErrSendFailed = errors.New("email send failed")` is what provider senders return for any client
-error (research R11).
+error (research R11). `LogMetadata()` returns `{"template", "recipients"}` (name and count only), the one log
+payload notifiers and senders use.
 
 ### `email.Template[T]` / `email.Body`
 
@@ -79,11 +80,14 @@ getter); `Render(data T) (Body, error)`.
 | `adapter.ItemNotifier` | integration/adapter | embeds `usecase.NotifyItemCreated` |
 | `adapter.EmailSender` | integration/adapter | `Send(ctx, msg email.Message) error` |
 
-### Implementations (`internal/integration/email/`)
+### Implementations (`internal/integration/sender/`)
+
+They live beside, not inside, `email/`: `adapter.EmailSender` imports `email.Message`, so code that implements the
+port cannot sit in package `email` (same split as `message/` and `publisher/`).
 
 | Type | Constructor | Behaviour |
 |---|---|---|
-| `itemNotifier` | `NewItemNotifier(sender adapter.EmailSender, from string, to []string) adapter.ItemNotifier` | renders `item_created`, builds the message, sends; any error → `EML-01500` |
+| `itemNotifier` | `NewItemNotifier(sender adapter.EmailSender, to []string) adapter.ItemNotifier` | renders `item_created`, builds the message, sends; any error → `EML-01500` |
 | `smtpSender` (smtp overlay) | `NewSmtpSender(helper smtp.Helper, from string) adapter.EmailSender` | validates, logs `{template, recipients}`, maps to `smtp.Email` |
 | `resendSender` (resend overlay) | `NewResendSender(helper resend.Helper, from string) adapter.EmailSender` | same, maps to `resend.Email` |
 | `tracedSender` (otel overlay) | `NewTracedSender(sender adapter.EmailSender) adapter.EmailSender` | span `send email` |

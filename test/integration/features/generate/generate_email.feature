@@ -77,9 +77,9 @@ Feature: The email block sends transactional email through one replaceable clien
     And the file "out/internal/integration/email/template.go" should contain "go:embed"
     And the file "out/internal/integration/email/templates/item_created.txt" should exist
     And the file "out/internal/integration/email/templates/item_created.html" should exist
-    And the file "out/internal/integration/email/item_notifier.go" should contain "EML-01500"
-    And the file "out/internal/integration/email/smtp_sender.go" should contain "ErrSendFailed"
-    And the path "out/internal/integration/email/resend_sender.go" should not exist
+    And the file "out/internal/integration/sender/item_notifier.go" should contain "EML-01500"
+    And the file "out/internal/integration/sender/smtp_sender.go" should contain "ErrSendFailed"
+    And the path "out/internal/integration/sender/resend_sender.go" should not exist
     And the file "out/internal/infra/dependency/email/client.go" should contain "func GetEmailClient() smtp.Api"
     And the file "out/internal/infra/dependency/email/client.go" should contain "func SetEmailClient(client smtp.Api)"
     And the file "out/internal/infra/dependency/email/validate.go" should contain "EMAIL_NOTIFY_TO"
@@ -114,8 +114,8 @@ Feature: The email block sends transactional email through one replaceable clien
   Scenario: --email-provider resend swaps only the provider pieces
     When I run initializr with args "new go --name orders --module github.com/acme/orders --with email --email-provider resend --dir out -o json"
     Then the exit code should be 0
-    And the file "out/internal/integration/email/resend_sender.go" should contain "ErrSendFailed"
-    And the path "out/internal/integration/email/smtp_sender.go" should not exist
+    And the file "out/internal/integration/sender/resend_sender.go" should contain "ErrSendFailed"
+    And the path "out/internal/integration/sender/smtp_sender.go" should not exist
     And the file "out/internal/infra/dependency/email/client.go" should contain "func GetEmailClient() resend.Api"
     And the file "out/internal/infra/dependency/email/client.go" should contain "lifecycle.GetRegistry().Register("
     And the file "out/internal/infra/dependency/email/validate.go" should contain "RESEND_API_KEY"
@@ -186,14 +186,14 @@ Feature: The email block sends transactional email through one replaceable clien
   Scenario: With otel every send is wrapped in the neutral send email span
     When I run initializr with args "new go --name orders --module github.com/acme/orders --with email,otel --dir out -o json"
     Then the exit code should be 0
-    And the file "out/internal/integration/email/traced.go" should contain "send email"
-    And the file "out/internal/integration/email/traced.go" should contain "email.recipient.count"
-    And the file "out/internal/infra/dependency/integration/email_sender.go" should contain "email.NewTracedSender("
+    And the file "out/internal/integration/sender/traced.go" should contain "send email"
+    And the file "out/internal/integration/sender/traced.go" should contain "email.recipient.count"
+    And the file "out/internal/infra/dependency/integration/email_sender.go" should contain "sender.NewTracedSender("
     And the file "out/import-allowlist.txt" should contain "integration go.opentelemetry.io/otel"
     And the file "out/test/integration/features/telemetry/tracing.feature" should contain "send email"
     When I run initializr with args "new go --name orders --module github.com/acme/orders --with email --dir plain -o json"
     Then the exit code should be 0
-    And the path "plain/internal/integration/email/traced.go" should not exist
+    And the path "plain/internal/integration/sender/traced.go" should not exist
 
   @email_worker_start_step
   Scenario: The start-failure step is shared by the worker and the email block

@@ -1,0 +1,40 @@
+[[- if has "worker" "email" -]]
+package steps
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/cucumber/godog"
+
+	application "[[.Module]]/internal/infra"
+)
+
+func registerGivenStartSteps(ctx *godog.ScenarioContext, test *testUtils) {
+	ctx.Step(
+		`^starting the application with "([^"]*)" set to "([^"]*)" should fail with "([^"]*)"$`,
+		test.startingTheApplicationWithSetToShouldFailWith,
+	)
+}
+
+func (t *testUtils) startingTheApplicationWithSetToShouldFailWith(name, value, expected string) error {
+	previous, set := os.LookupEnv(name)
+	if err := os.Setenv(name, value); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	err := application.Start(ctx)
+	if set {
+		_ = os.Setenv(name, previous)
+	} else {
+		_ = os.Unsetenv(name)
+	}
+	if err == nil || !strings.Contains(err.Error(), t.expand(expected)) {
+		return fmt.Errorf("expected the start to fail with %q, got %v", t.expand(expected), err)
+	}
+	return nil
+}
+[[ end -]]

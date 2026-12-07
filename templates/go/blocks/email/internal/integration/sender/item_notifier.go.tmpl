@@ -1,0 +1,57 @@
+package sender
+
+import (
+	"context"
+
+	"[[.Module]]/internal/domain/entity"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/email"
+	"[[.Module]]/pkg/errs"
+	"[[.Module]]/pkg/logger"
+)
+
+const (
+	itemCreatedSubject = "Item created: "
+	itemCreatedType    = "item-created"
+)
+
+type itemCreatedData struct {
+	Name string
+}
+
+type itemNotifier struct {
+	sender   adapter.EmailSender
+	template email.Template[itemCreatedData]
+	to       []string
+}
+
+func NewItemNotifier(sender adapter.EmailSender, to []string) adapter.ItemNotifier {
+	return &itemNotifier{sender: sender, to: to, template: email.NewTemplate[itemCreatedData]("item_created")}
+}
+
+func (i *itemNotifier) Notify(ctx context.Context, item entity.Item) error {
+	logger.Debug(ctx, "Started", map[string]any{"template": i.template.Name(), "recipients": len(i.to)})
+
+	body, err := i.template.Render(itemCreatedData{Name: item.Name})
+	if err != nil {
+		return notifyFailed(err)
+	}
+	msg := email.Message{
+		Template: i.template.Name(),
+		To:       i.to,
+		Subject:  itemCreatedSubject + item.Name,
+		Text:     body.Text,
+		Html:     body.Html,
+		Tags:     []email.Tag{{Name: "type", Value: itemCreatedType}},
+	}
+	if err := i.sender.Send(ctx, msg); err != nil {
+		return notifyFailed(err)
+	}
+
+	logger.Debug(ctx, "Finished", msg.LogMetadata())
+	return nil
+}
+
+func notifyFailed(err error) error {
+	return errs.InternalServerError(err, "EML-01500", "failed to send the item created email")
+}

@@ -5,6 +5,9 @@ import (
 [[- if or .Databases (and (has "worker") (has "rabbitmq")) (has "otel")]]
 	"strconv"
 [[- end]]
+[[- if has "email"]]
+	"strings"
+[[- end]]
 	"time"
 )
 [[- if has "otel"]]
@@ -39,6 +42,14 @@ type properties struct {
 [[- end]]
 [[- if has "otel"]]
 	Telemetry   *telemetry
+[[- end]]
+[[- if has "email"]]
+	Email       *email
+[[- if eq (option "email-provider") "smtp"]]
+	Smtp        *smtp
+[[- else]]
+	Resend      *resend
+[[- end]]
 [[- end]]
 }
 
@@ -136,6 +147,28 @@ type telemetry struct {
 	SamplerRatio     float64
 }
 [[- end]]
+[[- if has "email"]]
+
+type email struct {
+	From     string
+	NotifyTo []string
+}
+[[- if eq (option "email-provider") "smtp"]]
+
+type smtp struct {
+	Host     string
+	Port     string
+	Username string
+	Password string
+}
+[[- else]]
+
+type resend struct {
+	ApiKey  string
+	BaseUrl string
+}
+[[- end]]
+[[- end]]
 [[- if has "worker"]]
 
 type jobs struct {
@@ -220,6 +253,25 @@ func Properties() *properties {
 			ServiceVersion:   version,
 		},
 [[- end]]
+[[- if has "email"]]
+		Email: &email{
+			From:     os.Getenv("EMAIL_FROM"),
+			NotifyTo: splitList(os.Getenv("EMAIL_NOTIFY_TO")),
+		},
+[[- if eq (option "email-provider") "smtp"]]
+		Smtp: &smtp{
+			Host:     os.Getenv("SMTP_HOST"),
+			Port:     getEnv("SMTP_PORT", "587"),
+			Username: os.Getenv("SMTP_USERNAME"),
+			Password: os.Getenv("SMTP_PASSWORD"),
+		},
+[[- else]]
+		Resend: &resend{
+			ApiKey:  os.Getenv("RESEND_API_KEY"),
+			BaseUrl: os.Getenv("RESEND_BASE_URL"),
+		},
+[[- end]]
+[[- end]]
 	}
 }
 
@@ -229,6 +281,18 @@ func getEnv(name, fallback string) string {
 	}
 	return fallback
 }
+[[- if has "email"]]
+
+func splitList(value string) []string {
+	values := []string{}
+	for _, item := range strings.Split(value, ",") {
+		if trimmed := strings.TrimSpace(item); trimmed != "" {
+			values = append(values, trimmed)
+		}
+	}
+	return values
+}
+[[- end]]
 [[- if .Databases]]
 
 func dbConnection(prefix, defaultPort, defaultParams string) *DbConnection {

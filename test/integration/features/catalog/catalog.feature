@@ -13,8 +13,8 @@ Feature: List the catalog of languages and blocks
     And the stdout JSON field "command" should be "catalog"
     And the stdout JSON array "result.languages" should have 1 items
     And the stdout JSON field "result.languages.0.id" should be "go"
-    And the stdout JSON array "result.languages.0.blocks" should have 14 items
-    And the stdout JSON array "result.languages.0.blocks" should have 9 items where "status" is "available"
+    And the stdout JSON array "result.languages.0.blocks" should have 15 items
+    And the stdout JSON array "result.languages.0.blocks" should have 10 items where "status" is "available"
     And the stdout JSON array "result.languages.0.blocks" should have 5 items where "status" is "planned"
     And the stderr should be empty
 

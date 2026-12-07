@@ -9,6 +9,6 @@ integration github.com/lestrrat-go/jwx/v2
 [[- if .Databases]]
 integration gorm.io/gorm
 [[- end]]
-[[- if and (has "otel") (has "sqs" "rabbitmq")]]
+[[- if and (has "otel") (has "sqs" "rabbitmq" "email")]]
 integration go.opentelemetry.io/otel
 [[- end]]

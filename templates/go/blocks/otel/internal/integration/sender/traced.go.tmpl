@@ -1,0 +1,48 @@
+[[- if has "email" -]]
+package sender
+
+import (
+	"context"
+
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/email"
+	"[[.Module]]/pkg/logger"
+)
+
+const tracerName = "[[.Module]]/internal/integration/sender"
+
+type tracedSender struct {
+	sender adapter.EmailSender
+	tracer trace.Tracer
+}
+
+func NewTracedSender(sender adapter.EmailSender) adapter.EmailSender {
+	return &tracedSender{sender: sender, tracer: otel.Tracer(tracerName)}
+}
+
+func (t *tracedSender) Send(ctx context.Context, msg email.Message) error {
+	logger.Debug(ctx, "Started", msg.LogMetadata())
+
+	ctx, span := t.tracer.Start(ctx, "send email",
+		trace.WithSpanKind(trace.SpanKindClient),
+		trace.WithAttributes(
+			attribute.String("email.template", msg.Template),
+			attribute.Int("email.recipient.count", len(msg.To)),
+		),
+	)
+	defer span.End()
+	if err := t.sender.Send(ctx, msg); err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+		return err
+	}
+
+	logger.Debug(ctx, "Finished", msg.LogMetadata())
+	return nil
+}
+[[ end -]]

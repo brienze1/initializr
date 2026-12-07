@@ -104,7 +104,8 @@ templates/go/options/server/{fiber,gin}/internal/infra/application.go.tmpl ← [
 templates/go/blocks/email/
 ├── internal/application/usecase/notify_item_created.go.tmpl
 ├── internal/integration/adapter/{email_sender,item_notifier}.go.tmpl
-├── internal/integration/email/{message,template,item_notifier}.go.tmpl
+├── internal/integration/email/{message,template}.go.tmpl
+├── internal/integration/sender/item_notifier.go.tmpl
 ├── internal/integration/email/templates/item_created.{txt,html}
 ├── internal/infra/dependency/email/validate.go.tmpl
 ├── internal/infra/dependency/integration/{email_sender,item_notifier}.go.tmpl
@@ -113,13 +114,13 @@ templates/go/blocks/email/
 └── test/integration/testdata/email/{item_created.txt,item_created.html,item_created_escaped.html}
 templates/go/options/email-provider/smtp/
 ├── pkg/smtp/smtp.go.tmpl
-├── internal/integration/email/smtp_sender.go.tmpl
+├── internal/integration/sender/smtp_sender.go.tmpl
 ├── internal/infra/dependency/email/client.go.tmpl
 ├── test/integration/mock/email.go.tmpl
 └── test/unit/pkg/smtp_test.go.tmpl
 templates/go/options/email-provider/resend/           ← same five, resend variants
 templates/go/blocks/otel/
-├── internal/integration/email/traced.go.tmpl         ← [[if has "email"]]
+├── internal/integration/sender/traced.go.tmpl         ← [[if has "email"]]
 └── test/integration/features/telemetry/tracing.feature.tmpl ← send email scenario
 templates/go/claude/
 ├── skills/blocks/email/{email.md,mock-email.md}
