@@ -1,0 +1,11 @@
+package usecase
+
+import (
+	"context"
+
+	"[[.Module]]/internal/domain/entity"
+)
+
+type PresignAttachmentUpload interface {
+	PresignUpload(ctx context.Context, itemId, contentType string) (entity.AttachmentUpload, error)
+}

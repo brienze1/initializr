@@ -1,0 +1,7 @@
+package usecase
+
+import "context"
+
+type DeleteStoredObject interface {
+	DeleteStoredObject(ctx context.Context, key string) error
+}

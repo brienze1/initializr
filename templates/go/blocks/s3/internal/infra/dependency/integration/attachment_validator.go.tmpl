@@ -1,0 +1,20 @@
+package integration
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/validator"
+)
+
+var attachmentValidatorOnce sync.Once
+var attachmentValidatorInstance adapter.AttachmentValidator
+
+func GetAttachmentValidator() adapter.AttachmentValidator {
+	if attachmentValidatorInstance == nil {
+		attachmentValidatorOnce.Do(func() {
+			attachmentValidatorInstance = validator.NewAttachmentValidator()
+		})
+	}
+	return attachmentValidatorInstance
+}

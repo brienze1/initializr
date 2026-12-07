@@ -18,6 +18,10 @@ const jwksPath = "/.well-known/jwks.json"
 
 const itemsQueueUrl = "https://sqs.local/000000000000/items"
 [[- end]]
+[[- if has "s3"]]
+
+const storageBucket = "attachments"
+[[- end]]
 
 var placeholderPattern = regexp.MustCompile(`\{\{([a-z_]+)([+-]\d+)?\}\}`)
 

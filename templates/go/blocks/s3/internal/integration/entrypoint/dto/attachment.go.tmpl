@@ -1,0 +1,22 @@
+package dto
+
+import "[[.Module]]/internal/domain/entity"
+
+type Attachment struct {
+	FileName    string `json:"file_name"`
+	ContentType string `json:"content_type"`
+	UploadedAt  string `json:"uploaded_at"`
+	Size        int64  `json:"size"`
+}
+
+func NewAttachment(attachment *entity.Attachment) *Attachment {
+	if attachment == nil {
+		return nil
+	}
+	return &Attachment{
+		FileName:    attachment.FileName,
+		ContentType: attachment.ContentType,
+		Size:        attachment.Size,
+		UploadedAt:  attachment.UploadedAt.UTC().Format(dateTimeFormat),
+	}
+}

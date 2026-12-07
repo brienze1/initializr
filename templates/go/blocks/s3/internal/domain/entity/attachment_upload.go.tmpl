@@ -1,0 +1,11 @@
+package entity
+
+import "time"
+
+type AttachmentUpload struct {
+	ExpiresAt time.Time
+	Headers   map[string]string
+	UploadId  string
+	Url       string
+	Method    string
+}

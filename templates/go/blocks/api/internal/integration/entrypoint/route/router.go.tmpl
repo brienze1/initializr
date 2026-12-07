@@ -5,6 +5,9 @@ import "[[.Module]]/internal/integration/adapter"
 type router struct {
 	health         Routes
 	item           Routes
+[[- if has "s3"]]
+	itemAttachment Routes
+[[- end]]
 	itemInternal   Routes
 	trace          adapter.Middleware
 	errorHandler   adapter.Middleware
@@ -15,6 +18,9 @@ type router struct {
 func Router(
 	health Routes,
 	item Routes,
+[[- if has "s3"]]
+	itemAttachment Routes,
+[[- end]]
 	itemInternal Routes,
 	trace adapter.Middleware,
 	errorHandler adapter.Middleware,
@@ -24,6 +30,9 @@ func Router(
 	return &router{
 		health:         health,
 		item:           item,
+[[- if has "s3"]]
+		itemAttachment: itemAttachment,
+[[- end]]
 		itemInternal:   itemInternal,
 		trace:          trace,
 		errorHandler:   errorHandler,
@@ -37,6 +46,9 @@ func (r *router) Register(app adapter.Router) {
 
 	v1 := app.Group("/v1", r.trace, r.errorHandler, r.authentication)
 	r.item.Register(v1)
+[[- if has "s3"]]
+	r.itemAttachment.Register(v1)
+[[- end]]
 
 	internal := app.Group("/internal/v1", r.trace, r.errorHandler, r.apiKey)
 	r.itemInternal.Register(internal)

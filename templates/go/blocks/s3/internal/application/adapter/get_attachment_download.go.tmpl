@@ -1,0 +1,11 @@
+package adapter
+
+import (
+	"context"
+
+	"[[.Module]]/internal/domain/entity"
+)
+
+type GetAttachmentDownloadService interface {
+	Get(ctx context.Context, itemId string) (entity.AttachmentDownload, error)
+}

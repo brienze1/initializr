@@ -1,0 +1,40 @@
+package steps
+
+import (
+	"strings"
+
+	"github.com/cucumber/godog"
+)
+
+func registerGivenStorageSteps(ctx *godog.ScenarioContext, test *testUtils) {
+	ctx.Step(`^the storage is unavailable$`, test.theStorageIsUnavailable)
+	ctx.Step(`^the storage fails to delete objects$`, test.theStorageFailsToDeleteObjects)
+	ctx.Step(
+		`^the storage contains the object "([^"]*)" with content type "([^"]*)" and the content "([^"]*)"$`,
+		test.theStorageContainsTheObjectWithContentTypeAndTheContent,
+	)
+	ctx.Step(
+		`^the storage contains the object "([^"]*)" with content type "([^"]*)" and a size of (\d+) bytes$`,
+		test.theStorageContainsTheObjectWithContentTypeAndASizeOfBytes,
+	)
+}
+
+func (t *testUtils) theStorageIsUnavailable() error {
+	t.s3.Fail("storage unavailable")
+	return nil
+}
+
+func (t *testUtils) theStorageFailsToDeleteObjects() error {
+	t.s3.FailDeletes("storage delete failed")
+	return nil
+}
+
+func (t *testUtils) theStorageContainsTheObjectWithContentTypeAndTheContent(key, contentType, content string) error {
+	t.s3.Put(storageBucket, t.expand(key), contentType, []byte(t.expand(content)))
+	return nil
+}
+
+func (t *testUtils) theStorageContainsTheObjectWithContentTypeAndASizeOfBytes(key, contentType string, size int) error {
+	t.s3.Put(storageBucket, t.expand(key), contentType, []byte(strings.Repeat("a", size)))
+	return nil
+}

@@ -1,0 +1,11 @@
+package adapter
+
+import (
+	"context"
+
+	"[[.Module]]/internal/domain/entity"
+)
+
+type ConfirmAttachmentService interface {
+	Confirm(ctx context.Context, itemId, uploadId, fileName string) (entity.Item, error)
+}

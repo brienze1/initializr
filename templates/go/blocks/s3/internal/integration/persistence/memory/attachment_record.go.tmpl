@@ -1,0 +1,35 @@
+[[- if not .Databases -]]
+package memory
+
+import (
+	"time"
+
+	"[[.Module]]/internal/domain/entity"
+)
+
+type attachmentRecord struct {
+	UploadedAt  time.Time `json:"uploaded_at"`
+	FileName    string    `json:"file_name"`
+	ContentType string    `json:"content_type"`
+	Size        int64     `json:"size"`
+}
+
+func newAttachmentRecord(attachment *entity.Attachment) *attachmentRecord {
+	if attachment == nil {
+		return nil
+	}
+	return &attachmentRecord{
+		FileName:    attachment.FileName,
+		ContentType: attachment.ContentType,
+		Size:        attachment.Size,
+		UploadedAt:  attachment.UploadedAt.UTC(),
+	}
+}
+
+func (a *attachmentRecord) toEntity() *entity.Attachment {
+	if a == nil {
+		return nil
+	}
+	return &entity.Attachment{FileName: a.FileName, ContentType: a.ContentType, Size: a.Size, UploadedAt: a.UploadedAt}
+}
+[[- end]]

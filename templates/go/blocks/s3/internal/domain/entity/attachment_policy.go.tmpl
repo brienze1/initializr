@@ -1,0 +1,16 @@
+package entity
+
+import "slices"
+
+type AttachmentPolicy struct {
+	AllowedContentTypes []string
+	MaxSize             int64
+}
+
+func (a *AttachmentPolicy) AllowsContentType(contentType string) bool {
+	return slices.Contains(a.AllowedContentTypes, contentType)
+}
+
+func (a *AttachmentPolicy) AllowsSize(size int64) bool {
+	return size <= a.MaxSize
+}

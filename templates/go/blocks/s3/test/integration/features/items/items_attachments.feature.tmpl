@@ -1,0 +1,303 @@
+#language: en
+#utf-8
+
+@all @items_attachments
+Feature: Items carry one attachment uploaded and downloaded through presigned urls
+
+  Background:
+[[ if eq (option "auth") "jwt" -]]
+    Given the header contains a token with the scopes "items:read items:write"
+[[ end -]]
+[[ if has "http-client" -]]
+    [[if eq (option "auth") "jwt"]]And[[else]]Given[[end]] the "POST" request to "/v1/validate-item" returns status 200 with the following response
+      """
+      {"valid": true}
+      """
+[[ end -]]
+    [[if or (eq (option "auth") "jwt") (has "http-client")]]And[[else]]Given[[end]] I call "POST" "/v1/items" with the following payload
+      """
+      {"name": "Contract"}
+      """
+    And I save the response field "id" as "item_id"
+
+  @attachments_upload_confirm
+  Scenario: A file uploaded to the presigned url is confirmed onto the item
+    When I call "POST" "/v1/items/{{item_id}}/attachment/upload-url" with the following payload
+      """
+      {"content_type": "application/pdf"}
+      """
+    Then the status returned should be 200
+    And the response should contain the field "method" equal to "PUT"
+    And the response should contain the field "headers.Content-Type" equal to "application/pdf"
+    And the response field "expires_at" should exist
+    And I save the response field "upload_id" as "upload_id"
+    And I save the response field "url" as "upload_url"
+    When I upload "signed contract" with content type "application/pdf" to the url "{{upload_url}}"
+    Then the status returned should be 200
+    And the storage should contain the object "uploads/{{item_id}}/{{upload_id}}"
+    When I call "GET" "/v1/items/{{item_id}}"
+    Then the response field "attachment" should not exist
+    When I call "POST" "/v1/items/{{item_id}}/attachment" with the following payload
+      """
+      {"upload_id": "{{upload_id}}", "file_name": "contract.pdf"}
+      """
+    Then the status returned should be 200
+    And the response should contain the field "attachment.file_name" equal to "contract.pdf"
+    And the response should contain the field "attachment.content_type" equal to "application/pdf"
+    And the response should contain the field "attachment.size" equal to "15"
+    And the response field "attachment.uploaded_at" should exist
+    And the storage object "items/{{item_id}}/attachment" should have the content "signed contract"
+    And the storage should not contain the object "uploads/{{item_id}}/{{upload_id}}"
+    When I call "GET" "/v1/items/{{item_id}}"
+    Then the response should contain the field "attachment.file_name" equal to "contract.pdf"
+[[- if has "sqs"]]
+    And the sqs queue "items" should have 2 messages published
+    And the sqs queue "items" should have the 2 message published with "type" field equal to "item.updated"
+    And the sqs queue "items" should have the 2 message published with "item.attachment.file_name" field equal to "contract.pdf"
+[[- end]]
+[[- if has "rabbitmq"]]
+    And the broker destination "items.events" should have received 2 messages
+    And the broker destination "items.events" should have received the 2 message of type "item.updated"
+    And the broker destination "items.events" should have received the 2 message with "item.attachment.file_name" field equal to "contract.pdf"
+[[- end]]
+
+  @attachments_replace
+  Scenario: Confirming a second upload replaces the attachment
+    Given the storage contains the object "items/{{item_id}}/attachment" with content type "text/plain" and the content "old"
+    And the storage contains the object "uploads/{{item_id}}/1b4e28ba-2fa1-4d3b-a3f5-ef19b5a7633b" with content type "image/png" and the content "new image"
+    When I call "POST" "/v1/items/{{item_id}}/attachment" with the following payload
+      """
+      {"upload_id": "1b4e28ba-2fa1-4d3b-a3f5-ef19b5a7633b", "file_name": "photo.png"}
+      """
+    Then the status returned should be 200
+    And the response should contain the field "attachment.file_name" equal to "photo.png"
+    And the response should contain the field "attachment.content_type" equal to "image/png"
+    And the storage object "items/{{item_id}}/attachment" should have the content "new image"
+
+  @attachments_download
+  Scenario: The download url serves the file with its name
+    Given the storage contains the object "uploads/{{item_id}}/1b4e28ba-2fa1-4d3b-a3f5-ef19b5a7633b" with content type "text/plain" and the content "hello"
+    And I call "POST" "/v1/items/{{item_id}}/attachment" with the following payload
+      """
+      {"upload_id": "1b4e28ba-2fa1-4d3b-a3f5-ef19b5a7633b", "file_name": "relatório.txt"}
+      """
+    When I call "GET" "/v1/items/{{item_id}}/attachment/download-url"
+    Then the status returned should be 200
+    And the response field "expires_at" should exist
+    And I save the response field "url" as "download_url"
+    When I download the url "{{download_url}}"
+    Then the status returned should be 200
+    And the response body should be "hello"
+    And the response header "Content-Type" should be "text/plain"
+    And the response header "Content-Disposition" should contain "filename*=UTF-8''relat%C3%B3rio.txt"
+    And the response header "Content-Disposition" should contain "relat_rio.txt"
+
+  @attachments_download_expired
+  Scenario: An expired download url is refused by the storage
+    Given the storage contains the object "uploads/{{item_id}}/1b4e28ba-2fa1-4d3b-a3f5-ef19b5a7633b" with content type "text/plain" and the content "hello"
+    And I call "POST" "/v1/items/{{item_id}}/attachment" with the following payload
+      """
+      {"upload_id": "1b4e28ba-2fa1-4d3b-a3f5-ef19b5a7633b", "file_name": "notes.txt"}
+      """
+    And I call "GET" "/v1/items/{{item_id}}/attachment/download-url"
+    And I save the response field "url" as "download_url"
+    When the clock is advanced by "2m"
+    And I download the url "{{download_url}}"
+    Then the status returned should be 403
+
+  @attachments_download_none
+  Scenario: An item without attachment has no download url
+    When I call "GET" "/v1/items/{{item_id}}/attachment/download-url"
+    Then the status returned should be 404
+    And the response should contain the field "error.code" equal to "ATT-04404"
+
+  @attachments_content_type_rejected
+  Scenario: A content type outside the allowed list gets no upload url
+    When I call "POST" "/v1/items/{{item_id}}/attachment/upload-url" with the following payload
+      """
+      {"content_type": "application/x-msdownload"}
+      """
+    Then the status returned should be 400
+    And the response should contain the field "error.code" equal to "ATT-01400"
+
+  @attachments_upload_wrong_content_type
+  Scenario: The storage refuses an upload with another content type than the signed one
+    Given I call "POST" "/v1/items/{{item_id}}/attachment/upload-url" with the following payload
+      """
+      {"content_type": "application/pdf"}
+      """
+    And I save the response field "url" as "upload_url"
+    And I save the response field "upload_id" as "upload_id"
+    When I upload "<html></html>" with content type "text/html" to the url "{{upload_url}}"
+    Then the status returned should be 403
+    And the storage should not contain the object "uploads/{{item_id}}/{{upload_id}}"
+
+  @attachments_upload_expired
+  Scenario: The storage refuses an upload after the url expired
+    Given I call "POST" "/v1/items/{{item_id}}/attachment/upload-url" with the following payload
+      """
+      {"content_type": "application/pdf"}
+      """
+    And I save the response field "url" as "upload_url"
+    When the clock is advanced by "6m"
+    And I upload "late" with content type "application/pdf" to the url "{{upload_url}}"
+    Then the status returned should be 403
+
+  @attachments_upload_tampered
+  Scenario: The storage refuses an upload through a modified url
+    Given I call "POST" "/v1/items/{{item_id}}/attachment/upload-url" with the following payload
+      """
+      {"content_type": "application/pdf"}
+      """
+    And I save the response field "url" as "upload_url"
+    When I upload "sneaky" with content type "application/pdf" to the url "{{upload_url}}&X-Fake-Extra=1"
+    Then the status returned should be 403
+
+  @attachments_confirm_missing
+  Scenario: Confirming without an uploaded file is not found
+    When I call "POST" "/v1/items/{{item_id}}/attachment" with the following payload
+      """
+      {"upload_id": "1b4e28ba-2fa1-4d3b-a3f5-ef19b5a7633b", "file_name": "contract.pdf"}
+      """
+    Then the status returned should be 404
+    And the response should contain the field "error.code" equal to "ATT-02404"
+
+  @attachments_confirm_other_item
+  Scenario: An upload staged for another item cannot be confirmed
+    Given I call "POST" "/v1/items" with the following payload
+      """
+      {"name": "Other"}
+      """
+    And I save the response field "id" as "other_id"
+    And the storage contains the object "uploads/{{other_id}}/1b4e28ba-2fa1-4d3b-a3f5-ef19b5a7633b" with content type "application/pdf" and the content "theirs"
+    When I call "POST" "/v1/items/{{item_id}}/attachment" with the following payload
+      """
+      {"upload_id": "1b4e28ba-2fa1-4d3b-a3f5-ef19b5a7633b", "file_name": "contract.pdf"}
+      """
+    Then the status returned should be 404
+    And the response should contain the field "error.code" equal to "ATT-02404"
+    And the storage should contain the object "uploads/{{other_id}}/1b4e28ba-2fa1-4d3b-a3f5-ef19b5a7633b"
+
+  @attachments_confirm_too_large
+  Scenario: A staged file over the size limit is rejected and removed
+    Given the storage contains the object "uploads/{{item_id}}/1b4e28ba-2fa1-4d3b-a3f5-ef19b5a7633b" with content type "application/pdf" and a size of 1025 bytes
+    When I call "POST" "/v1/items/{{item_id}}/attachment" with the following payload
+      """
+      {"upload_id": "1b4e28ba-2fa1-4d3b-a3f5-ef19b5a7633b", "file_name": "big.pdf"}
+      """
+    Then the status returned should be 400
+    And the response should contain the field "error.code" equal to "ATT-03400"
+    And the storage should not contain the object "uploads/{{item_id}}/1b4e28ba-2fa1-4d3b-a3f5-ef19b5a7633b"
+    And the storage should not contain the object "items/{{item_id}}/attachment"
+
+  @attachments_confirm_wrong_type
+  Scenario: A staged file with a type outside the allowed list is rejected and removed
+    Given the storage contains the object "uploads/{{item_id}}/1b4e28ba-2fa1-4d3b-a3f5-ef19b5a7633b" with content type "text/html" and the content "<html></html>"
+    When I call "POST" "/v1/items/{{item_id}}/attachment" with the following payload
+      """
+      {"upload_id": "1b4e28ba-2fa1-4d3b-a3f5-ef19b5a7633b", "file_name": "page.html"}
+      """
+    Then the status returned should be 400
+    And the response should contain the field "error.code" equal to "ATT-01400"
+    And the storage should not contain the object "uploads/{{item_id}}/1b4e28ba-2fa1-4d3b-a3f5-ef19b5a7633b"
+
+  @attachments_invalid_file_name
+  Scenario Outline: A file name <case> is rejected
+    When I call "POST" "/v1/items/{{item_id}}/attachment" with the following payload
+      """
+      {"upload_id": "1b4e28ba-2fa1-4d3b-a3f5-ef19b5a7633b", "file_name": "<file_name>"}
+      """
+    Then the status returned should be 400
+    And the response should contain the field "error.code" equal to "ATT-08400"
+
+    Examples:
+      | case                  | file_name        |
+      | that is empty         |                  |
+      | with a slash          | ../etc/passwd    |
+      | with a backslash      | dir\\\\file.pdf   |
+      | with a quote          | a\\"b.pdf         |
+      | with a control char   | a\\u0001b.pdf     |
+
+  @attachments_invalid_ids
+  Scenario Outline: <case> is rejected with <code>
+    When I call "<method>" "<path>" with the following payload
+      """
+      <payload>
+      """
+    Then the status returned should be 400
+    And the response should contain the field "error.code" equal to "<code>"
+
+    Examples:
+      | case                     | method | path                                     | payload                                           | code      |
+      | a non-uuid upload url id | POST   | /v1/items/123/attachment/upload-url      | {"content_type": "application/pdf"}               | ATT-05400 |
+      | a missing content type   | POST   | /v1/items/{{item_id}}/attachment/upload-url | {}                                             | ATT-06400 |
+      | a non-uuid confirm id    | POST   | /v1/items/123/attachment                 | {"upload_id": "1b4e28ba-2fa1-4d3b-a3f5-ef19b5a7633b", "file_name": "a.pdf"} | ATT-07400 |
+      | a non-uuid upload id     | POST   | /v1/items/{{item_id}}/attachment         | {"upload_id": "abc", "file_name": "a.pdf"}        | ATT-08400 |
+      | a non-uuid download id   | GET    | /v1/items/123/attachment/download-url    | {}                                                | ATT-09400 |
+
+  @attachments_unknown_item
+  Scenario Outline: The attachment routes of an unknown item are not found (<method> <path>)
+    When I call "<method>" "/v1/items/00000000-0000-4000-8000-000000000000<path>" with the following payload
+      """
+      <payload>
+      """
+    Then the status returned should be 404
+
+    Examples:
+      | method | path                    | payload                                                                    |
+      | POST   | /attachment/upload-url  | {"content_type": "application/pdf"}                                        |
+      | POST   | /attachment             | {"upload_id": "1b4e28ba-2fa1-4d3b-a3f5-ef19b5a7633b", "file_name": "a.pdf"} |
+      | GET    | /attachment/download-url | {}                                                                        |
+
+  @attachments_storage_unavailable
+  Scenario: An unavailable storage fails the upload url with 500
+    Given the storage is unavailable
+    When I call "POST" "/v1/items/{{item_id}}/attachment/upload-url" with the following payload
+      """
+      {"content_type": "application/pdf"}
+      """
+    Then the status returned should be 500
+    And the response should contain the field "error.code" equal to "STO-01500"
+
+  @attachments_confirm_cleanup_failure
+  Scenario: A failed cleanup of the staged file still confirms the attachment
+    Given the storage contains the object "uploads/{{item_id}}/1b4e28ba-2fa1-4d3b-a3f5-ef19b5a7633b" with content type "application/pdf" and the content "kept"
+    And the storage fails to delete objects
+    When I call "POST" "/v1/items/{{item_id}}/attachment" with the following payload
+      """
+      {"upload_id": "1b4e28ba-2fa1-4d3b-a3f5-ef19b5a7633b", "file_name": "kept.pdf"}
+      """
+    Then the status returned should be 200
+    And the response should contain the field "attachment.file_name" equal to "kept.pdf"
+    And the storage object "items/{{item_id}}/attachment" should have the content "kept"
+
+  @attachments_delete_item
+  Scenario: Deleting an item deletes its attachment
+    Given the storage contains the object "uploads/{{item_id}}/1b4e28ba-2fa1-4d3b-a3f5-ef19b5a7633b" with content type "application/pdf" and the content "gone"
+    And I call "POST" "/v1/items/{{item_id}}/attachment" with the following payload
+      """
+      {"upload_id": "1b4e28ba-2fa1-4d3b-a3f5-ef19b5a7633b", "file_name": "gone.pdf"}
+      """
+    When I call "DELETE" "/v1/items/{{item_id}}"
+    Then the status returned should be 204
+    And the storage should not contain the object "items/{{item_id}}/attachment"
+
+  @attachments_delete_item_storage_failure
+  Scenario: A failed attachment delete keeps the item
+    Given the storage contains the object "uploads/{{item_id}}/1b4e28ba-2fa1-4d3b-a3f5-ef19b5a7633b" with content type "application/pdf" and the content "stays"
+    And I call "POST" "/v1/items/{{item_id}}/attachment" with the following payload
+      """
+      {"upload_id": "1b4e28ba-2fa1-4d3b-a3f5-ef19b5a7633b", "file_name": "stays.pdf"}
+      """
+    And the storage fails to delete objects
+    When I call "DELETE" "/v1/items/{{item_id}}"
+    Then the status returned should be 500
+    And the response should contain the field "error.code" equal to "STO-03500"
+    When I call "GET" "/v1/items/{{item_id}}"
+    Then the status returned should be 200
+
+  @attachments_delete_item_without_attachment
+  Scenario: Deleting an item without attachment does not touch the storage
+    Given the storage fails to delete objects
+    When I call "DELETE" "/v1/items/{{item_id}}"
+    Then the status returned should be 204

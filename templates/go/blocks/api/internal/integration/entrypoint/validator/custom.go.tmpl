@@ -4,6 +4,10 @@ import (
 	"errors"
 	"reflect"
 	"strings"
+[[- if has "s3"]]
+	"unicode"
+	"unicode/utf8"
+[[- end]]
 
 	"github.com/go-playground/validator/v10"
 
@@ -27,6 +31,11 @@ func CustomValidator() Validate {
 		}
 		return name
 	})
+[[- if has "s3"]]
+	if err := validate.RegisterValidation("file_name", isFileName); err != nil {
+		panic("failed to register the file_name validation: " + err.Error())
+	}
+[[- end]]
 	return &customValidator{validator: validate}
 }
 
@@ -45,3 +54,13 @@ func (c *customValidator) Struct(code string, s any) error {
 	}
 	return errs.BadRequestError("invalid request", code, details...)
 }
+[[- if has "s3"]]
+
+func isFileName(field validator.FieldLevel) bool {
+	value := field.Field().String()
+	if !utf8.ValidString(value) || utf8.RuneCountInString(value) > 255 || strings.ContainsAny(value, `/\"`) {
+		return false
+	}
+	return !strings.ContainsFunc(value, unicode.IsControl)
+}
+[[- end]]

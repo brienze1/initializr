@@ -1,0 +1,57 @@
+package database
+
+import (
+	"context"
+	"net/http"
+	"sync"
+
+	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+[[- if has "otel"]]
+	"go.opentelemetry.io/contrib/instrumentation/github.com/aws/aws-sdk-go-v2/otelaws"
+[[- end]]
+
+	"[[.Module]]/internal/infra/dependency/lifecycle"
+	"[[.Module]]/internal/infra/properties"
+	"[[.Module]]/pkg/aws"
+)
+
+var s3Once sync.Once
+var s3Instance aws.S3Clients
+
+func GetS3() aws.S3Clients {
+	if s3Instance.Client == nil {
+		s3Once.Do(func() {
+			transport := http.DefaultTransport.(*http.Transport).Clone()
+			awsConfig, err := config.LoadDefaultConfig(
+				context.Background(),
+				config.WithRegion(properties.Properties().Aws.Region),
+				config.WithHTTPClient(&http.Client{Transport: transport}),
+			)
+			if err != nil {
+				panic("failed to load aws config: " + err.Error())
+			}
+[[- if has "otel"]]
+			otelaws.AppendMiddlewares(&awsConfig.APIOptions)
+[[- end]]
+			endpoint := properties.Properties().Aws.S3EndpointUrl
+			client := s3.NewFromConfig(awsConfig, func(options *s3.Options) {
+				options.UsePathStyle = properties.Properties().Aws.S3UsePathStyle
+				if endpoint != "" {
+					options.BaseEndpoint = &endpoint
+				}
+			})
+			s3Instance = aws.S3Clients{Client: client, Presign: s3.NewPresignClient(client)}
+			lifecycle.GetRegistry().Register("s3", func(context.Context) error {
+				transport.CloseIdleConnections()
+				return nil
+			})
+		})
+	}
+	return s3Instance
+}
+
+func SetS3(clients aws.S3Clients) {
+	s3Once.Do(func() {})
+	s3Instance = clients
+}

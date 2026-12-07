@@ -1,0 +1,6 @@
+[[- if and .Db.Owned .Db.Primary -]]
+ALTER TABLE items DROP COLUMN attachment_uploaded_at;
+ALTER TABLE items DROP COLUMN attachment_size;
+ALTER TABLE items DROP COLUMN attachment_content_type;
+ALTER TABLE items DROP COLUMN attachment_file_name;
+[[ end -]]

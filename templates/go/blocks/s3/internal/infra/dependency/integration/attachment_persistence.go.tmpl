@@ -1,0 +1,23 @@
+package integration
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/infra/dependency/database"
+	"[[.Module]]/internal/integration/adapter"
+	"[[.Module]]/internal/integration/persistence"
+	"[[.Module]]/pkg/aws"
+	"[[.Module]]/pkg/logger"
+)
+
+var attachmentPersistenceOnce sync.Once
+var attachmentPersistenceInstance adapter.AttachmentPersistence
+
+func GetAttachmentPersistence() adapter.AttachmentPersistence {
+	if attachmentPersistenceInstance == nil {
+		attachmentPersistenceOnce.Do(func() {
+			attachmentPersistenceInstance = persistence.NewAttachmentPersistence(aws.S3(database.GetS3(), logger.LoggerWrapper()))
+		})
+	}
+	return attachmentPersistenceInstance
+}

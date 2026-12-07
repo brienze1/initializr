@@ -1,0 +1,21 @@
+package dto
+
+import "[[.Module]]/internal/domain/entity"
+
+type AttachmentUpload struct {
+	Headers   map[string]string `json:"headers"`
+	UploadId  string            `json:"upload_id"`
+	Url       string            `json:"url"`
+	Method    string            `json:"method"`
+	ExpiresAt string            `json:"expires_at"`
+}
+
+func NewAttachmentUpload(upload entity.AttachmentUpload) AttachmentUpload {
+	return AttachmentUpload{
+		UploadId:  upload.UploadId,
+		Url:       upload.Url,
+		Method:    upload.Method,
+		Headers:   upload.Headers,
+		ExpiresAt: upload.ExpiresAt.UTC().Format(dateTimeFormat),
+	}
+}

@@ -5,6 +5,9 @@ import (
 
 	"[[.Module]]/internal/application/adapter"
 	"[[.Module]]/internal/application/usecase"
+[[- if has "s3"]]
+	"[[.Module]]/internal/domain/entity"
+[[- end]]
 [[- if has "sqs" "rabbitmq"]]
 	"[[.Module]]/internal/domain/enums/itemeventtype"
 [[- end]]
@@ -17,6 +20,9 @@ type deleteItem struct {
 [[- if has "sqs" "rabbitmq"]]
 	publishItemEvent usecase.PublishItemEvent
 [[- end]]
+[[- if has "s3"]]
+	deleteStoredObject usecase.DeleteStoredObject
+[[- end]]
 }
 
 func NewDeleteItemService(
@@ -25,6 +31,9 @@ func NewDeleteItemService(
 [[- if has "sqs" "rabbitmq"]]
 	publishItemEvent usecase.PublishItemEvent,
 [[- end]]
+[[- if has "s3"]]
+	deleteStoredObject usecase.DeleteStoredObject,
+[[- end]]
 ) adapter.DeleteItemService {
 	return &deleteItem{
 		findItem:         findItem,
@@ -32,12 +41,15 @@ func NewDeleteItemService(
 [[- if has "sqs" "rabbitmq"]]
 		publishItemEvent: publishItemEvent,
 [[- end]]
+[[- if has "s3"]]
+		deleteStoredObject: deleteStoredObject,
+[[- end]]
 	}
 }
 
 func (d *deleteItem) Delete(ctx context.Context, id string) error {
 	logger.Info(ctx, "Started", map[string]any{"id": id})
-[[- if has "sqs" "rabbitmq"]]
+[[- if or (has "sqs" "rabbitmq") (has "s3")]]
 
 	item, err := d.findItem.FindById(ctx, id)
 	if err != nil {
@@ -47,6 +59,14 @@ func (d *deleteItem) Delete(ctx context.Context, id string) error {
 
 	if _, err := d.findItem.FindById(ctx, id); err != nil {
 		return err
+	}
+[[- end]]
+[[- if has "s3"]]
+
+	if item.HasAttachment() {
+		if err := d.deleteStoredObject.DeleteStoredObject(ctx, entity.AttachmentKey(id)); err != nil {
+			return err
+		}
 	}
 [[- end]]
 

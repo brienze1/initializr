@@ -1,0 +1,11 @@
+package adapter
+
+import (
+	"context"
+
+	"[[.Module]]/internal/domain/entity"
+)
+
+type RequestAttachmentUploadService interface {
+	Request(ctx context.Context, itemId, contentType string) (entity.AttachmentUpload, error)
+}

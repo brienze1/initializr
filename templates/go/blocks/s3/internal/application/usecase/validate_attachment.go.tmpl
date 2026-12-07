@@ -1,0 +1,13 @@
+package usecase
+
+import (
+	"context"
+
+	"[[.Module]]/internal/domain/entity"
+)
+
+type ValidateAttachment interface {
+	ValidateContentType(ctx context.Context, contentType string) error
+	ValidateStoredObject(ctx context.Context, object entity.StoredObject) error
+	ValidateAttached(ctx context.Context, item entity.Item) error
+}

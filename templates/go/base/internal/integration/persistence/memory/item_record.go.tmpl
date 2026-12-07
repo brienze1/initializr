@@ -10,6 +10,9 @@ import (
 type itemRecord struct {
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
+[[- if has "s3"]]
+	Attachment  *attachmentRecord `json:"attachment,omitempty"`
+[[- end]]
 	Id          string    `json:"id"`
 	Name        string    `json:"name"`
 	Description string    `json:"description"`
@@ -22,6 +25,9 @@ func newItemRecord(item entity.Item) itemRecord {
 		Description: item.Description,
 		CreatedAt:   item.CreatedAt.UTC(),
 		UpdatedAt:   item.UpdatedAt.UTC(),
+[[- if has "s3"]]
+		Attachment:  newAttachmentRecord(item.Attachment),
+[[- end]]
 	}
 }
 
@@ -32,6 +38,9 @@ func (i *itemRecord) toEntity() entity.Item {
 		Description: i.Description,
 		CreatedAt:   i.CreatedAt,
 		UpdatedAt:   i.UpdatedAt,
+[[- if has "s3"]]
+		Attachment:  i.Attachment.toEntity(),
+[[- end]]
 	}
 }
 [[- end]]

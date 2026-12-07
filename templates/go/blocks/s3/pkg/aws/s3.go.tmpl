@@ -1,0 +1,153 @@
+package aws
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+)
+
+var ErrObjectNotFound = errors.New("object not found")
+
+type S3Api interface {
+	HeadObject(ctx context.Context, params *s3.HeadObjectInput, optFns ...func(*s3.Options)) (*s3.HeadObjectOutput, error)
+	CopyObject(ctx context.Context, params *s3.CopyObjectInput, optFns ...func(*s3.Options)) (*s3.CopyObjectOutput, error)
+	DeleteObject(ctx context.Context, params *s3.DeleteObjectInput, optFns ...func(*s3.Options)) (*s3.DeleteObjectOutput, error)
+}
+
+type S3PresignApi interface {
+	PresignPutObject(ctx context.Context, params *s3.PutObjectInput, optFns ...func(*s3.PresignOptions)) (*v4.PresignedHTTPRequest, error)
+	PresignGetObject(ctx context.Context, params *s3.GetObjectInput, optFns ...func(*s3.PresignOptions)) (*v4.PresignedHTTPRequest, error)
+}
+
+type S3Clients struct {
+	Client  S3Api
+	Presign S3PresignApi
+}
+
+type S3Object struct {
+	ContentType string
+	Size        int64
+}
+
+type PresignedRequest struct {
+	Headers map[string]string
+	Url     string
+	Method  string
+}
+
+type S3HelperAdapter interface {
+	PresignPut(ctx context.Context, bucket, key, contentType string, expires time.Duration) (PresignedRequest, error)
+	PresignGet(ctx context.Context, bucket, key, contentDisposition string, expires time.Duration) (PresignedRequest, error)
+	Head(ctx context.Context, bucket, key string) (S3Object, error)
+	Copy(ctx context.Context, bucket, sourceKey, destinationKey string) error
+	Delete(ctx context.Context, bucket, key string) error
+}
+[[- if not (has "sqs")]]
+
+type loggerAdapter interface {
+	Debug(ctx context.Context, message string, metadata ...any)
+	Error(ctx context.Context, err error, message string, metadata ...any)
+}
+[[- end]]
+
+type s3Helper struct {
+	clients S3Clients
+	logger  loggerAdapter
+}
+
+func S3(clients S3Clients, logger loggerAdapter) S3HelperAdapter {
+	return &s3Helper{clients: clients, logger: logger}
+}
+
+func (s *s3Helper) PresignPut(ctx context.Context, bucket, key, contentType string, expires time.Duration) (PresignedRequest, error) {
+	s.logger.Debug(ctx, "Started", map[string]any{"bucket": bucket, "key": key})
+	request, err := s.clients.Presign.PresignPutObject(
+		ctx,
+		&s3.PutObjectInput{Bucket: aws.String(bucket), Key: aws.String(key), ContentType: aws.String(contentType)},
+		s3.WithPresignExpires(expires),
+	)
+	if err != nil {
+		s.logger.Error(ctx, err, "s3 presign put failed", map[string]any{"bucket": bucket, "key": key})
+		return PresignedRequest{}, err
+	}
+	s.logger.Debug(ctx, "Finished", map[string]any{"bucket": bucket, "key": key})
+	return presignedRequest(request), nil
+}
+
+func (s *s3Helper) PresignGet(ctx context.Context, bucket, key, contentDisposition string, expires time.Duration) (PresignedRequest, error) {
+	s.logger.Debug(ctx, "Started", map[string]any{"bucket": bucket, "key": key})
+	request, err := s.clients.Presign.PresignGetObject(
+		ctx,
+		&s3.GetObjectInput{Bucket: aws.String(bucket), Key: aws.String(key), ResponseContentDisposition: aws.String(contentDisposition)},
+		s3.WithPresignExpires(expires),
+	)
+	if err != nil {
+		s.logger.Error(ctx, err, "s3 presign get failed", map[string]any{"bucket": bucket, "key": key})
+		return PresignedRequest{}, err
+	}
+	s.logger.Debug(ctx, "Finished", map[string]any{"bucket": bucket, "key": key})
+	return presignedRequest(request), nil
+}
+
+func (s *s3Helper) Head(ctx context.Context, bucket, key string) (S3Object, error) {
+	s.logger.Debug(ctx, "Started", map[string]any{"bucket": bucket, "key": key})
+	output, err := s.clients.Client.HeadObject(ctx, &s3.HeadObjectInput{Bucket: aws.String(bucket), Key: aws.String(key)})
+	if err != nil {
+		var notFound *types.NotFound
+		if errors.As(err, &notFound) {
+			return S3Object{}, ErrObjectNotFound
+		}
+		s.logger.Error(ctx, err, "s3 head failed", map[string]any{"bucket": bucket, "key": key})
+		return S3Object{}, err
+	}
+	s.logger.Debug(ctx, "Finished", map[string]any{"bucket": bucket, "key": key})
+	return S3Object{ContentType: aws.ToString(output.ContentType), Size: aws.ToInt64(output.ContentLength)}, nil
+}
+
+func (s *s3Helper) Copy(ctx context.Context, bucket, sourceKey, destinationKey string) error {
+	s.logger.Debug(ctx, "Started", map[string]any{"bucket": bucket, "source": sourceKey, "destination": destinationKey})
+	input := &s3.CopyObjectInput{
+		Bucket:     aws.String(bucket),
+		Key:        aws.String(destinationKey),
+		CopySource: aws.String(copySource(bucket, sourceKey)),
+	}
+	if _, err := s.clients.Client.CopyObject(ctx, input); err != nil {
+		s.logger.Error(ctx, err, "s3 copy failed", map[string]any{"bucket": bucket, "source": sourceKey, "destination": destinationKey})
+		return err
+	}
+	s.logger.Debug(ctx, "Finished", map[string]any{"bucket": bucket, "source": sourceKey, "destination": destinationKey})
+	return nil
+}
+
+func (s *s3Helper) Delete(ctx context.Context, bucket, key string) error {
+	s.logger.Debug(ctx, "Started", map[string]any{"bucket": bucket, "key": key})
+	if _, err := s.clients.Client.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(bucket), Key: aws.String(key)}); err != nil {
+		s.logger.Error(ctx, err, "s3 delete failed", map[string]any{"bucket": bucket, "key": key})
+		return err
+	}
+	s.logger.Debug(ctx, "Finished", map[string]any{"bucket": bucket, "key": key})
+	return nil
+}
+
+func presignedRequest(request *v4.PresignedHTTPRequest) PresignedRequest {
+	headers := make(map[string]string, len(request.SignedHeader))
+	for name, values := range request.SignedHeader {
+		if strings.EqualFold(name, "Host") || len(values) == 0 {
+			continue
+		}
+		headers[http.CanonicalHeaderKey(name)] = values[0]
+	}
+	return PresignedRequest{Url: request.URL, Method: request.Method, Headers: headers}
+}
+
+func copySource(bucket, key string) string {
+	return strings.ReplaceAll(url.PathEscape(bucket+"/"+key), "%2F", "/")
+}

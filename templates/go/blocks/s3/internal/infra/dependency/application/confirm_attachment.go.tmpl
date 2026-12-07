@@ -1,0 +1,31 @@
+package application
+
+import (
+	"sync"
+
+	"[[.Module]]/internal/application/adapter"
+	"[[.Module]]/internal/application/service"
+	"[[.Module]]/internal/infra/dependency/integration"
+)
+
+var confirmAttachmentServiceOnce sync.Once
+var confirmAttachmentServiceInstance adapter.ConfirmAttachmentService
+
+func GetConfirmAttachmentService() adapter.ConfirmAttachmentService {
+	if confirmAttachmentServiceInstance == nil {
+		confirmAttachmentServiceOnce.Do(func() {
+			confirmAttachmentServiceInstance = service.NewConfirmAttachmentService(
+				integration.GetItemPersistence(),
+				integration.GetAttachmentPersistence(),
+				integration.GetAttachmentValidator(),
+				integration.GetAttachmentPersistence(),
+				integration.GetAttachmentPersistence(),
+				integration.GetItemPersistence(),
+[[- if has "sqs" "rabbitmq"]]
+				integration.GetItemPublisher(),
+[[- end]]
+			)
+		})
+	}
+	return confirmAttachmentServiceInstance
+}

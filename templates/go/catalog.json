@@ -179,6 +179,18 @@
       ]
     },
     {
+      "id": "s3",
+      "kind": "integration",
+      "status": "available",
+      "description": "Object storage for item attachments: presigned upload and download, confirm with head, copy and delete (in-process fake in BDD)",
+      "options": [],
+      "skills": [
+        "storage.md",
+        "mock-s3.md",
+        "pkg-aws-s3.md"
+      ]
+    },
+    {
       "id": "kafka-consumer",
       "kind": "entrypoint",
       "status": "planned",

@@ -1,0 +1,11 @@
+package usecase
+
+import (
+	"context"
+
+	"[[.Module]]/internal/domain/entity"
+)
+
+type PresignAttachmentDownload interface {
+	PresignDownload(ctx context.Context, key, contentDisposition string) (entity.AttachmentDownload, error)
+}

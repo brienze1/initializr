@@ -1,0 +1,6 @@
+[[- if and .Db.Owned .Db.Primary -]]
+ALTER TABLE items ADD COLUMN attachment_file_name VARCHAR(255) NULL;
+ALTER TABLE items ADD COLUMN attachment_content_type VARCHAR(255) NULL;
+ALTER TABLE items ADD COLUMN attachment_size BIGINT NULL;
+ALTER TABLE items ADD COLUMN attachment_uploaded_at [[if eq .Db.Kind "mysql"]]DATETIME(6)[[else]]TIMESTAMPTZ[[end]] NULL;
+[[ end -]]

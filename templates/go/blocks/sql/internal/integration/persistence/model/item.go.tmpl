@@ -7,11 +7,23 @@ import (
 )
 
 type Item struct {
+[[- if has "s3"]]
+	CreatedAt             time.Time  `json:"created_at"              gorm:"column:created_at;autoCreateTime:false"`
+	UpdatedAt             time.Time  `json:"updated_at"              gorm:"column:updated_at;autoUpdateTime:false"`
+	AttachmentFileName    *string    `json:"attachment_file_name"    gorm:"column:attachment_file_name"`
+	AttachmentContentType *string    `json:"attachment_content_type" gorm:"column:attachment_content_type"`
+	AttachmentSize        *int64     `json:"attachment_size"         gorm:"column:attachment_size"`
+	AttachmentUploadedAt  *time.Time `json:"attachment_uploaded_at"  gorm:"column:attachment_uploaded_at"`
+	Id                    string     `json:"id"                      gorm:"primaryKey;column:id"`
+	Name                  string     `json:"name"                    gorm:"column:name"`
+	Description           string     `json:"description"             gorm:"column:description"`
+[[- else]]
 	CreatedAt   time.Time `json:"created_at"  gorm:"column:created_at;autoCreateTime:false"`
 	UpdatedAt   time.Time `json:"updated_at"  gorm:"column:updated_at;autoUpdateTime:false"`
 	Id          string    `json:"id"          gorm:"primaryKey;column:id"`
 	Name        string    `json:"name"        gorm:"column:name"`
 	Description string    `json:"description" gorm:"column:description"`
+[[- end]]
 }
 
 func (Item) TableName() string {
@@ -19,6 +31,23 @@ func (Item) TableName() string {
 }
 
 func NewItem(item entity.Item) Item {
+[[- if has "s3"]]
+	model := Item{
+		Id:          item.Id,
+		Name:        item.Name,
+		Description: item.Description,
+		CreatedAt:   item.CreatedAt.UTC(),
+		UpdatedAt:   item.UpdatedAt.UTC(),
+	}
+	if item.HasAttachment() {
+		uploadedAt := item.Attachment.UploadedAt.UTC()
+		model.AttachmentFileName = &item.Attachment.FileName
+		model.AttachmentContentType = &item.Attachment.ContentType
+		model.AttachmentSize = &item.Attachment.Size
+		model.AttachmentUploadedAt = &uploadedAt
+	}
+	return model
+[[- else]]
 	return Item{
 		Id:          item.Id,
 		Name:        item.Name,
@@ -26,6 +55,7 @@ func NewItem(item entity.Item) Item {
 		CreatedAt:   item.CreatedAt.UTC(),
 		UpdatedAt:   item.UpdatedAt.UTC(),
 	}
+[[- end]]
 }
 
 func (i *Item) ToEntity() entity.Item {
@@ -35,5 +65,22 @@ func (i *Item) ToEntity() entity.Item {
 		Description: i.Description,
 		CreatedAt:   i.CreatedAt.UTC(),
 		UpdatedAt:   i.UpdatedAt.UTC(),
+[[- if has "s3"]]
+		Attachment:  i.attachment(),
+[[- end]]
 	}
 }
+[[- if has "s3"]]
+
+func (i *Item) attachment() *entity.Attachment {
+	if i.AttachmentFileName == nil {
+		return nil
+	}
+	return &entity.Attachment{
+		FileName:    *i.AttachmentFileName,
+		ContentType: *i.AttachmentContentType,
+		Size:        *i.AttachmentSize,
+		UploadedAt:  i.AttachmentUploadedAt.UTC(),
+	}
+}
+[[- end]]

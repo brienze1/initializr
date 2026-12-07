@@ -1,0 +1,42 @@
+package entity
+
+import (
+	"net/url"
+	"strings"
+	"time"
+	"unicode"
+
+	"[[.Module]]/pkg/timeutils"
+)
+
+type Attachment struct {
+	UploadedAt  time.Time
+	FileName    string
+	ContentType string
+	Size        int64
+}
+
+func NewAttachment(fileName string, object StoredObject) Attachment {
+	return Attachment{FileName: fileName, ContentType: object.ContentType, Size: object.Size, UploadedAt: timeutils.Now()}
+}
+
+func (a *Attachment) ContentDisposition() string {
+	return `attachment; filename="` + asciiFileName(a.FileName) + `"; filename*=UTF-8''` + url.PathEscape(a.FileName)
+}
+
+func AttachmentStagingKey(itemId, uploadId string) string {
+	return "uploads/" + itemId + "/" + uploadId
+}
+
+func AttachmentKey(itemId string) string {
+	return "items/" + itemId + "/attachment"
+}
+
+func asciiFileName(fileName string) string {
+	return strings.Map(func(character rune) rune {
+		if character > unicode.MaxASCII {
+			return '_'
+		}
+		return character
+	}, fileName)
+}
