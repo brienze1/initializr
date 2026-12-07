@@ -45,7 +45,12 @@ func (s *sqsConsumer[T]) consume(
 	record events.SQSMessage,
 	handler func(ctx context.Context, msg message.Message[T]) error,
 ) error {
-	attributes := stringAttributes(record.MessageAttributes)
+	attributes := make(map[string]string, len(record.MessageAttributes))
+	for name, attribute := range record.MessageAttributes {
+		if attribute.StringValue != nil {
+			attributes[name] = *attribute.StringValue
+		}
+	}
 	var payload T
 	if err := json.Unmarshal([]byte(record.Body), &payload); err != nil {
 		return errs.NonRetryableError(errs.BadRequestError("undecodable message body", "CON-03400"))
@@ -54,15 +59,5 @@ func (s *sqsConsumer[T]) consume(
 		s.attributesToContext(ctx, attributes),
 		message.Message[T]{Type: attributes[sqsTypeAttribute], Payload: payload, Attributes: attributes},
 	)
-}
-
-func stringAttributes(messageAttributes map[string]events.SQSMessageAttribute) map[string]string {
-	attributes := make(map[string]string, len(messageAttributes))
-	for name, attribute := range messageAttributes {
-		if attribute.StringValue != nil {
-			attributes[name] = *attribute.StringValue
-		}
-	}
-	return attributes
 }
 [[ end -]]

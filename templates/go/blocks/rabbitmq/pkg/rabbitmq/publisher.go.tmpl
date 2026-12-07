@@ -39,16 +39,20 @@ func (p *publisher) Publish(ctx context.Context, exchange string, publishings ..
 	if err := channel.Confirm(false); err != nil {
 		return err
 	}
-	if err := declareExchange(channel, exchange); err != nil {
+	if err := [[if has "worker"]]declareExchange(channel, exchange)[[else]]channel.ExchangeDeclare(exchange, amqp.ExchangeTopic, true, false, false, false, nil)[[end]]; err != nil {
 		return err
 	}
 	confirmations := make([]*amqp.DeferredConfirmation, 0, len(publishings))
 	for _, publishing := range publishings {
+		headers := make(amqp.Table, len(publishing.Headers))
+		for name, value := range publishing.Headers {
+			headers[name] = value
+		}
 		confirmation, err := channel.PublishWithDeferredConfirmWithContext(ctx, exchange, publishing.RoutingKey, false, false, amqp.Publishing{
 			ContentType:  contentType,
 			DeliveryMode: amqp.Persistent,
 			Type:         publishing.Type,
-			Headers:      table(publishing.Headers),
+			Headers:      headers,
 			Body:         publishing.Body,
 		})
 		if err != nil {
@@ -66,12 +70,4 @@ func (p *publisher) Publish(ctx context.Context, exchange string, publishings ..
 		}
 	}
 	return nil
-}
-
-func table(headers map[string]string) amqp.Table {
-	values := make(amqp.Table, len(headers))
-	for name, value := range headers {
-		values[name] = value
-	}
-	return values
 }

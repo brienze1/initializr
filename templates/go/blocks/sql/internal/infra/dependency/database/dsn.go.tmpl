@@ -1,3 +1,6 @@
+[[- $mysql := ""]][[$postgres := ""]]
+[[- range .Databases]][[if eq .Kind "mysql"]][[$mysql = print $mysql "x"]][[else]][[$postgres = print $postgres "x"]][[end]][[end]]
+[[- if or (has "mysql") (gt (len $postgres) 1) -]]
 package database
 
 import (
@@ -8,18 +11,7 @@ import (
 
 	"[[.Module]]/internal/infra/properties"
 )
-[[- if has "mysql"]]
-
-func mySqlDsn(config *properties.DbConnection) string {
-	dsn := config.User + ":" + config.Password + "@tcp(" + config.Host + ":" + config.Port + ")/" + config.Name + "?charset=utf8mb4&parseTime=True"
-	if config.Params != "" {
-		dsn += "&" + config.Params
-	}
-	if config.ConnectionAttributes {
-		dsn += "&connectionAttributes=" + connectionAttributes(config)
-	}
-	return dsn
-}
+[[- if eq $mysql "x"]]
 
 func connectionAttributes(config *properties.DbConnection) string {
 	attributes := []string{"program_name:" + config.ServiceName}
@@ -28,8 +20,24 @@ func connectionAttributes(config *properties.DbConnection) string {
 	}
 	return strings.Join(attributes, ",")
 }
+[[- else if has "mysql"]]
+
+func mySqlDsn(config *properties.DbConnection) string {
+	dsn := config.User + ":" + config.Password + "@tcp(" + config.Host + ":" + config.Port + ")/" + config.Name + "?charset=utf8mb4&parseTime=True"
+	if config.Params != "" {
+		dsn += "&" + config.Params
+	}
+	if config.ConnectionAttributes {
+		attributes := []string{"program_name:" + config.ServiceName}
+		if hostname, err := os.Hostname(); err == nil {
+			attributes = append(attributes, "host:"+hostname)
+		}
+		dsn += "&connectionAttributes=" + strings.Join(attributes, ",")
+	}
+	return dsn
+}
 [[- end]]
-[[- if has "postgres"]]
+[[- if gt (len $postgres) 1]]
 
 func postgresDsn(config *properties.DbConnection) string {
 	dsn := "host=" + config.Host + " port=" + config.Port + " user=" + config.User + " password=" + config.Password + " dbname=" + config.Name
@@ -38,4 +46,5 @@ func postgresDsn(config *properties.DbConnection) string {
 	}
 	return dsn
 }
+[[- end]]
 [[- end]]

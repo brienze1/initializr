@@ -262,6 +262,12 @@ A service MUST NOT depend on:
 
 ---
 
+### Rule 11: Single-Use Functions Are Inlined
+
+A private function or method called from exactly one place is written inline at its caller (architecture principle 12): a service's `Process` reads top to bottom, without jumping to a private helper used once. Keep a helper only when an exception of principle 12 applies (goroutine/`defer`/`recover()`, a per-case table, three or more nesting levels) or when two or more callers share it.
+
+---
+
 ## Code Examples
 
 ### Example 1 — Full service with orchestration

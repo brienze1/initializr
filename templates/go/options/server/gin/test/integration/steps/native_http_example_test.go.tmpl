@@ -8,8 +8,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	serverDependency "[[.Module]]/internal/infra/dependency/server"
 	"[[.Module]]/internal/infra/server/middleware"
-	"[[.Module]]/internal/infra/server/router"
 	"[[.Module]]/internal/integration/entrypoint/dto"
 	integrationMiddleware "[[.Module]]/internal/integration/entrypoint/middleware"
 )
@@ -21,62 +21,53 @@ const (
 
 var errNativeRejected = errors.New("rejected by a native handler")
 
-func nativeHttpExample(base router.NativeHttp, armed *atomic.Bool) router.NativeHttp {
-	example := base
-	example.Global = append(slices.Clone(base.Global), nativeGlobal(armed))
-	example.Authenticated = append(slices.Clone(base.Authenticated),
-		nativeTenant(armed),
-		middleware.GinMiddleware(integrationMiddleware.NewContextFromLocalsMiddleware(nativeTenantLocal)))
-	example.Route = func(requirement dto.RouteRequirement) []gin.HandlerFunc {
-		var handlers []gin.HandlerFunc
-		if base.Route != nil {
-			handlers = slices.Clone(base.Route(requirement))
-		}
-		return append(handlers, nativeRoute(armed, requirement))
-	}
-	return example
-}
+var nativeArmed atomic.Bool
 
-func nativeGlobal(armed *atomic.Bool) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		if !armed.Load() {
+func init() {
+	base := serverDependency.GetNativeHttp()
+	example := base
+	example.Global = append(slices.Clone(base.Global), func(c *gin.Context) {
+		if !nativeArmed.Load() {
 			return
 		}
 		c.Header("X-Native-Global", "on")
 		if c.GetHeader("X-Native-Global-Reject") == "true" {
 			rejectNative(c, "NATIVE-03403")
 		}
+	})
+	example.Authenticated = append(slices.Clone(base.Authenticated),
+		func(c *gin.Context) {
+			if !nativeArmed.Load() {
+				return
+			}
+			tenant := c.GetHeader("X-Native-Tenant")
+			if tenant == "" {
+				rejectNative(c, "NATIVE-01403")
+				return
+			}
+			c.Set(nativeTenantLocal, tenant)
+		},
+		middleware.GinMiddleware(integrationMiddleware.NewContextFromLocalsMiddleware(nativeTenantLocal)))
+	example.Route = func(requirement dto.RouteRequirement) []gin.HandlerFunc {
+		var handlers []gin.HandlerFunc
+		if base.Route != nil {
+			handlers = slices.Clone(base.Route(requirement))
+		}
+		return append(handlers, func(c *gin.Context) {
+				if !nativeArmed.Load() {
+					return
+				}
+				if slices.Contains(requirement.Tags, nativeStepUpTag) && c.GetHeader("X-Native-Step-Up") != "true" {
+					rejectNative(c, "NATIVE-02403")
+					return
+				}
+				c.Header("X-Native-Scope", requirement.Scope)
+				if tenant, found := integrationMiddleware.LocalFromContext(c.Request.Context(), nativeTenantLocal).(string); found {
+					c.Header("X-Native-Tenant-Seen", tenant)
+				}
+			})
 	}
-}
-
-func nativeTenant(armed *atomic.Bool) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		if !armed.Load() {
-			return
-		}
-		tenant := c.GetHeader("X-Native-Tenant")
-		if tenant == "" {
-			rejectNative(c, "NATIVE-01403")
-			return
-		}
-		c.Set(nativeTenantLocal, tenant)
-	}
-}
-
-func nativeRoute(armed *atomic.Bool, requirement dto.RouteRequirement) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		if !armed.Load() {
-			return
-		}
-		if slices.Contains(requirement.Tags, nativeStepUpTag) && c.GetHeader("X-Native-Step-Up") != "true" {
-			rejectNative(c, "NATIVE-02403")
-			return
-		}
-		c.Header("X-Native-Scope", requirement.Scope)
-		if tenant, found := integrationMiddleware.LocalFromContext(c.Request.Context(), nativeTenantLocal).(string); found {
-			c.Header("X-Native-Tenant-Seen", tenant)
-		}
-	}
+	serverDependency.SetNativeHttp(example)
 }
 
 func rejectNative(c *gin.Context, code string) {

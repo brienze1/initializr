@@ -404,6 +404,22 @@ lines and more names make code harder to read, not easier. Queries and log field
 Rule 13, pkg-logger Key Rules). Names fixed by an external protocol or configuration — an API version, a header, a
 content type, a timeout or TTL — are not fragments and may stay constants.
 
+The same holds for functions and methods.
+A function or method called from exactly one place is written inline at its caller — route handlers are closures
+inside `Handle(...)`, a constructor's literal sits where it is built, a helper's body sits where it runs. "It gives the code a nice name" is not a reason to keep it. A private function stays only
+when one of these applies:
+
+- it runs on its own goroutine or as a `defer`, or its body calls `recover()`;
+- it is one of a set of parallel per-case functions picked by a switch, a table or a registration list (step
+  functions passed to `ctx.Step`, the `register*Steps` calls, a template's function map);
+- inlining it would nest the code three or more levels deep;
+- it is called from two or more places (`getItem`, shared by the public and the internal item routes).
+
+A body that only `defer`s a release is inlined: release explicitly on every path, or wrap the body in a function
+literal called in place when the deferred call must cover several returns. The shipped check
+`test/unit/architecture/single_use_test.go` (run by `make unit` and `make validate`) fails on an unexported function
+or method referenced from exactly one place where none of these applies, naming its file and line.
+
 ### 13. Port Behaviour, Never Copy Legacy Code
 When a service is rebuilt from a legacy one, the legacy code is the reference for **what** happens — rows, contracts,
 messages — never for **how** the code is shaped. Do not copy its repositories, function names, signatures or SQL

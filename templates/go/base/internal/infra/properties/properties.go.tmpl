@@ -233,6 +233,43 @@ type scheduledJob struct {
 [[- end]]
 
 func Properties() *properties {
+[[- $sharedDuration := or (eq (option "auth") "jwt") .Databases (has "http-client") (has "s3") (and (has "worker") (or (has "rabbitmq") (has "redis")))]]
+[[- if not $sharedDuration]]
+	shutdownTimeout, err := time.ParseDuration(os.Getenv("SHUTDOWN_TIMEOUT"))
+	if err != nil {
+		shutdownTimeout = 10 * time.Second
+	}
+[[- end]]
+[[- if has "otel"]]
+	samplerRatio, err := strconv.ParseFloat(os.Getenv("OTEL_TRACES_SAMPLER_ARG"), 64)
+	if err != nil {
+		samplerRatio = 1.0
+	}
+[[- end]]
+[[- if has "email"]]
+	notifyTo := []string{}
+	for _, item := range strings.Split(os.Getenv("EMAIL_NOTIFY_TO"), ",") {
+		if trimmed := strings.TrimSpace(item); trimmed != "" {
+			notifyTo = append(notifyTo, trimmed)
+		}
+	}
+[[- end]]
+[[- if has "s3"]]
+	s3UsePathStyle, err := strconv.ParseBool(os.Getenv("S3_USE_PATH_STYLE"))
+	if err != nil {
+		s3UsePathStyle = [[not (has "lambda")]]
+	}
+	maxAttachmentSize, err := strconv.ParseInt(os.Getenv("ATTACHMENTS_MAX_SIZE"), 10, 64)
+	if err != nil || maxAttachmentSize <= 0 {
+		maxAttachmentSize = 10485760
+	}
+	allowedContentTypes := make([]string, 0)
+	for _, part := range strings.Split(getEnv("ATTACHMENTS_ALLOWED_CONTENT_TYPES", "application/pdf,image/png,image/jpeg,text/plain"), ",") {
+		if trimmed := strings.TrimSpace(part); trimmed != "" {
+			allowedContentTypes = append(allowedContentTypes, trimmed)
+		}
+	}
+[[- end]]
 	return &properties{
 		Application: &application{
 			Port:            getEnv("PORT", "8080"),
@@ -242,7 +279,11 @@ func Properties() *properties {
 [[- else if has "lambda"]]
 			RunMode:         getEnv("RUN_MODE", "api"),
 [[- end]]
+[[- if $sharedDuration]]
 			ShutdownTimeout: parseDuration(os.Getenv("SHUTDOWN_TIMEOUT"), 10*time.Second),
+[[- else]]
+			ShutdownTimeout: shutdownTimeout,
+[[- end]]
 		},
 		Internal: &internal{
 			ApiKeyHeader: getEnv("INTERNAL_API_KEY_HEADER", "X-Api-Key"),
@@ -262,11 +303,39 @@ func Properties() *properties {
 			KeysTtl:  parseDuration(os.Getenv("JWKS_CACHE_TTL"), 10*time.Minute),
 		},
 [[- end]]
+[[- if eq (len .DynamoDbs) 1]]
+[[- range .DynamoDbs]]
+		[[.Title]]DynamoDb: &DynamoDbConnection{
+			Region:      getEnv("[[.Env]]_REGION", "us-east-1"),
+			EndpointUrl: os.Getenv("[[.Env]]_ENDPOINT_URL"),
+			Table:       getEnv("[[.Env]]_TABLE", "[[$.Name]]-[[.Name]]"),
+		},
+[[- end]]
+[[- else]]
 [[- range .DynamoDbs]]
 		[[.Title]]DynamoDb: dynamoDbConnection("[[.Env]]", "[[$.Name]]-[[.Name]]"),
 [[- end]]
+[[- end]]
+[[- if eq (len .Databases) 1]]
+[[- range .Databases]]
+		[[.Title]]Db: &DbConnection{
+			Host:                 getEnv("[[.Env]]_HOST", "localhost"),
+			Port:                 getEnv("[[.Env]]_PORT", "[[if eq .Kind "mysql"]]3306[[else]]5432[[end]]"),
+			User:                 getEnv("[[.Env]]_USER", "app"),
+			Password:             getEnv("[[.Env]]_PASSWORD", "app"),
+			Name:                 getEnv("[[.Env]]_NAME", "[[$.Name]]"),
+			Params:               getEnv("[[.Env]]_PARAMS", "[[if ne .Kind "mysql"]]sslmode=disable[[end]]"),
+			ServiceName:          getEnv("SERVICE_NAME", "[[$.Name]]"),
+			ConnMaxLifetime:      parseDuration(os.Getenv("[[.Env]]_CONN_MAX_LIFETIME"), 30*time.Minute),
+			MaxOpenConns:         parseInt(os.Getenv("[[.Env]]_MAX_OPEN_CONNS"), 10),
+			MaxIdleConns:         parseInt(os.Getenv("[[.Env]]_MAX_IDLE_CONNS"), 5),
+			ConnectionAttributes: os.Getenv("[[.Env]]_CONNECTION_ATTRIBUTES") != "false",
+		},
+[[- end]]
+[[- else]]
 [[- range .Databases]]
 		[[.Title]]Db: dbConnection("[[.Env]]", [[if eq .Kind "mysql"]]"3306", ""[[else]]"5432", "sslmode=disable"[[end]]),
+[[- end]]
 [[- end]]
 [[- if has "redis"]]
 		Redis: &redis{
@@ -282,7 +351,7 @@ func Properties() *properties {
 [[- end]]
 [[- if has "s3"]]
 			S3EndpointUrl:  getEnv("S3_ENDPOINT_URL", "[[if not (has "lambda")]]http://localhost:9100[[end]]"),
-			S3UsePathStyle: parseBool(os.Getenv("S3_USE_PATH_STYLE"), [[not (has "lambda")]]),
+			S3UsePathStyle: s3UsePathStyle,
 [[- end]]
 		},
 [[- end]]
@@ -291,8 +360,8 @@ func Properties() *properties {
 			Bucket:              getEnv("ATTACHMENTS_BUCKET", "[[.Name]]-attachments"),
 			UploadUrlTtl:        parseTtl(os.Getenv("ATTACHMENTS_UPLOAD_URL_TTL"), 5*time.Minute),
 			DownloadUrlTtl:      parseTtl(os.Getenv("ATTACHMENTS_DOWNLOAD_URL_TTL"), time.Minute),
-			MaxSize:             parsePositiveInt64(os.Getenv("ATTACHMENTS_MAX_SIZE"), 10485760),
-			AllowedContentTypes: parseList(getEnv("ATTACHMENTS_ALLOWED_CONTENT_TYPES", "application/pdf,image/png,image/jpeg,text/plain")),
+			MaxSize:             maxAttachmentSize,
+			AllowedContentTypes: allowedContentTypes,
 		},
 [[- end]]
 [[- if has "http-client"]]
@@ -309,7 +378,12 @@ func Properties() *properties {
 			ItemsEventsExchange: getEnv("ITEMS_EVENTS_EXCHANGE", "items.events"),
 [[- if has "worker"]]
 			ItemsCommandsQueue:  getEnv("ITEMS_COMMANDS_QUEUE", "items.commands"),
-			ItemsCommands:       newQueueConsumer("ITEMS_COMMANDS"),
+			ItemsCommands: &queueConsumer{
+				Prefetch:    parseInt(os.Getenv("ITEMS_COMMANDS_PREFETCH"), 10),
+				Concurrency: parseInt(os.Getenv("ITEMS_COMMANDS_CONCURRENCY"), 1),
+				MaxRetries:  parseInt(os.Getenv("ITEMS_COMMANDS_MAX_RETRIES"), 3),
+				RetryDelay:  parseDuration(os.Getenv("ITEMS_COMMANDS_RETRY_DELAY"), 5*time.Second),
+			},
 [[- end]]
 		},
 [[- end]]
@@ -320,14 +394,20 @@ func Properties() *properties {
 [[- end]]
 [[- if has "worker"]]
 		Jobs: &jobs{
-			CountItems: newScheduledJob("JOB_COUNT_ITEMS", "*/5 * * * *"[[if has "redis"]], 4*time.Minute[[end]]),
+			CountItems: &scheduledJob{
+				Schedule:    getEnv("JOB_COUNT_ITEMS_SCHEDULE", "*/5 * * * *"),
+[[- if has "redis"]]
+				LockTtl:     parseDuration(os.Getenv("JOB_COUNT_ITEMS_LOCK_TTL"), 4*time.Minute),
+				OnLockError: getEnv("JOB_COUNT_ITEMS_ON_LOCK_ERROR", "fail-open"),
+[[- end]]
+			},
 		},
 [[- end]]
 [[- if has "otel"]]
 		Telemetry: &telemetry{
 			ExporterEndpoint: getEnv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://localhost:4318"),
 			Sampler:          getEnv("OTEL_TRACES_SAMPLER", "parentbased_traceidratio"),
-			SamplerRatio:     parseFloat(os.Getenv("OTEL_TRACES_SAMPLER_ARG"), 1.0),
+			SamplerRatio:     samplerRatio,
 			Environment:      getEnv("DEPLOYMENT_ENVIRONMENT", "local"),
 			ServiceVersion:   version,
 		},
@@ -335,7 +415,7 @@ func Properties() *properties {
 [[- if has "email"]]
 		Email: &email{
 			From:     os.Getenv("EMAIL_FROM"),
-			NotifyTo: splitList(os.Getenv("EMAIL_NOTIFY_TO")),
+			NotifyTo: notifyTo,
 		},
 [[- if eq (option "email-provider") "smtp"]]
 		Smtp: &smtp{
@@ -360,19 +440,7 @@ func getEnv(name, fallback string) string {
 	}
 	return fallback
 }
-[[- if has "email"]]
-
-func splitList(value string) []string {
-	values := []string{}
-	for _, item := range strings.Split(value, ",") {
-		if trimmed := strings.TrimSpace(item); trimmed != "" {
-			values = append(values, trimmed)
-		}
-	}
-	return values
-}
-[[- end]]
-[[- if .Databases]]
+[[- if gt (len .Databases) 1]]
 
 func dbConnection(prefix, defaultPort, defaultParams string) *DbConnection {
 	return &DbConnection{
@@ -391,36 +459,13 @@ func dbConnection(prefix, defaultPort, defaultParams string) *DbConnection {
 }
 
 [[- end]]
-[[- if .DynamoDbs]]
+[[- if gt (len .DynamoDbs) 1]]
 
 func dynamoDbConnection(prefix, defaultTable string) *DynamoDbConnection {
 	return &DynamoDbConnection{
 		Region:      getEnv(prefix+"_REGION", "us-east-1"),
 		EndpointUrl: os.Getenv(prefix + "_ENDPOINT_URL"),
 		Table:       getEnv(prefix+"_TABLE", defaultTable),
-	}
-}
-[[- end]]
-[[- if has "worker"]]
-[[- if has "rabbitmq"]]
-
-func newQueueConsumer(prefix string) *queueConsumer {
-	return &queueConsumer{
-		Prefetch:    parseInt(os.Getenv(prefix+"_PREFETCH"), 10),
-		Concurrency: parseInt(os.Getenv(prefix+"_CONCURRENCY"), 1),
-		MaxRetries:  parseInt(os.Getenv(prefix+"_MAX_RETRIES"), 3),
-		RetryDelay:  parseDuration(os.Getenv(prefix+"_RETRY_DELAY"), 5*time.Second),
-	}
-}
-[[- end]]
-
-func newScheduledJob(prefix, defaultSchedule string[[if has "redis"]], defaultLockTtl time.Duration[[end]]) *scheduledJob {
-	return &scheduledJob{
-		Schedule:    getEnv(prefix+"_SCHEDULE", defaultSchedule),
-[[- if has "redis"]]
-		LockTtl:     parseDuration(os.Getenv(prefix+"_LOCK_TTL"), defaultLockTtl),
-		OnLockError: getEnv(prefix+"_ON_LOCK_ERROR", "fail-open"),
-[[- end]]
 	}
 }
 [[- end]]
@@ -436,22 +481,6 @@ func parseInt(value string, fallback int) int {
 [[- end]]
 [[- if has "s3"]]
 
-func parseBool(value string, fallback bool) bool {
-	parsed, err := strconv.ParseBool(value)
-	if err != nil {
-		return fallback
-	}
-	return parsed
-}
-
-func parsePositiveInt64(value string, fallback int64) int64 {
-	parsed, err := strconv.ParseInt(value, 10, 64)
-	if err != nil || parsed <= 0 {
-		return fallback
-	}
-	return parsed
-}
-
 func parseTtl(value string, fallback time.Duration) time.Duration {
 	parsed := parseDuration(value, fallback)
 	if parsed <= 0 || parsed > 7*24*time.Hour {
@@ -460,26 +489,8 @@ func parseTtl(value string, fallback time.Duration) time.Duration {
 	return parsed
 }
 
-func parseList(value string) []string {
-	values := make([]string, 0)
-	for _, part := range strings.Split(value, ",") {
-		if trimmed := strings.TrimSpace(part); trimmed != "" {
-			values = append(values, trimmed)
-		}
-	}
-	return values
-}
 [[- end]]
-[[- if has "otel"]]
-
-func parseFloat(value string, fallback float64) float64 {
-	parsed, err := strconv.ParseFloat(value, 64)
-	if err != nil {
-		return fallback
-	}
-	return parsed
-}
-[[- end]]
+[[- if $sharedDuration]]
 
 func parseDuration(value string, fallback time.Duration) time.Duration {
 	parsed, err := time.ParseDuration(value)
@@ -488,3 +499,4 @@ func parseDuration(value string, fallback time.Duration) time.Duration {
 	}
 	return parsed
 }
+[[- end]]

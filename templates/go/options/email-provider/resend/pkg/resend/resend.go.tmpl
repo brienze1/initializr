@@ -44,19 +44,11 @@ func Resend(api Api, logger loggerAdapter) Helper {
 
 func (h *helper) Send(ctx context.Context, email Email) error {
 	h.logger.Debug(ctx, "Started", map[string]any{"recipients": len(email.To)})
-	if _, err := h.api.SendWithContext(ctx, request(email)); err != nil {
-		return err
-	}
-	h.logger.Debug(ctx, "Finished", map[string]any{"recipients": len(email.To)})
-	return nil
-}
-
-func request(email Email) *resendSdk.SendEmailRequest {
 	tags := make([]resendSdk.Tag, 0, len(email.Tags))
 	for _, tag := range email.Tags {
 		tags = append(tags, resendSdk.Tag{Name: tag.Name, Value: tag.Value})
 	}
-	return &resendSdk.SendEmailRequest{
+	if _, err := h.api.SendWithContext(ctx, &resendSdk.SendEmailRequest{
 		From:    email.From,
 		To:      email.To,
 		Subject: email.Subject,
@@ -64,5 +56,9 @@ func request(email Email) *resendSdk.SendEmailRequest {
 		Html:    email.Html,
 		ReplyTo: email.ReplyTo,
 		Tags:    tags,
+	}); err != nil {
+		return err
 	}
+	h.logger.Debug(ctx, "Finished", map[string]any{"recipients": len(email.To)})
+	return nil
 }

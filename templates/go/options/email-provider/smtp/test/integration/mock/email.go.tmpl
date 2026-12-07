@@ -39,9 +39,42 @@ func (e *EmailClient) SendMail(_ context.Context, from string, to []string, mess
 	if e.failure != nil {
 		return e.failure
 	}
-	sent, err := parseEmail(from, to, message)
+	parsed, err := mail.ReadMessage(bytes.NewReader(message))
 	if err != nil {
 		return err
+	}
+	subject, err := new(mime.WordDecoder).DecodeHeader(parsed.Header.Get("Subject"))
+	if err != nil {
+		return err
+	}
+	sent := SentEmail{From: from, To: to, ReplyTo: parsed.Header.Get("Reply-To"), Subject: subject, Tags: map[string]string{}}
+	for name, values := range parsed.Header {
+		if strings.HasPrefix(name, tagHeaderPrefix) {
+			sent.Tags[strings.ToLower(strings.TrimPrefix(name, tagHeaderPrefix))] = values[0]
+		}
+	}
+	_, params, err := mime.ParseMediaType(parsed.Header.Get("Content-Type"))
+	if err != nil {
+		return err
+	}
+	reader := multipart.NewReader(parsed.Body, params["boundary"])
+	for {
+		part, err := reader.NextPart()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return err
+		}
+		content, err := io.ReadAll(part)
+		if err != nil {
+			return err
+		}
+		if strings.HasPrefix(part.Header.Get("Content-Type"), "text/html") {
+			sent.Html = string(content)
+		} else {
+			sent.Text = string(content)
+		}
 	}
 	e.sent = append(e.sent, sent)
 	return nil
@@ -64,44 +97,4 @@ func (e *EmailClient) Reset() {
 	defer e.mu.Unlock()
 	e.failure = nil
 	e.sent = nil
-}
-
-func parseEmail(from string, to []string, message []byte) (SentEmail, error) {
-	parsed, err := mail.ReadMessage(bytes.NewReader(message))
-	if err != nil {
-		return SentEmail{}, err
-	}
-	subject, err := new(mime.WordDecoder).DecodeHeader(parsed.Header.Get("Subject"))
-	if err != nil {
-		return SentEmail{}, err
-	}
-	sent := SentEmail{From: from, To: to, ReplyTo: parsed.Header.Get("Reply-To"), Subject: subject, Tags: map[string]string{}}
-	for name, values := range parsed.Header {
-		if strings.HasPrefix(name, tagHeaderPrefix) {
-			sent.Tags[strings.ToLower(strings.TrimPrefix(name, tagHeaderPrefix))] = values[0]
-		}
-	}
-	_, params, err := mime.ParseMediaType(parsed.Header.Get("Content-Type"))
-	if err != nil {
-		return SentEmail{}, err
-	}
-	reader := multipart.NewReader(parsed.Body, params["boundary"])
-	for {
-		part, err := reader.NextPart()
-		if err == io.EOF {
-			return sent, nil
-		}
-		if err != nil {
-			return SentEmail{}, err
-		}
-		content, err := io.ReadAll(part)
-		if err != nil {
-			return SentEmail{}, err
-		}
-		if strings.HasPrefix(part.Header.Get("Content-Type"), "text/html") {
-			sent.Html = string(content)
-		} else {
-			sent.Text = string(content)
-		}
-	}
 }

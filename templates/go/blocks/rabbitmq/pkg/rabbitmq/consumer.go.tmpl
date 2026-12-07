@@ -101,7 +101,90 @@ func (c *consumer) setStatus(status string) {
 func (c *consumer) run(ctx context.Context, handler Handler) {
 	defer close(c.done)
 	for {
-		if err := c.consume(ctx, handler); err != nil {
+		err := func() error {
+			channel, err := c.connection.channel()
+			if err != nil {
+				return err
+			}
+			defer channel.Close()
+			if err := declareExchange(channel, c.config.Queue); err != nil {
+				return err
+			}
+			queues := []struct {
+				arguments amqp.Table
+				name      string
+			}{
+				{
+					name:      c.config.Queue,
+					arguments: amqp.Table{"x-dead-letter-exchange": "", "x-dead-letter-routing-key": c.config.Queue + deadLetterSuffix},
+				},
+				{
+					name: c.config.Queue + retrySuffix,
+					arguments: amqp.Table{
+						"x-message-ttl":             c.config.RetryDelay.Milliseconds(),
+						"x-dead-letter-exchange":    "",
+						"x-dead-letter-routing-key": c.config.Queue,
+					},
+				},
+				{name: c.config.Queue + deadLetterSuffix},
+			}
+			for _, queue := range queues {
+				if _, err := channel.QueueDeclare(queue.name, true, false, false, false, queue.arguments); err != nil {
+					return err
+				}
+			}
+			if err := channel.QueueBind(c.config.Queue, "#", c.config.Queue, false, nil); err != nil {
+				return err
+			}
+			if err := channel.Qos(c.config.Prefetch, 0, false); err != nil {
+				return err
+			}
+			deliveries, err := channel.Consume(c.config.Queue, c.config.Queue, false, false, false, false, nil)
+			if err != nil {
+				return err
+			}
+			closed := channel.NotifyClose(make(chan *amqp.Error, 1))
+			c.setStatus(StatusRunning)
+			var workers sync.WaitGroup
+			for range max(c.config.Concurrency, 1) {
+				workers.Go(func() {
+					for delivery := range deliveries {
+						retryCount := retryCount(delivery.Headers)
+						outcome := safeOutcome(
+							ctx,
+							handler,
+							Delivery{Headers: headers(delivery.Headers), Body: delivery.Body, Type: delivery.Type, RetryCount: retryCount},
+						)
+						if outcome == Retry && retryCount >= c.config.MaxRetries {
+							outcome = DeadLetter
+						}
+						var err error
+						switch outcome {
+						case Ack:
+							err = delivery.Ack(false)
+						case Retry:
+							err = c.retry(ctx, channel, delivery, retryCount+1)
+						default:
+							err = delivery.Nack(false, false)
+						}
+						if err != nil {
+							c.logger.Error(ctx, err, "rabbitmq settlement failed", map[string]any{"queue": c.config.Queue})
+						}
+					}
+				})
+			}
+			select {
+			case <-c.stop:
+				err = channel.Cancel(c.config.Queue, false)
+			case reason := <-closed:
+				if reason != nil {
+					err = reason
+				}
+			}
+			workers.Wait()
+			return err
+		}()
+		if err != nil {
 			c.logger.Error(ctx, err, "rabbitmq consumer interrupted", map[string]any{"queue": c.config.Queue})
 		}
 		c.setStatus(StatusReconnecting)
@@ -112,68 +195,6 @@ func (c *consumer) run(ctx context.Context, handler Handler) {
 			return
 		case <-timer.C:
 		}
-	}
-}
-
-func (c *consumer) consume(ctx context.Context, handler Handler) error {
-	channel, err := c.connection.channel()
-	if err != nil {
-		return err
-	}
-	defer channel.Close()
-	if err := declareQueue(channel, c.config); err != nil {
-		return err
-	}
-	if err := channel.Qos(c.config.Prefetch, 0, false); err != nil {
-		return err
-	}
-	deliveries, err := channel.Consume(c.config.Queue, c.config.Queue, false, false, false, false, nil)
-	if err != nil {
-		return err
-	}
-	closed := channel.NotifyClose(make(chan *amqp.Error, 1))
-	c.setStatus(StatusRunning)
-	var workers sync.WaitGroup
-	for range max(c.config.Concurrency, 1) {
-		workers.Go(func() {
-			for delivery := range deliveries {
-				c.handle(ctx, channel, delivery, handler)
-			}
-		})
-	}
-	select {
-	case <-c.stop:
-		err = channel.Cancel(c.config.Queue, false)
-	case reason := <-closed:
-		if reason != nil {
-			err = reason
-		}
-	}
-	workers.Wait()
-	return err
-}
-
-func (c *consumer) handle(ctx context.Context, channel *amqp.Channel, delivery amqp.Delivery, handler Handler) {
-	retryCount := retryCount(delivery.Headers)
-	outcome := safeOutcome(
-		ctx,
-		handler,
-		Delivery{Headers: headers(delivery.Headers), Body: delivery.Body, Type: delivery.Type, RetryCount: retryCount},
-	)
-	if outcome == Retry && retryCount >= c.config.MaxRetries {
-		outcome = DeadLetter
-	}
-	var err error
-	switch outcome {
-	case Ack:
-		err = delivery.Ack(false)
-	case Retry:
-		err = c.retry(ctx, channel, delivery, retryCount+1)
-	default:
-		err = delivery.Nack(false, false)
-	}
-	if err != nil {
-		c.logger.Error(ctx, err, "rabbitmq settlement failed", map[string]any{"queue": c.config.Queue})
 	}
 }
 

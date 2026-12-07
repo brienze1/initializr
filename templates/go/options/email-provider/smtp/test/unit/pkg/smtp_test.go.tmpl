@@ -72,7 +72,27 @@ func TestSmtpSendComposesAMultipartAlternativeMessage(t *testing.T) {
 			t.Fatalf("header %s = %q, want %q", name, got, want)
 		}
 	}
-	parts := readParts(t, message)
+	_, params, err := mime.ParseMediaType(message.Header.Get("Content-Type"))
+	if err != nil {
+		t.Fatalf("ParseMediaType() = %v", err)
+	}
+	parts := map[string]string{}
+	reader := multipart.NewReader(message.Body, params["boundary"])
+	for {
+		part, err := reader.NextPart()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatalf("NextPart() = %v", err)
+		}
+		content, err := io.ReadAll(part)
+		if err != nil {
+			t.Fatalf("ReadAll() = %v", err)
+		}
+		contentType, _, _ := mime.ParseMediaType(part.Header.Get("Content-Type"))
+		parts[contentType] = string(content)
+	}
 	if parts["text/plain"] != "plain body" || parts["text/html"] != "<p>html body</p>" {
 		t.Fatalf("parts = %v, want the text and the HTML body", parts)
 	}
@@ -97,30 +117,5 @@ func TestSmtpSendReturnsTheClientError(t *testing.T) {
 	err := smtp.Smtp(&smtpApi{err: failure}, silentLogger{}).Send(context.Background(), smtpEmail("subject"))
 	if !errors.Is(err, failure) {
 		t.Fatalf("Send() = %v, want %v", err, failure)
-	}
-}
-
-func readParts(t *testing.T, message *mail.Message) map[string]string {
-	t.Helper()
-	_, params, err := mime.ParseMediaType(message.Header.Get("Content-Type"))
-	if err != nil {
-		t.Fatalf("ParseMediaType() = %v", err)
-	}
-	parts := map[string]string{}
-	reader := multipart.NewReader(message.Body, params["boundary"])
-	for {
-		part, err := reader.NextPart()
-		if err == io.EOF {
-			return parts
-		}
-		if err != nil {
-			t.Fatalf("NextPart() = %v", err)
-		}
-		content, err := io.ReadAll(part)
-		if err != nil {
-			t.Fatalf("ReadAll() = %v", err)
-		}
-		contentType, _, _ := mime.ParseMediaType(part.Header.Get("Content-Type"))
-		parts[contentType] = string(content)
 	}
 }

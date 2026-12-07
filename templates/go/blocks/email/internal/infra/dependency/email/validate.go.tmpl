@@ -2,6 +2,7 @@ package email
 
 import (
 	"errors"
+	"strings"
 
 	"[[.Module]]/internal/infra/properties"
 )
@@ -13,7 +14,7 @@ func Validate() error {
 		value string
 	}{
 		{name: "EMAIL_FROM", value: props.Email.From},
-		{name: "EMAIL_NOTIFY_TO", value: firstOrEmpty(props.Email.NotifyTo)},
+		{name: "EMAIL_NOTIFY_TO", value: strings.Join(props.Email.NotifyTo, ",")},
 [[- if eq (option "email-provider") "smtp"]]
 		{name: "SMTP_HOST", value: props.Smtp.Host},
 [[- else]]
@@ -26,11 +27,4 @@ func Validate() error {
 		}
 	}
 	return nil
-}
-
-func firstOrEmpty(values []string) string {
-	if len(values) == 0 {
-		return ""
-	}
-	return values[0]
 }

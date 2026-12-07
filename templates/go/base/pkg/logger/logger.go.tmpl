@@ -55,7 +55,16 @@ func Debug(ctx context.Context, message string, metadata ...any) {
 }
 
 func write(ctx context.Context, messageLevel level, levelName, message, exception string, metadata []any) {
-	if configuredLevel() < messageLevel {
+	configuredLevel := levelInfo
+	switch strings.ToUpper(os.Getenv("LOG_LEVEL")) {
+	case "OFF":
+		configuredLevel = levelOff
+	case "ERROR":
+		configuredLevel = levelError
+	case "DEBUG", "TRACE":
+		configuredLevel = levelDebug
+	}
+	if configuredLevel < messageLevel {
 		return
 	}
 [[- if has "otel"]]
@@ -92,17 +101,4 @@ func write(ctx context.Context, messageLevel level, levelName, message, exceptio
 	outputMutex.Lock()
 	defer outputMutex.Unlock()
 	_, _ = os.Stdout.Write(append(encoded, '\n'))
-}
-
-func configuredLevel() level {
-	switch strings.ToUpper(os.Getenv("LOG_LEVEL")) {
-	case "OFF":
-		return levelOff
-	case "ERROR":
-		return levelError
-	case "DEBUG", "TRACE":
-		return levelDebug
-	default:
-		return levelInfo
-	}
 }

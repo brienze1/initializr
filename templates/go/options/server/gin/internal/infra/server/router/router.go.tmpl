@@ -7,7 +7,9 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"[[.Module]]/internal/infra/server/middleware"
+[[- if or (has "worker") (eq (option "deploy") "lambda-cloudformation")]]
 	"[[.Module]]/internal/integration/adapter"
+[[- end]]
 	integrationMiddleware "[[.Module]]/internal/integration/entrypoint/middleware"
 	"[[.Module]]/internal/integration/entrypoint/route"
 [[- if has "worker"]]
@@ -73,9 +75,21 @@ func (r *router) Route() http.Handler {
 	}
 [[- end]]
 
+[[- if has "worker"]]
 	r.routes.Register(r.bind(app))
+[[- else]]
+	r.routes.Register(&ginRoutes{
+		router: app,
+		native: r.native.Route,
+		groups: map[string][]gin.HandlerFunc{
+			"/v1":          r.native.Authenticated,
+			"/internal/v1": r.native.Internal,
+		},
+	})
+[[- end]]
 	return app
 }
+[[- if has "worker"]]
 
 func (r *router) bind(app gin.IRouter) adapter.Router {
 	return &ginRoutes{
@@ -87,3 +101,4 @@ func (r *router) bind(app gin.IRouter) adapter.Router {
 		},
 	}
 }
+[[- end]]

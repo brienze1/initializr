@@ -29,15 +29,29 @@ func (i *item) Register(v1 adapter.Router) {
 
 	items.Post("").
 		WithMiddlewares(i.scope.Validate(scopeItemsWrite), i.payload.Validate("ITM-01400", dto.CreateItem{})).
-		Handle(i.create)
+		Handle(func(ctx adapter.MiddlewareContext) error {
+			response, err := i.controller.Create(ctx.Context(), *ctx.Locals("CreateItem").(*dto.CreateItem))
+			if err != nil {
+				return err
+			}
+			return ctx.Status(http.StatusCreated).JSON(response)
+		})
 
 	items.Get("").
 		WithMiddlewares(i.scope.Validate(scopeItemsRead)).
-		Handle(i.list)
+		Handle(func(ctx adapter.MiddlewareContext) error {
+			response, err := i.controller.List(ctx.Context())
+			if err != nil {
+				return err
+			}
+			return ctx.Status(http.StatusOK).JSON(response)
+		})
 
 	items.Get("/:id").
 		WithMiddlewares(i.scope.Validate(scopeItemsRead), i.path.Validate("ITM-02400", vartype.UUID, "id")).
-		Handle(i.get)
+		Handle(func(ctx adapter.MiddlewareContext) error {
+			return getItem(ctx, i.controller)
+		})
 
 	items.Put("/:id").
 		WithMiddlewares(
@@ -45,48 +59,22 @@ func (i *item) Register(v1 adapter.Router) {
 			i.path.Validate("ITM-03400", vartype.UUID, "id"),
 			i.payload.Validate("ITM-04400", dto.UpdateItem{}),
 		).
-		Handle(i.update)
+		Handle(func(ctx adapter.MiddlewareContext) error {
+			response, err := i.controller.Update(ctx.Context(), ctx.Locals("id").(string), *ctx.Locals("UpdateItem").(*dto.UpdateItem))
+			if err != nil {
+				return err
+			}
+			return ctx.Status(http.StatusOK).JSON(response)
+		})
 
 	items.Delete("/:id").
 		WithMiddlewares(i.scope.Validate(scopeItemsWrite, "step-up"), i.path.Validate("ITM-05400", vartype.UUID, "id")).
-		Handle(i.delete)
-}
-
-func (i *item) create(ctx adapter.MiddlewareContext) error {
-	request := ctx.Locals("CreateItem").(*dto.CreateItem)
-	response, err := i.controller.Create(ctx.Context(), *request)
-	if err != nil {
-		return err
-	}
-	return ctx.Status(http.StatusCreated).JSON(response)
-}
-
-func (i *item) list(ctx adapter.MiddlewareContext) error {
-	response, err := i.controller.List(ctx.Context())
-	if err != nil {
-		return err
-	}
-	return ctx.Status(http.StatusOK).JSON(response)
-}
-
-func (i *item) get(ctx adapter.MiddlewareContext) error {
-	return getItem(ctx, i.controller)
-}
-
-func (i *item) update(ctx adapter.MiddlewareContext) error {
-	request := ctx.Locals("UpdateItem").(*dto.UpdateItem)
-	response, err := i.controller.Update(ctx.Context(), ctx.Locals("id").(string), *request)
-	if err != nil {
-		return err
-	}
-	return ctx.Status(http.StatusOK).JSON(response)
-}
-
-func (i *item) delete(ctx adapter.MiddlewareContext) error {
-	if err := i.controller.Delete(ctx.Context(), ctx.Locals("id").(string)); err != nil {
-		return err
-	}
-	return ctx.SendStatus(http.StatusNoContent)
+		Handle(func(ctx adapter.MiddlewareContext) error {
+			if err := i.controller.Delete(ctx.Context(), ctx.Locals("id").(string)); err != nil {
+				return err
+			}
+			return ctx.SendStatus(http.StatusNoContent)
+		})
 }
 
 func getItem(ctx adapter.MiddlewareContext, controller adapter.ItemController) error {

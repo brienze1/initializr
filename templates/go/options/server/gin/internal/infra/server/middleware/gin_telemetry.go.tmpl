@@ -20,15 +20,12 @@ func GinTelemetry() gin.HandlerFunc {
 			return request.URL.Path != healthPath
 		}),
 		otelgin.WithSpanNameFormatter(func(c *gin.Context) string {
-			return spanName(c.Request.Method, c.FullPath())
+			route := c.FullPath()
+			if len(route) > 1 {
+				route = strings.TrimSuffix(route, "/")
+			}
+			return strings.TrimSpace(c.Request.Method + " " + route)
 		}),
 	)
-}
-
-func spanName(method, route string) string {
-	if len(route) > 1 {
-		route = strings.TrimSuffix(route, "/")
-	}
-	return strings.TrimSpace(method + " " + route)
 }
 [[ end -]]

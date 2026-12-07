@@ -209,6 +209,12 @@ This provides a clean, navigable API: `properties.Properties().Cloud.Storage.Med
 
 ---
 
+### Rule 8: Single-Use Functions Are Inlined
+
+A private function or method called from exactly one place is written inline at its caller (architecture principle 12): a parser or constructor used for one property is written in `Properties()` itself. A parser shared by several properties (`getEnv`, `parseInt`, `parseDuration`) stays a function.
+
+---
+
 ## Code Examples
 
 ### Example 1 — Full properties file

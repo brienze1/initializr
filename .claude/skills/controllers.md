@@ -57,8 +57,8 @@ router (`route/item.go` → `func Item(controller, scope, payload, path) Routes`
 authentication on `/v1`, the API key on `/internal/v1`) by the integration router `route/router.go`. Each route reads
 verb → path → `WithMiddlewares(...)` in run order (the scope from `scope.Validate(scope, tags...)`, then the path and
 payload validations with their error codes) → `Handle(handler)`. A route is registered only by `Handle`. Handlers are
-named methods that read validated values from `adapter.MiddlewareContext`, call the typed controller method with
-`ctx.Context()` and answer with `ctx.Status(...).JSON(...)`. The controller files themselves never change for
+inline closures inside `Handle(...)` that read validated values from `adapter.MiddlewareContext`, call the typed
+controller method with `ctx.Context()` and answer with `ctx.Status(...).JSON(...)`. The controller files themselves never change for
 routing (see `rest-router.md`, Rule 4).
 
 ```go
@@ -67,15 +67,13 @@ func (i *item) Register(v1 adapter.Router) {
 
     items.Get("/:id").
         WithMiddlewares(i.scope.Validate(scopeItemsRead), i.path.Validate("ITM-02400", vartype.UUID, "id")).
-        Handle(i.get)
-}
-
-func (i *item) get(ctx adapter.MiddlewareContext) error {
-    response, err := i.controller.Get(ctx.Context(), ctx.Locals("id").(string))
-    if err != nil {
-        return err
-    }
-    return ctx.Status(http.StatusOK).JSON(response)
+        Handle(func(ctx adapter.MiddlewareContext) error {
+            response, err := i.controller.Get(ctx.Context(), ctx.Locals("id").(string))
+            if err != nil {
+                return err
+            }
+            return ctx.Status(http.StatusOK).JSON(response)
+        })
 }
 ```
 
@@ -230,7 +228,8 @@ func (h *handler) Handle(ctx context.Context, event domain.QueueMessage[dto.Even
 
     defer func(ctx context.Context, event any) {
         if recovered := recover(); recovered != nil {
-            err = handlePanic(ctx, event, recovered)
+            err = errs.PanicError(fmt.Sprint("recovered panic: ", recovered))
+            logger.Error(ctx, err, "Panic occurred", event)
         }
         if err != nil {
             err = h.errorHandler.Handle(ctx, err, event)
@@ -261,6 +260,10 @@ Controllers follow the same constructor pattern as services: `New` + name.
 | Constructor | `New{Name}(...)` returning integration adapter | `NewHandler(...)`, `NewCreateOrder(...)`, `NewGetUser(...)` |
 | Constructor return type | Integration adapter (`internal/integration/adapter/`) | `adapter.Handler` |
 | Package | `controller` | `package controller` |
+
+A private function or method called from exactly one place is written inline at its caller (architecture principle
+12): a controller keeps no single-use helpers. The deferred recover block is the exception — it runs as a `defer` and
+calls `recover()` — and builds the panic error in place.
 
 ```go
 // Constructor pattern — same as services
@@ -332,7 +335,8 @@ func (h *handler) Handle(brokerCtx context.Context, event domain.QueueMessage[dt
 
     defer func(ctx context.Context, event any) {
         if recovered := recover(); recovered != nil {
-            err = handlePanic(ctx, event, recovered)
+            err = errs.PanicError(fmt.Sprint("recovered panic: ", recovered))
+            logger.Error(ctx, err, "Panic occurred", event)
         }
         if err != nil {
             err = h.errorHandler.Handle(ctx, err, event)
@@ -356,23 +360,6 @@ func (h *handler) Handle(brokerCtx context.Context, event domain.QueueMessage[dt
     return nil
 }
 
-func handlePanic(ctx context.Context, event any, recovered any) error {
-    var message string
-    switch e := recovered.(type) {
-    case string:
-        message = fmt.Sprint("recovered (string) panic:", e)
-    case runtime.Error:
-        message = fmt.Sprint("recovered (runtime.Error) panic:", e.Error())
-    case error:
-        message = fmt.Sprint("recovered (error) panic:", e.Error())
-    default:
-        message = fmt.Sprint("recovered (default) panic:", e)
-    }
-
-    err := errs.PanicError(message)
-    logger.Error(ctx, err, "Panic occurred", event)
-    return err
-}
 ```
 
 ---
@@ -465,7 +452,8 @@ func (g *getUser) Handle(ctx context.Context, request dto.GetUserRequest) (respo
 
     defer func(ctx context.Context, request any) {
         if recovered := recover(); recovered != nil {
-            err = handlePanic(ctx, request, recovered)
+            err = errs.PanicError(fmt.Sprint("recovered panic: ", recovered))
+            logger.Error(ctx, err, "Panic occurred", request)
         }
         if err != nil {
             err = g.errorHandler.Handle(ctx, err, request)
@@ -626,6 +614,7 @@ When creating or reviewing a controller, verify every item:
 - [ ] Converts DTOs to domain entities via `ToEntity()` before calling services
 - [ ] Calls services/use cases through application adapter interfaces only
 - [ ] Panic recovery is handled via `defer`
+- [ ] No private function or method called from exactly one place: it is written inline at its caller (architecture principle 12)
 - [ ] Error handling is delegated to an error handler
 - [ ] Contains NO business logic — only validation, conversion, and delegation
 - [ ] Follows the comments skill — no inline comments, no unnecessary Go doc comments (see comments.md)

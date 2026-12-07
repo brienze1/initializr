@@ -30,18 +30,14 @@ func (s *scopeValidatorHandler) Requirement() dto.RouteRequirement {
 }
 
 func (s *scopeValidatorHandler) Handle(ctx adapter.MiddlewareContext) error {
-	token, authenticated := ctx.Context().Value(tokenKey{}).(jwt.Token)
-	if !authenticated || !hasScope(token, s.requirement.Scope) {
+	scopes := ""
+	if token, authenticated := ctx.Context().Value(tokenKey{}).(jwt.Token); authenticated {
+		if claim, found := token.Get("scope"); found {
+			scopes, _ = claim.(string)
+		}
+	}
+	if !slices.Contains(strings.Fields(scopes), s.requirement.Scope) {
 		return errs.ForbiddenError("missing scope "+s.requirement.Scope, "AUT-03403")
 	}
 	return ctx.Next()
-}
-
-func hasScope(token jwt.Token, scope string) bool {
-	claim, found := token.Get("scope")
-	if !found {
-		return false
-	}
-	scopes, isString := claim.(string)
-	return isString && slices.Contains(strings.Fields(scopes), scope)
 }

@@ -170,7 +170,10 @@ func lockViolations(fset *token.FileSet, file *ast.File) []string {
 	inTransaction := map[*ast.CallExpr]bool{}
 	ast.Inspect(file, func(node ast.Node) bool {
 		call, ok := node.(*ast.CallExpr)
-		if !ok || !isMethodCall(call, "InTransaction") {
+		if !ok {
+			return true
+		}
+		if method, ok := call.Fun.(*ast.SelectorExpr); !ok || method.Sel.Name != "InTransaction" {
 			return true
 		}
 		for _, arg := range call.Args {
@@ -193,7 +196,13 @@ func lateLocks(fset *token.FileSet, statements []ast.Stmt, inTransaction map[*as
 	var violations []string
 	leading := true
 	for _, statement := range statements {
-		locks := lockCalls(statement)
+		var locks []*ast.CallExpr
+		ast.Inspect(statement, func(child ast.Node) bool {
+			if call, ok := child.(*ast.CallExpr); ok && isLockCall(call) {
+				locks = append(locks, call)
+			}
+			return true
+		})
 		for _, call := range locks {
 			inTransaction[call] = true
 		}
@@ -208,17 +217,6 @@ func lateLocks(fset *token.FileSet, statements []ast.Stmt, inTransaction map[*as
 	return violations
 }
 
-func lockCalls(node ast.Node) []*ast.CallExpr {
-	var calls []*ast.CallExpr
-	ast.Inspect(node, func(child ast.Node) bool {
-		if call, ok := child.(*ast.CallExpr); ok && isLockCall(call) {
-			calls = append(calls, call)
-		}
-		return true
-	})
-	return calls
-}
-
 func isLockCall(call *ast.CallExpr) bool {
 	method, ok := call.Fun.(*ast.SelectorExpr)
 	if !ok {
@@ -226,9 +224,4 @@ func isLockCall(call *ast.CallExpr) bool {
 	}
 	field, ok := method.X.(*ast.SelectorExpr)
 	return ok && field.Sel.Name == "lock"
-}
-
-func isMethodCall(call *ast.CallExpr, name string) bool {
-	method, ok := call.Fun.(*ast.SelectorExpr)
-	return ok && method.Sel.Name == name
 }

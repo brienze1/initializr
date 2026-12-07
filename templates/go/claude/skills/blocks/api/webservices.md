@@ -266,6 +266,12 @@ func (w *configWebservice) GetSettings(ctx context.Context, appId string) (*enti
 
 ---
 
+### Rule 10: Single-Use Functions Are Inlined
+
+A private function or method called from exactly one place is written inline at its caller (architecture principle 12): build the request, call the client and read the response in the adapter method itself. When the response body must be closed on several return paths, wrap that part in a function literal called in place instead of a named single-use helper.
+
+---
+
 ## Code Examples
 
 ### Example 1 — External API client (GET request with response parsing)

@@ -4,7 +4,9 @@
 package database
 
 import (
+[[- if and $postgres $mysql]]
 	"database/sql"
+[[- end]]
 	"errors"
 	"io/fs"
 
@@ -15,26 +17,25 @@ import (
 [[- if $postgres]]
 	migratepostgres "github.com/golang-migrate/migrate/v4/database/postgres"
 [[- end]]
+[[- if and $postgres $mysql]]
 	"github.com/golang-migrate/migrate/v4/database"
+[[- end]]
 	"github.com/golang-migrate/migrate/v4/source/iofs"
 	"gorm.io/gorm"
 )
-[[- if $mysql]]
+[[- if and $postgres $mysql]]
 
 func RunMySqlMigrations(db *gorm.DB, files fs.FS) error {
 	return runMigrations(db, files, "mysql", func(sqlDb *sql.DB) (database.Driver, error) {
 		return migratemysql.WithInstance(sqlDb, &migratemysql.Config{})
 	})
 }
-[[- end]]
-[[- if $postgres]]
 
 func RunPostgresMigrations(db *gorm.DB, files fs.FS) error {
 	return runMigrations(db, files, "postgres", func(sqlDb *sql.DB) (database.Driver, error) {
 		return migratepostgres.WithInstance(sqlDb, &migratepostgres.Config{})
 	})
 }
-[[- end]]
 
 func runMigrations(db *gorm.DB, files fs.FS, driverName string, newDriver func(*sql.DB) (database.Driver, error)) error {
 	sqlDb, err := db.DB()
@@ -58,4 +59,30 @@ func runMigrations(db *gorm.DB, files fs.FS, driverName string, newDriver func(*
 	}
 	return nil
 }
+[[- else]]
+[[- $kind := "postgres"]][[$name := "Postgres"]][[if $mysql]][[$kind = "mysql"]][[$name = "MySql"]][[end]]
+
+func Run[[$name]]Migrations(db *gorm.DB, files fs.FS) error {
+	sqlDb, err := db.DB()
+	if err != nil {
+		return err
+	}
+	source, err := iofs.New(files, ".")
+	if err != nil {
+		return err
+	}
+	driver, err := migrate[[$kind]].WithInstance(sqlDb, &migrate[[$kind]].Config{})
+	if err != nil {
+		return err
+	}
+	migrator, err := migrate.NewWithInstance("iofs", source, "[[$kind]]", driver)
+	if err != nil {
+		return err
+	}
+	if err := migrator.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
+		return err
+	}
+	return nil
+}
+[[- end]]
 [[- end]]

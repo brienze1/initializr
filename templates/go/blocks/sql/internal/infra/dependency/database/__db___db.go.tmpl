@@ -23,7 +23,26 @@ func Get[[.Db.Title]]Db() *gorm.DB {
 	if [[.Db.Name]]DbInstance == nil {
 		[[.Db.Name]]DbOnce.Do(func() {
 			config := properties.Properties().[[.Db.Title]]Db
+[[- $sameKind := ""]]
+[[- range .Databases]][[if eq .Kind $.Db.Kind]][[$sameKind = print $sameKind "x"]][[end]][[end]]
+[[- if ne $sameKind "x"]]
 			db, err := gorm.Open([[if eq .Db.Kind "mysql"]]mysql.Open(mySqlDsn(config))[[else]]postgres.Open(postgresDsn(config))[[end]], &gorm.Config{})
+[[- else if eq .Db.Kind "mysql"]]
+			dsn := config.User + ":" + config.Password + "@tcp(" + config.Host + ":" + config.Port + ")/" + config.Name + "?charset=utf8mb4&parseTime=True"
+			if config.Params != "" {
+				dsn += "&" + config.Params
+			}
+			if config.ConnectionAttributes {
+				dsn += "&connectionAttributes=" + connectionAttributes(config)
+			}
+			db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{})
+[[- else]]
+			dsn := "host=" + config.Host + " port=" + config.Port + " user=" + config.User + " password=" + config.Password + " dbname=" + config.Name
+			if config.Params != "" {
+				dsn += " " + config.Params
+			}
+			db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
+[[- end]]
 			if err != nil {
 				panic("failed to connect to the [[.Db.Name]] database: " + err.Error())
 			}

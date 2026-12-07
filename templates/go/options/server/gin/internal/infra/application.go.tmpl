@@ -69,6 +69,7 @@ func Start(ctx context.Context) error {
 	if errors.Is(err, http.ErrServerClosed) {
 		err = nil
 	}
+[[- if or (has "lambda") (has "worker")]]
 	return errors.Join(err, shutdown())
 }
 
@@ -81,3 +82,15 @@ func shutdown() error {
 	logger.Info(ctx, "Application stopped")
 	return err
 }
+[[- else]]
+	return errors.Join(err, func() error {
+		timeout := properties.Properties().Application.ShutdownTimeout
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		defer cancel()
+		logger.Info(ctx, "Shutting down application", map[string]any{"timeout": timeout.String()})
+		err := lifecycle.GetRegistry().Shutdown(ctx)
+		logger.Info(ctx, "Application stopped")
+		return err
+	}())
+}
+[[- end]]
