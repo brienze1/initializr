@@ -123,3 +123,4 @@ Feature: Generated repositories are green on arrival
       | --runtime lambda --server gin --entrypoint api,worker --with otel,postgres,sqs        |
       | --runtime lambda --auth none --entrypoint api,worker --with rabbitmq,mysql            |
       | --runtime lambda --with otel,http-client                                              |
+      | --runtime lambda --entrypoint api,worker --with s3,sqs                                |

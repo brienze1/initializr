@@ -13,8 +13,8 @@ Feature: List the catalog of languages and blocks
     And the stdout JSON field "command" should be "catalog"
     And the stdout JSON array "result.languages" should have 1 items
     And the stdout JSON field "result.languages.0.id" should be "go"
-    And the stdout JSON array "result.languages.0.blocks" should have 15 items
-    And the stdout JSON array "result.languages.0.blocks" should have 11 items where "status" is "available"
+    And the stdout JSON array "result.languages.0.blocks" should have 16 items
+    And the stdout JSON array "result.languages.0.blocks" should have 12 items where "status" is "available"
     And the stdout JSON array "result.languages.0.blocks" should have 4 items where "status" is "planned"
     And the stderr should be empty
 
@@ -115,9 +115,9 @@ Feature: List the catalog of languages and blocks
     And the stdout JSON field "result.languages.0.blocks.8.id" should be "otel"
     And the stdout JSON field "result.languages.0.blocks.8.requires" should not exist
     And the stdout JSON field "result.languages.0.blocks.8.pairs" should not exist
-    And the stdout JSON field "result.languages.0.blocks.9.id" should be "s3"
-    And the stdout JSON field "result.languages.0.blocks.9.requires" should not exist
-    And the stdout JSON array "result.languages.0.blocks.9.options" should have 0 items
+    And the stdout JSON field "result.languages.0.blocks.10.id" should be "s3"
+    And the stdout JSON field "result.languages.0.blocks.10.requires" should not exist
+    And the stdout JSON array "result.languages.0.blocks.10.options" should have 0 items
 
   @catalog_requires_text
   Scenario: The text catalog shows what each block requires
@@ -136,9 +136,9 @@ Feature: List the catalog of languages and blocks
     When I run initializr with args "catalog -o json"
     Then the exit code should be 0
     And the stdout JSON array "result.languages.0.blocks" should have 1 items where "kind" is "runtime"
-    And the stdout JSON field "result.languages.0.blocks.14.id" should be "lambda"
-    And the stdout JSON array "result.languages.0.blocks.14.requires" should have 1 items
-    And the stdout JSON array "result.languages.0.blocks.14.requires" should contain "api"
-    And the stdout JSON array "result.languages.0.blocks.14.options" should have 1 items
-    And the stdout JSON field "result.languages.0.blocks.14.options.0.name" should be "deploy"
-    And the stdout JSON field "result.languages.0.blocks.14.options.0.default" should be "none"
+    And the stdout JSON field "result.languages.0.blocks.15.id" should be "lambda"
+    And the stdout JSON array "result.languages.0.blocks.15.requires" should have 1 items
+    And the stdout JSON array "result.languages.0.blocks.15.requires" should contain "api"
+    And the stdout JSON array "result.languages.0.blocks.15.options" should have 1 items
+    And the stdout JSON field "result.languages.0.blocks.15.options.0.name" should be "deploy"
+    And the stdout JSON field "result.languages.0.blocks.15.options.0.default" should be "none"

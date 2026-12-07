@@ -56,7 +56,7 @@ Feature: Template trees stay consistent with the catalog
   Scenario: Every available block in the catalog has an overlay folder
     When I run initializr with args "catalog -o json"
     Then the exit code should be 0
-    And the stdout JSON array "result.languages.0.blocks" should have 11 items where "status" is "available"
+    And the stdout JSON array "result.languages.0.blocks" should have 12 items where "status" is "available"
     And the directory "{{repo}}/templates/go/blocks/api" should exist
     And the directory "{{repo}}/templates/go/blocks/postgres" should exist
     And the directory "{{repo}}/templates/go/blocks/mysql" should exist
