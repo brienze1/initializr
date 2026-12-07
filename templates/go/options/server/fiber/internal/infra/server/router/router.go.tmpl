@@ -15,6 +15,9 @@ import (
 
 type router struct {
 	routes    route.Routes
+[[- if eq (option "deploy") "lambda-cloudformation"]]
+	originSecret adapter.Middleware
+[[- end]]
 	native    NativeHttp
 [[- if has "worker"]]
 	servesApi bool
@@ -24,6 +27,9 @@ type router struct {
 func FiberRouter(
 	routes route.Routes,
 	native NativeHttp,
+[[- if eq (option "deploy") "lambda-cloudformation"]]
+	originSecret adapter.Middleware,
+[[- end]]
 [[- if has "worker"]]
 	servesApi bool,
 [[- end]]
@@ -31,6 +37,9 @@ func FiberRouter(
 	return &router{
 		routes:    routes,
 		native:    native,
+[[- if eq (option "deploy") "lambda-cloudformation"]]
+		originSecret: originSecret,
+[[- end]]
 [[- if has "worker"]]
 		servesApi: servesApi,
 [[- end]]
@@ -46,6 +55,9 @@ func (r *router) Route() *fiber.App {
 	for _, handler := range r.native.Global {
 		app.Use(handler)
 	}
+[[- if eq (option "deploy") "lambda-cloudformation"]]
+	app.Use(middleware.FiberMiddleware(r.originSecret))
+[[- end]]
 	app.Use(middleware.FiberMiddleware(integrationMiddleware.NewCorsMiddleware()))
 [[- if has "worker"]]
 

@@ -340,6 +340,10 @@ func (t *testUtils) resetEnv() error {
 		"JWT_AUDIENCE":         "",
 [[- end]]
 		"INTERNAL_API_KEY":     internalApiKey,
+[[- if eq (option "deploy") "lambda-cloudformation"]]
+		"ORIGIN_SECRET":        "",
+		"ORIGIN_SECRET_HEADER": "X-Origin-Secret",
+[[- end]]
 [[- if has "worker"]]
 		"JOB_COUNT_ITEMS_SCHEDULE": "@every 8760h",
 [[- if has "redis"]]

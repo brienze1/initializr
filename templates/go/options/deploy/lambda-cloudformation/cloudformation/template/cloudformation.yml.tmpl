@@ -1,0 +1,295 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: [[.Name]] service on AWS Lambda
+
+Parameters:
+  ImageUri:
+    Type: String
+    Description: Container image of the function (<account-id>.dkr.ecr.<region>.amazonaws.com/[[.Name]]:<tag>)
+  FunctionName:
+    Type: String
+    Description: Name of the function, also the name of its log group
+    AllowedPattern: "^[A-Za-z0-9_-]{1,64}$"
+  MemorySize:
+    Type: Number
+    Default: 512
+    MinValue: 128
+    MaxValue: 10240
+  Timeout:
+    Type: Number
+    Description: Seconds a request or a batch may run; queues keep messages invisible for six times the maximum
+    Default: 15
+    MinValue: 1
+    MaxValue: 30
+  LogLevel:
+    Type: String
+    Default: INFO
+    AllowedValues:
+      - DEBUG
+      - INFO
+      - WARN
+      - ERROR
+  InternalApiKeyHeader:
+    Type: String
+    Default: X-Api-Key
+  InternalApiKey:
+    Type: String
+    NoEcho: true
+    Description: Key of the internal route group; empty rejects every internal call
+    Default: ""
+  OriginSecretHeader:
+    Type: String
+    Default: X-Origin-Secret
+  OriginSecret:
+    Type: String
+    NoEcho: true
+    Description: Shared secret a CDN in front of the Function URL sends; empty disables the check
+    Default: ""
+[[- if eq (option "auth") "jwt"]]
+  JwksUrl:
+    Type: String
+  JwtIssuer:
+    Type: String
+    Default: ""
+  JwtAudience:
+    Type: String
+    Default: ""
+  JwksCacheTtl:
+    Type: String
+    Default: 10m
+[[- end]]
+[[- range .Databases]]
+  [[.Title]]DbHost:
+    Type: String
+  [[.Title]]DbPort:
+    Type: String
+    Default: "[[if eq .Kind "mysql"]]3306[[else]]5432[[end]]"
+  [[.Title]]DbUser:
+    Type: String
+  [[.Title]]DbPassword:
+    Type: String
+    NoEcho: true
+  [[.Title]]DbName:
+    Type: String
+    Default: [[$.Name]]
+  [[.Title]]DbParams:
+    Type: String
+    Default: ""
+[[- end]]
+[[- if has "redis"]]
+  RedisAddr:
+    Type: String
+[[- end]]
+[[- if has "rabbitmq"]]
+  RabbitmqUrl:
+    Type: String
+    NoEcho: true
+[[- end]]
+[[- if has "http-client"]]
+  OutboundApiUrl:
+    Type: String
+  OutboundApiTimeout:
+    Type: String
+    Default: 2s
+[[- end]]
+[[- if has "otel"]]
+  OtelExporterOtlpEndpoint:
+    Type: String
+  DeploymentEnvironment:
+    Type: String
+[[- end]]
+[[- if has "sqs"]]
+  ItemsEventsQueueName:
+    Type: String
+    AllowedPattern: "^[A-Za-z0-9_-]{1,80}$"
+[[- end]]
+[[- if has "worker"]]
+  ItemsCommandsQueueName:
+    Type: String
+    AllowedPattern: "^[A-Za-z0-9_-]{1,80}$"
+  BatchSize:
+    Type: Number
+    Default: 10
+    MinValue: 1
+    MaxValue: 10
+[[- end]]
+
+Resources:
+  FunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: FunctionPolicy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !GetAtt FunctionLogGroup.Arn
+[[- if has "sqs"]]
+              - Effect: Allow
+                Action:
+                  - sqs:SendMessage
+                Resource: !GetAtt ItemsEventsQueue.Arn
+[[- end]]
+[[- if has "worker"]]
+              - Effect: Allow
+                Action:
+                  - sqs:ReceiveMessage
+                  - sqs:DeleteMessage
+                  - sqs:GetQueueAttributes
+                  - sqs:ChangeMessageVisibility
+                Resource: !GetAtt ItemsCommandsQueue.Arn
+[[- end]]
+
+  FunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${FunctionName}
+      RetentionInDays: 7
+
+  Function:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Ref FunctionName
+      PackageType: Image
+      Code:
+        ImageUri: !Ref ImageUri
+      Architectures:
+        - arm64
+      MemorySize: !Ref MemorySize
+      Timeout: !Ref Timeout
+      Role: !GetAtt FunctionRole.Arn
+      LoggingConfig:
+        LogGroup: !Ref FunctionLogGroup
+      Environment:
+        Variables:
+          RUN_MODE: lambda
+          SERVICE_NAME: [[.Name]]
+          LOG_LEVEL: !Ref LogLevel
+          INTERNAL_API_KEY_HEADER: !Ref InternalApiKeyHeader
+          INTERNAL_API_KEY: !Ref InternalApiKey
+          ORIGIN_SECRET_HEADER: !Ref OriginSecretHeader
+          ORIGIN_SECRET: !Ref OriginSecret
+[[- if eq (option "auth") "jwt"]]
+          JWKS_URL: !Ref JwksUrl
+          JWT_ISSUER: !Ref JwtIssuer
+          JWT_AUDIENCE: !Ref JwtAudience
+          JWKS_CACHE_TTL: !Ref JwksCacheTtl
+[[- end]]
+[[- range .Databases]]
+          [[.Env]]_HOST: !Ref [[.Title]]DbHost
+          [[.Env]]_PORT: !Ref [[.Title]]DbPort
+          [[.Env]]_USER: !Ref [[.Title]]DbUser
+          [[.Env]]_PASSWORD: !Ref [[.Title]]DbPassword
+          [[.Env]]_NAME: !Ref [[.Title]]DbName
+          [[.Env]]_PARAMS: !Ref [[.Title]]DbParams
+[[- end]]
+[[- if has "redis"]]
+          REDIS_ADDR: !Ref RedisAddr
+[[- end]]
+[[- if has "rabbitmq"]]
+          RABBITMQ_URL: !Ref RabbitmqUrl
+[[- end]]
+[[- if has "http-client"]]
+          OUTBOUND_API_URL: !Ref OutboundApiUrl
+          OUTBOUND_API_TIMEOUT: !Ref OutboundApiTimeout
+[[- end]]
+[[- if has "otel"]]
+          OTEL_EXPORTER_OTLP_ENDPOINT: !Ref OtelExporterOtlpEndpoint
+          DEPLOYMENT_ENVIRONMENT: !Ref DeploymentEnvironment
+[[- end]]
+[[- if has "sqs"]]
+          ITEMS_QUEUE_URL: !Ref ItemsEventsQueue
+[[- end]]
+[[- if has "worker"]]
+          ITEMS_COMMANDS_QUEUE: !Ref ItemsCommandsQueueName
+[[- end]]
+
+  FunctionUrl:
+    Type: AWS::Lambda::Url
+    Properties:
+      AuthType: NONE
+      TargetFunctionArn: !GetAtt Function.Arn
+
+  FunctionUrlPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunctionUrl
+      FunctionName: !Ref Function
+      Principal: "*"
+      FunctionUrlAuthType: NONE
+
+  FunctionUrlInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref Function
+      Principal: "*"
+      InvokedViaFunctionUrl: true
+[[- if has "sqs"]]
+
+  ItemsEventsDeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+
+  ItemsEventsQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Ref ItemsEventsQueueName
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt ItemsEventsDeadLetterQueue.Arn
+        maxReceiveCount: 5
+      SqsManagedSseEnabled: true
+[[- end]]
+[[- if has "worker"]]
+
+  ItemsCommandsDeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+
+  ItemsCommandsQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Ref ItemsCommandsQueueName
+      VisibilityTimeout: 180
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt ItemsCommandsDeadLetterQueue.Arn
+        maxReceiveCount: 5
+      SqsManagedSseEnabled: true
+
+  ItemsCommandsEventSource:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      EventSourceArn: !GetAtt ItemsCommandsQueue.Arn
+      FunctionName: !Ref Function
+      BatchSize: !Ref BatchSize
+      FunctionResponseTypes:
+        - ReportBatchItemFailures
+[[- end]]
+
+Outputs:
+  FunctionUrl:
+    Value: !GetAtt FunctionUrl.FunctionUrl
+  FunctionArn:
+    Value: !GetAtt Function.Arn
+[[- if has "sqs"]]
+  ItemsEventsQueueUrl:
+    Value: !Ref ItemsEventsQueue
+[[- end]]
+[[- if has "worker"]]
+  ItemsCommandsQueueUrl:
+    Value: !Ref ItemsCommandsQueue
+[[- end]]

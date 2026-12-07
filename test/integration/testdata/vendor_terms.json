@@ -358,7 +358,9 @@
     },
     {
       "term": "DynamoDB",
-      "allowedBy": []
+      "allowedBy": [
+        "deploy=lambda-cloudformation"
+      ]
     },
     {
       "term": "Dynamodb",

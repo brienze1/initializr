@@ -18,6 +18,9 @@ var version = "dev"
 type properties struct {
 	Application *application
 	Internal    *internal
+[[- if eq (option "deploy") "lambda-cloudformation"]]
+	OriginSecret *originSecret
+[[- end]]
 [[- if eq (option "auth") "jwt"]]
 	Auth        *auth
 [[- end]]
@@ -68,6 +71,13 @@ type internal struct {
 	ApiKeyHeader string
 	ApiKey       string
 }
+[[- if eq (option "deploy") "lambda-cloudformation"]]
+
+type originSecret struct {
+	Header string
+	Value  string
+}
+[[- end]]
 [[- if eq (option "auth") "jwt"]]
 
 type auth struct {
@@ -208,6 +218,12 @@ func Properties() *properties {
 			ApiKeyHeader: getEnv("INTERNAL_API_KEY_HEADER", "X-Api-Key"),
 			ApiKey:       os.Getenv("INTERNAL_API_KEY"),
 		},
+[[- if eq (option "deploy") "lambda-cloudformation"]]
+		OriginSecret: &originSecret{
+			Header: getEnv("ORIGIN_SECRET_HEADER", "X-Origin-Secret"),
+			Value:  os.Getenv("ORIGIN_SECRET"),
+		},
+[[- end]]
 [[- if eq (option "auth") "jwt"]]
 		Auth: &auth{
 			JwksUrl:  getEnv("JWKS_URL", "http://localhost:9000/.well-known/jwks.json"),

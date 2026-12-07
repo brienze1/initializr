@@ -22,6 +22,9 @@ project constitution is `.specify/memory/constitution.md`.
 [[- if .OwnedDatabases]]
 ├── migrations/              ← versioned SQL migrations of the owned schemas (applied on startup and by make migrate-up*)
 [[- end]]
+[[- if eq (option "deploy") "lambda-cloudformation"]]
+├── cloudformation/          ← stack template and per-environment parameter files (see the deploy skill)
+[[- end]]
 ├── test/integration/        ← godog BDD suite (features/, steps/, mock/)
 ├── test/unit/               ← unit tests for domain logic, pkg/ helpers and the lock-first check only
 ├── specs/                   ← Spec Kit feature specs
@@ -64,7 +67,7 @@ Skills are loaded **per block, never all at once**. Skills from another block ar
 | **Infrastructure** | `internal/infra/**`, `cmd/**` | `.claude/skills/dependency-injection.md`, `.claude/skills/properties.md`, `.claude/skills/rest-router.md`[[if has "worker"]], `.claude/skills/jobs.md`[[if has "rabbitmq"]] + `.claude/skills/consumers.md`[[end]] (`server/worker/**`)[[end]][[if has "lambda"]], `.claude/skills/lambda.md` (`server/lambda/**`)[[end]][[if has "otel"]], `.claude/skills/telemetry.md`[[end]]; replacing how a client is built: `.claude/skills/replacing-a-client.md` |
 | **Packages** | `pkg/<name>/**` | `.claude/skills/pkg-generic.md` + the matching one of `.claude/skills/pkg-errs.md`, `.claude/skills/pkg-logger.md`, `.claude/skills/pkg-timeutils.md`, `.claude/skills/pkg-lifecycle.md`, `.claude/skills/pkg-http.md`[[if has "redis"]], `.claude/skills/pkg-redis.md`[[end]][[if has "sqs"]], `.claude/skills/pkg-aws.md`[[end]][[if has "rabbitmq"]], `.claude/skills/pkg-rabbitmq.md`[[end]][[if has "email"]], `.claude/skills/pkg-[[option "email-provider"]].md`[[end]] |
 | **Tests** | `test/**` | `.claude/skills/bdd-testing.md`, `.claude/skills/bdd-feature-files.md`, `.claude/skills/bdd-step-definitions.md`, `.claude/skills/testing-setup.md`, `.claude/skills/unit-testing.md`, `.claude/skills/mock-generic.md` + the matching mock skill: `.claude/skills/mock-api.md`, `.claude/skills/mock-time.md`[[if .Databases]], `.claude/skills/mock-database.md`[[end]][[if has "redis"]], `.claude/skills/mock-redis.md`[[end]][[if has "sqs"]], `.claude/skills/mock-sqs.md`[[end]][[if has "rabbitmq"]], `.claude/skills/mock-broker.md`[[end]][[if has "email"]], `.claude/skills/mock-email.md`[[end]] |
-| **Build** | `Makefile`, `go.mod` | `.claude/skills/makefile.md` |
+| **Build** | `Makefile`, `go.mod`[[if eq (option "deploy") "lambda-cloudformation"]], `Dockerfile`, `cloudformation/**`[[end]] | `.claude/skills/makefile.md`[[if eq (option "deploy") "lambda-cloudformation"]], `.claude/skills/deploy-lambda-cloudformation.md`[[end]] |
 
 ## How to change code
 

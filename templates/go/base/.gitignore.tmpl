@@ -8,5 +8,8 @@ coverage.html
 [[- if has "lambda"]]
 /bin
 [[- end]]
+[[- if eq (option "deploy") "lambda-cloudformation"]]
+.tools/
+[[- end]]
 REFACTORING_REPORT.md
 .specify/feature.json
